@@ -226,7 +226,7 @@ def test_backfill_keeps_boundary_and_unknown_dates_and_ignores_repeated_pinned_r
         lambda f: list_items(
             PageSession(f, None),
             source(backfill=backfill),
-            clock=lambda: datetime(2026, 11, 7, tzinfo=timezone(timedelta(hours=8))).timestamp(),
+            clock=lambda: datetime(2027, 11, 7, tzinfo=timezone(timedelta(hours=8))).timestamp(),
         )
     )
     assert [item.title for item in result] == (
@@ -299,9 +299,9 @@ def test_backfill_pages_on_past_a_page_whose_new_rows_lack_dates() -> None:
 def test_leap_day_backfill_uses_calendar_years() -> None:
     sites = FakeSites(
         {
-            BASE: httpx.Response(200, content=page([("1", "2022-02-28")], "p2")),
+            BASE: httpx.Response(200, content=page([("1", "2021-02-28")], "p2")),
             "https://example.edu.cn/p2": httpx.Response(
-                200, content=page([("2", "2022-02-27")], "must-not-fetch")
+                200, content=page([("2", "2021-02-27")], "must-not-fetch")
             ),
         }
     )
@@ -312,7 +312,7 @@ def test_leap_day_backfill_uses_calendar_years() -> None:
             clock=lambda: datetime(2024, 2, 29, tzinfo=timezone(timedelta(hours=8))).timestamp(),
         )
     )
-    assert [item.published_on for item in result] == [date(2022, 2, 28)]
+    assert [item.published_on for item in result] == [date(2021, 2, 28)]
     assert len(sites.requests) == 2
 
 

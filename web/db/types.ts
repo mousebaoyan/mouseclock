@@ -370,6 +370,7 @@ export interface SourceProbes {
 }
 
 export interface Sources {
+  backfill: Generated<boolean>;
   browser: Generated<boolean>;
   college_id: number;
   config: Json | null;

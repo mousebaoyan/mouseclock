@@ -212,7 +212,9 @@ class WorkSource(BaseModel):
     browser: bool
     keep_all: Annotated[bool, Field(description="全收：每条新通知都送去抽取，不看初筛的分数")]
     config: Config | None
-    backfill: Annotated[bool, Field(description="第一次抓：往回翻页，补上前两年的通知")]
+    backfill: Annotated[
+        bool, Field(description="往回翻页，补上前三年的通知：第一次抓，或者上次往回翻没读到列表")
+    ]
 
 
 class Error(BaseModel):

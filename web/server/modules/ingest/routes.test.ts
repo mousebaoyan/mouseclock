@@ -132,6 +132,36 @@ test("a due source is handed out once until its round is reported, its failed ca
   expect(await handedOut()).toMatchObject([{ backfill: false }]);
 });
 
+test("a round that couldn't read its list leaves reading back to the next", async () => {
+  const source = await newSource("back.edu.cn");
+  const handedOut = async () => (await work()).sources.filter((s) => s.id === source.id);
+  const now = Math.floor(Date.now() / 1000);
+  const report = async (startedAt: number, failure?: "http_status") => {
+    const json = {
+      source_id: source.id,
+      started_at: startedAt,
+      finished_at: startedAt + 30,
+      ...(failure && { failure, detail: "500" }),
+      listed: 0,
+      new_count: 0,
+      useful_count: 0,
+      notice_failures: [],
+      usage: [],
+    };
+    expect((await api.runs.$post({ json }, crawler)).status).toBe(204);
+    await db
+      .updateTable("sources")
+      .set({ crawled_at: new Date(Date.now() - 25 * 3600_000) })
+      .where("id", "=", source.id)
+      .execute();
+  };
+  expect(await handedOut()).toMatchObject([{ backfill: true }]);
+  await report(now - 120, "http_status");
+  expect(await handedOut()).toMatchObject([{ backfill: true }]);
+  await report(now - 60);
+  expect(await handedOut()).toMatchObject([{ backfill: false }]);
+});
+
 test("a probe is handed out once and a resent report changes nothing", async () => {
   const admin = await db
     .insertInto("users")

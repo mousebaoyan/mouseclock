@@ -68,7 +68,7 @@
           },
           "backfill": {
             "type": "boolean",
-            "description": "第一次抓：往回翻页，补上前两年的通知"
+            "description": "往回翻页，补上前三年的通知：第一次抓，或者上次往回翻没读到列表"
           }
         },
         "required": [

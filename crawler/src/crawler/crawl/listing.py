@@ -13,6 +13,9 @@ from crawler.parse import ParseError
 from crawler.parse.listing import ListConfig, parse_listing
 from crawler.parse.refusal import refusal
 
+# How far back a source's list is read the first time (design §7.1).
+YEARS_BACK = 3
+
 
 async def list_items(
     pages: PageSession, source: WorkSource, clock: Callable[[], float] = time.time
@@ -30,7 +33,7 @@ async def list_items(
         return url
 
     now = datetime.fromtimestamp(clock(), timezone(timedelta(hours=8))).date()
-    year = now.year - 2
+    year = now.year - YEARS_BACK
     cutoff = now.replace(year=year, day=min(now.day, monthrange(year, now.month)[1]))
     current = request_url(source.url)
     visited: set[str] = set()
@@ -66,7 +69,7 @@ async def list_items(
         for item in page.items:
             if not source.backfill or item.published_on is None or item.published_on >= cutoff:
                 items.setdefault(item.url, item)
-        # A list configured without dates can't tell where two years back is.
+        # A list configured without dates can't tell how far back it has read.
         undated = config.selectors is not None and config.selectors.date is None
         if not source.backfill or page.next_url is None or undated:
             break
