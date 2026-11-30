@@ -25,6 +25,29 @@ export function startOf(value: TimeValue) {
   return beijing(year, month, day);
 }
 
+const NEXT_PART = { early: "mid", mid: "late" } as const;
+
+// The moment right after the last a time value can mean: the next minute after a time, the next
+// day after a date, 「前」 or not, the next third or month after one.
+export function endOf(value: TimeValue) {
+  if ("month" in value) {
+    const [year, month] = numbers(value.month, "-");
+    return value.part === "early" || value.part === "mid"
+      ? beijing(year, month, PART_FIRST_DAY[NEXT_PART[value.part]])
+      : beijing(year, month + 1, 1);
+  }
+  const [year, month, day] = numbers(value.date, "-");
+  if (!("time" in value)) return beijing(year, month, day + 1);
+  const [hour, minute] = numbers(value.time, ":");
+  return beijing(year, month, day, hour, minute + 1);
+}
+
+// Whether a window can be as written (design §8.3): it starts before it ends. Both ends the same
+// minute make a moment, an interview at 9:00, say.
+export function inOrder({ start, end }: { start?: TimeValue; end?: TimeValue }) {
+  return start === undefined || end === undefined || startOf(start) < endOf(end);
+}
+
 // When a deadline has passed, erring early (design §8.2): a bare date runs to the end of the
 // day, a date marked 「前」 or 「前后」 to the end of the day before, a third of a month or a
 // month only to its start. Pages show the time value, never this instant.

@@ -25,10 +25,11 @@ import {
   applyStored,
   createProgram,
   nameAfterCall,
+  storedEnds,
   toStoredFields,
   type StoredField,
 } from "../programs/service.ts";
-import { beijingYear, deadlineOf, startOf } from "../programs/time.ts";
+import { beijingYear, deadlineOf, inOrder, startOf } from "../programs/time.ts";
 import type { Failure, ListedItem } from "../sources/schemas.ts";
 import { announceNews } from "../reminders/follows.ts";
 import { finishProbe, finishSourceCrawl, leaseProbes, leaseSources } from "../sources/service.ts";
@@ -679,6 +680,28 @@ async function resumePrograms(
   });
 }
 
+// The parts a version is to write of windows that would then start after they end (design §8.3),
+// the ends it isn't to write taken as they stand.
+function reversedParts(
+  fields: ExtractedProgram["fields"],
+  written: Set<string>,
+  ends: Map<string, TimeValue>,
+) {
+  const end = (field: "apply" | "event", part: "start" | "end") =>
+    written.has(`${field}:${part}`) ? fields[field]?.value[part] : ends.get(`${field}:${part}`);
+  const reversed = [
+    ...(["apply", "event"] as const).flatMap((field) =>
+      inOrder({ start: end(field, "start"), end: end(field, "end") })
+        ? []
+        : [`${field}:start`, `${field}:end`],
+    ),
+    ...(fields.dates?.value ?? []).flatMap((date) =>
+      inOrder(date) ? [] : [`dates:${date.label}`],
+    ),
+  ];
+  return new Set(reversed.filter((key) => written.has(key)));
+}
+
 // Calls that surely take applications at different times are batches of their own (design §8.2).
 function anotherBatch(program: ExtractedProgram, other: ApplyValue | null) {
   const apply = program.fields.apply?.value;
@@ -790,23 +813,36 @@ export async function mergeProgram(
   const implausible =
     end !== undefined && publishedOn !== null && deadlineOf(end) <= startOf({ date: publishedOn });
   const sources = await fieldSources(trx, programId);
+  const rows = toStoredFields(program.fields).filter(
+    (row) =>
+      takes(program.role, publishedOn, row, sources.get(row.key)) &&
+      decided.get(row.key) !== "rejected",
+  );
+  const reasons = rows.map((row) =>
+    decided.get(row.key) === "accepted"
+      ? null
+      : !evidenceFound(docs, row.evidence)
+        ? "evidence_not_found"
+        : !row.checked && fromPictures(docs, row.evidence)
+          ? "evidence_in_picture"
+          : !row.checked && row.confidence < CONFIDENT
+            ? "low_confidence"
+            : row.key.startsWith("apply:") && implausible
+              ? "implausible"
+              : null,
+  );
+  // The windows as they would be: what goes on the table with what stays, a person's value too
+  // (applyStored). An earlier yes, about a duplicate since merged in, is no yes to a window it
+  // now reverses.
+  const written = rows.filter((row, i) => reasons[i] === null && !sources.get(row.key)?.edit_id);
+  const reversed = reversedParts(
+    program.fields,
+    new Set(written.map((row) => row.key)),
+    await storedEnds(trx, programId),
+  );
   const accepted = [];
-  for (const row of toStoredFields(program.fields)) {
-    if (!takes(program.role, publishedOn, row, sources.get(row.key))) continue;
-    const decision = decided.get(row.key);
-    if (decision === "rejected") continue;
-    const reason =
-      decision === "accepted"
-        ? null
-        : !evidenceFound(docs, row.evidence)
-          ? "evidence_not_found"
-          : !row.checked && fromPictures(docs, row.evidence)
-            ? "evidence_in_picture"
-            : !row.checked && row.confidence < CONFIDENT
-              ? "low_confidence"
-              : row.key.startsWith("apply:") && implausible
-                ? "implausible"
-                : null;
+  for (const [i, row] of rows.entries()) {
+    const reason = reasons[i] ?? (reversed.has(row.key) ? "implausible" : null);
     if (reason === null) accepted.push(row);
     else held.push(fieldItem(reason, snapshotId, programId, version.id, row));
   }
@@ -873,7 +909,7 @@ export async function fieldSources(trx: Transaction<DB>, programId: number) {
     .leftJoin("program_versions as v", "v.id", "f.version_id")
     .leftJoin("snapshots as s", "s.id", "v.snapshot_id")
     .leftJoin("notices as n", "n.id", "s.notice_id")
-    .select(["f.key", sql<Json>`f.value`.as("value"), "n.published_on"])
+    .select(["f.key", sql<Json>`f.value`.as("value"), "f.edit_id", "n.published_on"])
     .where("f.program_id", "=", programId)
     .execute();
   return new Map(rows.map(({ key, ...source }) => [key, source]));

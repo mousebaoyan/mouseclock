@@ -380,6 +380,90 @@ test("fields without their quotes, unsure ones and deadlines before the notice w
   ]);
 });
 
+test("a window starting after it ends waits for review, an end given alone against the other", async () => {
+  const { cs, notice, snapshot: first } = await setUp("reversed.edu.cn");
+  const event = {
+    value: { start: { date: "2026-07-09" }, end: { date: "2026-07-06" } },
+    ...sure("活动于7月6日至9日在本院举行。"),
+  };
+  const dates = {
+    value: [
+      {
+        label: "寄材料",
+        start: { date: "2026-06-20", mark: "before" as const },
+        end: { date: "2026-06-19" },
+      },
+      // The same minute at both ends is a moment.
+      {
+        label: "面试",
+        start: { date: "2026-07-06", time: "09:00" },
+        end: { date: "2026-07-06", time: "09:00" },
+      },
+    ],
+    ...sure("材料请于6月20日前寄出。"),
+  };
+  await extract(first, [{ college_id: cs, fields: { apply: APPLY, event, dates } }]);
+  const [program] = await programsOf(cs);
+  expect(Object.keys(await fieldsOf(program.id)).sort()).toEqual([
+    "apply:end",
+    "apply:start",
+    "dates:面试",
+  ]);
+  expect(await reviewOf(first)).toEqual([
+    { reason: "implausible", key: "event:start", program_id: program.id },
+    { reason: "implausible", key: "event:end", program_id: program.id },
+    { reason: "implausible", key: "dates:寄材料", program_id: program.id },
+  ]);
+
+  // A deadline moved to before applications open, as they stand.
+  const { snapshot_id: second } = await snapshot(notice, "报名截止改为5月30日。");
+  const end = { value: { end: { date: "2026-05-30" } }, ...sure("报名截止改为5月30日。") };
+  await extract(second, [
+    { program_id: program.id, college_id: cs, role: "update", fields: { apply: end } },
+  ]);
+  expect(await reviewOf(second)).toEqual([
+    { reason: "implausible", key: "apply:end", program_id: program.id },
+  ]);
+  // Nor does a reviewer's yes put it on the table.
+  const [held] = await pendingOf(second);
+  const res = await accept(held.id);
+  expect(res.status).toBe(400);
+  expect(await res.json()).toMatchObject({
+    error: { code: "reversed_window", message: "报名时间的开始晚于结束" },
+  });
+});
+
+test("a window is checked with the end a person set, which the version doesn't change", async () => {
+  const { cs, notice, snapshot: first } = await setUp("reversed-edit.edu.cn");
+  await extract(first, [{ college_id: cs, fields: { apply: APPLY } }]);
+  const [program] = await programsOf(cs);
+  const edited = await v1.programs[":id"].$patch(
+    {
+      param: { id: String(program.id) },
+      json: {
+        apply: { start: { date: "2026-06-10" }, end: APPLY.value.end },
+        reason: "原文写的",
+        basis: "https://reversed-edit.edu.cn/1.htm",
+      },
+    },
+    editor,
+  );
+  expect(edited.status).toBe(200);
+  const { snapshot_id: second } = await snapshot(notice, "报名时间：6月5日至6月8日。");
+  const apply = {
+    value: { start: { date: "2026-06-05" }, end: { date: "2026-06-08" } },
+    ...sure("报名时间：6月5日至6月8日。"),
+  };
+  await extract(second, [
+    { program_id: program.id, college_id: cs, role: "update", fields: { apply } },
+  ]);
+  expect(await reviewOf(second)).toEqual([
+    { reason: "implausible", key: "apply:end", program_id: program.id },
+    { reason: "conflicts_edit", key: "apply:start", program_id: program.id },
+  ]);
+  expect(await fieldsOf(program.id)).toMatchObject({ "apply:end": APPLY.value.end });
+});
+
 test("fields quoted from a picture wait for review, as the LLM may have misread it", async () => {
   const { cs, snapshot: snap } = await setUp("p.edu.cn");
   await extract(snap, [
@@ -980,6 +1064,62 @@ async function pendingOf(snapshotId: number) {
 async function accept(id: number, decision: object = {}, as = editor) {
   return v1["review-items"][":id"].accept.$post({ param: { id: String(id) }, json: decision }, as);
 }
+
+test("a deadline let through on a duplicate waits again once merged into a window it reverses", async () => {
+  const { cs, notice, snapshot: first } = await setUp("reversed-merge.edu.cn");
+  await extract(first, [{ college_id: cs, fields: { apply: APPLY } }]);
+  const second = await noticeOn(notice, "2026-05-19", `${BODY}\n报名截止5月下旬`);
+  const end = { month: "2026-05", part: "late" as const };
+  await extract(second, [
+    { college_id: cs, fields: { apply: doubtful({ end }, "报名截止5月下旬") } },
+  ]);
+  const [original] = await programsOf(cs);
+  const [flagged, unsure] = await pendingOf(second);
+  expect([flagged.reason, unsure.reason]).toEqual(["possible_duplicate", "low_confidence"]);
+  expect((await accept(unsure.id)).status).toBe(204);
+
+  expect((await accept(flagged.id, { program_id: original.id })).status).toBe(204);
+  expect(await fieldsOf(original.id)).toMatchObject({ "apply:end": APPLY.value.end });
+  expect(await reviewOf(second)).toContainEqual({
+    reason: "implausible",
+    key: "apply:end",
+    program_id: original.id,
+  });
+});
+
+test("an end let through on a duplicate, its start still waiting, is checked against the one that stays", async () => {
+  const { cs, notice, snapshot: first } = await setUp("reversed-half.edu.cn");
+  const event = {
+    value: { start: { date: "2026-07-06" }, end: { date: "2026-07-09" } },
+    ...sure("活动于7月6日至9日在本院举行。"),
+  };
+  await extract(first, [{ college_id: cs, fields: { apply: APPLY, event } }]);
+  const second = await noticeOn(notice, "2026-05-19", `${BODY}\n活动改为7月1日至3日`);
+  const moved = doubtful(
+    { start: { date: "2026-07-01" }, end: { date: "2026-07-03" } },
+    "活动改为7月1日至3日",
+  );
+  await extract(second, [{ college_id: cs, fields: { apply: APPLY, event: moved } }]);
+  const [original] = await programsOf(cs);
+  const pending = await pendingOf(second);
+  expect(pending.map((item) => [item.reason, item.key])).toEqual([
+    ["possible_duplicate", null],
+    ["low_confidence", "event:start"],
+    ["low_confidence", "event:end"],
+  ]);
+  expect((await accept(pending[2].id)).status).toBe(204);
+
+  expect((await accept(pending[0].id, { program_id: original.id })).status).toBe(204);
+  expect(await fieldsOf(original.id)).toMatchObject({
+    "event:start": event.value.start,
+    "event:end": event.value.end,
+  });
+  expect(await reviewOf(second)).toContainEqual({
+    reason: "implausible",
+    key: "event:end",
+    program_id: original.id,
+  });
+});
 
 test("what people decided about a duplicate's fields stays decided through merges", async () => {
   const { cs, notice, snapshot: first } = await setUp("decided.edu.cn");

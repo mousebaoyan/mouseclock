@@ -8,6 +8,7 @@ import { recordAudit } from "../../platform/audit.ts";
 import { unix } from "../../platform/http.ts";
 import { holdEditing, restoreEditing, revokeEditing } from "../accounts/service.ts";
 import {
+  assertInOrder,
   currentFields,
   lockProgram,
   setFields,
@@ -199,6 +200,11 @@ export async function writeEdit(
     sources.push([key, { value, edit_id: id }]);
   }
   await setFields(trx, program.id, sources);
+  await assertInOrder(
+    trx,
+    program.id,
+    changes.map(({ key }) => key),
+  );
   return recorded;
 }
 
@@ -257,6 +263,7 @@ export async function revertEdit(actor: Actor, editId: number) {
         "这一项在这次修改之后又改过或撤销过，要先撤销后来的那次",
       );
     }
+    await assertInOrder(trx, edit.program_id, [edit.field]);
     return reverted;
   });
   return { edit: toEdit(await editsQuery().where("edits.id", "=", id).executeTakeFirstOrThrow()) };
@@ -276,9 +283,13 @@ export async function revokeEdits(actor: Actor, userId: number) {
       .orderBy("e.id", "desc")
       .execute();
     const reverted: number[] = [];
+    const touched = new Map<number, string[]>();
     for (const edit of edits) {
-      if ((await revert(trx, actor, edit)) !== null) reverted.push(edit.id);
+      if ((await revert(trx, actor, edit)) === null) continue;
+      reverted.push(edit.id);
+      touched.set(edit.program_id, [...(touched.get(edit.program_id) ?? []), edit.field]);
     }
+    for (const [programId, keys] of touched) await assertInOrder(trx, programId, keys);
     await recordAudit(trx, {
       user_id: actor.user_id,
       action: "revoke_edits",
