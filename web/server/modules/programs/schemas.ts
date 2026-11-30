@@ -21,6 +21,19 @@ export type Role = z.infer<typeof Role>;
 
 export const IsoDate = z.iso.date().openapi({ description: "YYYY-MM-DD，北京时间的日期" });
 
+const MonthValue = z
+  .strictObject({
+    month: z
+      .string()
+      .regex(/^\d{4}-(?:0[1-9]|1[0-2])$/)
+      .openapi({ description: "YYYY-MM" }),
+    part: z
+      .enum(["early", "mid", "late"])
+      .optional()
+      .openapi({ description: "上旬（含月初）、中旬、下旬（含月底）" }),
+  })
+  .openapi("TimeToMonth");
+
 // A time as far as the notice states it, no further (design §8.2): to the minute, the day, the
 // third of a month or the month. A strict object each, so no mix of the three gets through.
 export const TimeValue = z
@@ -43,18 +56,7 @@ export const TimeValue = z
           .openapi({ description: "before：「X 日前」；about：「前后」「左右」" }),
       })
       .openapi("TimeToDay"),
-    z
-      .strictObject({
-        month: z
-          .string()
-          .regex(/^\d{4}-(?:0[1-9]|1[0-2])$/)
-          .openapi({ description: "YYYY-MM" }),
-        part: z
-          .enum(["early", "mid", "late"])
-          .optional()
-          .openapi({ description: "上旬（含月初）、中旬、下旬（含月底）" }),
-      })
-      .openapi("TimeToMonth"),
+    MonthValue,
   ])
   .openapi("TimeValue");
 export type TimeValue = z.infer<typeof TimeValue>;
@@ -181,6 +183,30 @@ export const ProgramFilterQuery = ProgramTableQuery.extend({
   }),
 });
 export type ProgramFilters = z.infer<typeof ProgramFilterQuery>;
+
+export const ExpectedQuery = ProgramTableQuery.extend({
+  college: param(Int).optional().openapi({ description: "学院；不带是接下来最早的 10 个" }),
+});
+
+// 预计什么时候发通知 (design §9.5): a program of the cohort not out yet, a year on from the
+// cohort before's.
+export const ExpectedNotice = z
+  .object({
+    college: z.object({
+      id: Int,
+      name: z.string(),
+      school: z.object({ name: z.string() }),
+    }),
+    kind: Kind,
+    published: MonthValue.openapi({ description: "预计发通知的旬" }),
+    deadline: MonthValue.nullable().openapi({ description: "预计报名截止的旬" }),
+    previous: z
+      .object({ id: Int, published_on: IsoDate, deadline: z.union([TimeValue, z.null()]) })
+      .openapi({
+        description: "照着推的上一届项目，它最早那份报名通知的发布日期和这个项目的报名截止",
+      }),
+  })
+  .openapi("ExpectedNotice");
 
 // A row of the table (design §10): only what the table shows, filters and sorts by. `apply` is
 // what the page shows; the two instants are for status, countdowns and sorting.

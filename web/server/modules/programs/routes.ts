@@ -12,10 +12,13 @@ import {
   type AppEnv,
 } from "../../platform/http.ts";
 import { clearApplication, listApplications, setApplication } from "./applications.ts";
+import { expectedNotices } from "./expected.ts";
 import { beijingYear } from "./time.ts";
 import {
   ApplicationInput,
   Applications,
+  ExpectedNotice,
+  ExpectedQuery,
   ExportQuery,
   ProgramDetail,
   ProgramExport,
@@ -87,6 +90,29 @@ export const programsRoutes = createRouter()
     }),
     async (c) => {
       return c.json(await listPrograms(c.req.valid("query"), !can(c.var.viewer, "read")), 200);
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/programs/expected",
+      summary: "预计什么时候发通知",
+      description:
+        "这一届还没发通知的，照上一届最早那份报名通知的时间各推一年，只到旬（总体设计 §9.5），按预计的时间排。带 college 是这个学院的全部；不带是接下来最早的 10 个，从一周前算起。",
+      request: { query: ExpectedQuery },
+      responses: {
+        200: {
+          description: "预计的项目",
+          content: json(z.object({ expected: z.array(ExpectedNotice) })),
+        },
+        ...errors,
+        400: errorResponse("届或学院的格式有误"),
+      },
+    }),
+    async (c) => {
+      authorize(c, "read");
+      const { cohort, college } = c.req.valid("query");
+      return c.json({ expected: await expectedNotices(cohort, college, new Date()) }, 200);
     },
   )
   .openapi(

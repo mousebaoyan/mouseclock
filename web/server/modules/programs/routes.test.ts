@@ -6,7 +6,7 @@ import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
-import type { ApplyValue, ExtractedFields, Role, Stage } from "./schemas.ts";
+import type { ApplyValue, ExtractedFields, Kind, Role, Stage } from "./schemas.ts";
 import { applyStored, createProgram, deleteProgram, toStoredFields } from "./service.ts";
 
 const api = testClient(app).api.v1;
@@ -61,10 +61,12 @@ async function program(
   { collegeId, sourceId }: Awaited<ReturnType<typeof college>>,
   {
     cohort = 2027,
+    kind = "summer_camp",
     apply,
     notices = [{ role: "call" }],
   }: {
     cohort?: number;
+    kind?: Kind;
     apply?: ApplyValue;
     notices?: { role: Role; published_on?: string; fields?: ExtractedFields }[];
   },
@@ -73,7 +75,7 @@ async function program(
     const id = await createProgram(trx, {
       college_id: collegeId,
       cohort,
-      kind: "summer_camp",
+      kind,
       name: "夏令营",
     });
     for (const [i, { role, published_on = "2026-05-01", fields }] of notices.entries()) {
@@ -800,4 +802,119 @@ test("a merge moves records to the program kept, keeping the later of two", asyn
     .where("program_id", "=", duplicate)
     .execute();
   expect(left).toEqual([]);
+});
+
+// Another college of the school, crawled or with its one source paused.
+async function otherCollege(seeded: Awaited<ReturnType<typeof college>>, paused = false) {
+  const { school_id } = await db
+    .selectFrom("colleges")
+    .select("school_id")
+    .where("id", "=", seeded.collegeId)
+    .executeTakeFirstOrThrow();
+  const { id } = await db
+    .insertInto("colleges")
+    .values({ school_id, name: "软件学院", kind: "college", region: "北京", directions: [] })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const source = await db
+    .insertInto("sources")
+    .values({
+      college_id: id,
+      url: `https://college.example/${id}`,
+      unavailable_reason: paused ? "要登录" : null,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return { collegeId: id, sourceId: source.id };
+}
+
+async function expected(query: { cohort: string; college?: string }) {
+  const res = await api.programs.expected.$get({ query }, member);
+  if (res.status !== 200) throw new Error("Expected failed");
+  return (await res.json()).expected;
+}
+
+test("what a cohort hasn't put out yet is expected a year on from the earliest call before", async () => {
+  const seeded = await college();
+  const later = await program(seeded, {
+    apply: until("2026-06-03"),
+    notices: [
+      { role: "result", published_on: "2026-05-01" },
+      { role: "call", published_on: "2026-05-15" },
+    ],
+  });
+  const earliest = await program(seeded, {
+    apply: until("2026-07-25"),
+    notices: [{ role: "call", published_on: "2026-05-12" }],
+  });
+  // Out already, a list being enough.
+  await program(seeded, {
+    kind: "pre_recommendation",
+    notices: [{ role: "call", published_on: "2026-08-30" }],
+  });
+  await program(seeded, {
+    cohort: 2028,
+    kind: "pre_recommendation",
+    notices: [{ role: "result", published_on: "2027-08-30" }],
+  });
+  const september = await program(seeded, {
+    kind: "september_round",
+    apply: { end: { date: "2026-09-11", mark: "before" } },
+    notices: [{ role: "call", published_on: "2026-09-01" }],
+  });
+  await program(await otherCollege(seeded, true), {
+    notices: [{ role: "call", published_on: "2026-05-02" }],
+  });
+  expect(later).not.toBe(earliest);
+
+  const computing = {
+    id: seeded.collegeId,
+    name: "计算机学院",
+    school: { name: "测试大学" },
+  };
+  expect(await expected({ cohort: "2028", college: String(seeded.collegeId) })).toEqual([
+    {
+      college: computing,
+      kind: "summer_camp",
+      published: { month: "2027-05", part: "mid" },
+      deadline: { month: "2027-07", part: "late" },
+      previous: { id: earliest, published_on: "2026-05-12", deadline: { date: "2026-07-25" } },
+    },
+    {
+      college: computing,
+      kind: "september_round",
+      published: { month: "2027-09", part: "early" },
+      deadline: { month: "2027-09", part: "early" },
+      previous: {
+        id: september,
+        published_on: "2026-09-01",
+        deadline: { date: "2026-09-11", mark: "before" },
+      },
+    },
+  ]);
+  // The paused college's would come first.
+  const upcoming = await expected({ cohort: "2028" });
+  expect(upcoming.map((e) => e.previous.id)).toEqual([earliest, september]);
+});
+
+test("the table lists the earliest expected from a week ago on, for members", async () => {
+  const seeded = await college();
+  // A week before now is May 8th.
+  await program(seeded, { cohort: 2026, notices: [{ role: "call", published_on: "2025-05-07" }] });
+  await program(await otherCollege(seeded), {
+    cohort: 2026,
+    notices: [{ role: "call", published_on: "2025-05-08" }],
+  });
+
+  expect(await expected({ cohort: "2027" })).toMatchObject([
+    {
+      college: { name: "软件学院" },
+      published: { month: "2026-05", part: "early" },
+      deadline: null,
+    },
+  ]);
+  for (const options of [{}, frozen]) {
+    const res = await api.programs.expected.$get({ query: { cohort: "2027" } }, options);
+    expect(res.status).not.toBe(200);
+  }
 });

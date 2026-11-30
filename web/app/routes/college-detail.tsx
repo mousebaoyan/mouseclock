@@ -1,6 +1,7 @@
 import type { InferResponseType } from "hono/client";
 import { data, Link, useFetcher, useRouteLoaderData } from "react-router";
 import { cn } from "~/cn";
+import { ExpectedNotices } from "~/components/expected";
 import { Follow } from "~/components/follow";
 import { FormMessage } from "~/components/form";
 import { ExternalLink } from "~/components/icons";
@@ -16,7 +17,7 @@ import { COLLEGE_KINDS, CollegeTags, pickedColor, Tag, TierTag } from "~/compone
 import { formText } from "../admin.server.ts";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
 import { forgetTable } from "../table-cache.ts";
-import { useNow } from "../time.ts";
+import { currentCohort, useNow } from "../time.ts";
 import { TAG_THRESHOLD } from "../../server/modules/programs/tag-rules.ts";
 import { beijingYear } from "../../server/modules/programs/time.ts";
 import type { loader as rootLoader } from "../root.tsx";
@@ -24,6 +25,7 @@ import type { Route } from "./+types/college-detail.ts";
 
 type Api = ReturnType<typeof createApi>;
 type CollegeDetail = InferResponseType<Api["colleges"][":id"]["$get"], 200>;
+type Expected = InferResponseType<Api["programs"]["expected"]["$get"], 200>;
 type Votes = InferResponseType<Api["colleges"][":id"]["tags"][":tag"]["votes"]["$get"], 200>;
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -33,10 +35,15 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 // `?votes=` opens who put a tag on, for admins (design §9.3).
 export async function loader({ request, params, context }: Route.LoaderArgs) {
-  const api = context.get(apiContext).colleges[":id"];
+  const { colleges, programs } = context.get(apiContext);
+  const api = colleges[":id"];
   const tag = new URL(request.url).searchParams.get("votes");
-  const [college, votes] = await Promise.all([
+  const cohort = currentCohort(new Date());
+  const [college, { expected }, votes] = await Promise.all([
     api.$get({ param: { id: params.id } }).then(readApi<CollegeDetail>),
+    programs.expected
+      .$get({ query: { cohort: String(cohort), college: params.id } })
+      .then(readApi<Expected>),
     tag === null
       ? null
       : api.tags[":tag"].votes
@@ -44,7 +51,14 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
           .then(readApi<Votes>)
           .then((v) => ({ tag: Number(tag), votes: v.votes })),
   ]);
-  return { college, votes, thisYear: beijingYear(new Date()), now: Math.floor(Date.now() / 1000) };
+  return {
+    college,
+    expected,
+    cohort,
+    votes,
+    thisYear: beijingYear(new Date()),
+    now: Math.floor(Date.now() / 1000),
+  };
 }
 
 // Putting a tag on or taking it back, and for admins removing votes.
@@ -72,7 +86,7 @@ export async function clientAction({ serverAction }: Route.ClientActionArgs) {
 }
 
 export default function CollegeDetail({ loaderData }: Route.ComponentProps) {
-  const { college, votes, thisYear } = loaderData;
+  const { college, expected, cohort, votes, thisYear } = loaderData;
   const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
   const { school } = college;
   const now = useNow(loaderData.now);
@@ -125,6 +139,13 @@ export default function CollegeDetail({ loaderData }: Route.ComponentProps) {
       ]}
     >
       <CollegeTagPanel college={college} votes={votes} />
+      {expected.length > 0 && (
+        <ExpectedNotices
+          title={`${cohort} 届预计什么时候发通知`}
+          expected={expected}
+          thisYear={thisYear}
+        />
+      )}
       {college.programs.length === 0 ? (
         <Empty>该学院尚无收录的项目</Empty>
       ) : (

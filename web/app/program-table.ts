@@ -53,6 +53,19 @@ export function readFilters(params: URLSearchParams) {
 }
 export type Filters = ReturnType<typeof readFilters>;
 
+// Whether a filter besides the search leaves part of the cohort out; the order and the page don't.
+export function narrows(filters: Filters) {
+  return (
+    filters.status !== null ||
+    filters.kinds.length +
+      filters.tiers.length +
+      filters.regions.length +
+      filters.directions.length +
+      filters.tags.length >
+      0
+  );
+}
+
 // The filters that take any number of choices (facets.ts).
 const FACETS = ["kind", "tier", "region", "direction"] as const;
 type Facet = (typeof FACETS)[number];
