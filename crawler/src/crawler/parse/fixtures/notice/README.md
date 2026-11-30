@@ -22,7 +22,27 @@
 | `newsinfo.html` | 正文是 `newsInfo` 里紧挨着的 `newsInfoCon` | [上交人工智能学院](https://soai.sjtu.edu.cn/) |
 | `article-content.html` | 正文是 `boxcontent` 里紧挨着的 `article-content` | [北师大研招网](https://yz.bnu.edu.cn/) |
 | `embedded-file.html` | 正文在 `view-cnt`，外面是没有标记的 div，所以这个类名在别的规则都不中时才试；正文只有一个 `iframe` 嵌着通知的 PDF，附件名取文件名 | [复旦信息学院](https://fit.fudan.edu.cn/) |
-| `vsb-id.html` | 博达的另一种：正文只标了 `id="vsb_content"`，没有 `v_news_content` | [西交研招网](https://yz.xjtu.edu.cn/) |
+| `vsb-id.html` | 博达的另一种：正文只标了 `id="vsb_content"`，没有 `v_news_content`；有的网站 `id` 带编号，如 `vsb_content_4`、`vsb_content_500` | [西交研招网](https://yz.xjtu.edu.cn/)、[西交网安学院](https://cybersec.xjtu.edu.cn/) |
 | `blog.html` | Bootstrap 博客主题：正文是 `blog-single-inner` 里紧挨着的 `blog-inner-text`，要用浏览器打开 | [兰大研招网](https://yz.lzu.edu.cn/) |
+
+只有一个网站这样写的正文（`notice.py` 的 `_SITE_BODIES`、`_SITE_NESTED_BODIES`）在各系统的模板之后才试，2026-11-30 照这些网站的通知页补上，不另存样例。`col-md-9`、`w100`、`main` 这类排版用的类名别的网站也用在导航外面，所以一直往上认到这个网站特有的那层，每层都紧挨在上一层里：
+
+| 标记 | 网站 |
+| --- | --- |
+| `gpCmsArticle00` | [人大高瓴人工智能学院](http://ai.ruc.edu.cn/) |
+| `article_cont_detail`（外面的 `article_cont` 还有标题和上一条、下一条）| [北大城市与环境学院](https://ues.pku.edu.cn/) |
+| `article_cont` | [北大第六医院](https://pkuh6.cn/) |
+| `NDetail` | [上交网络空间安全学院](https://infosec.sjtu.edu.cn/) |
+| `tj-intro`（含标题和日期）| [北师大人工智能学院](https://ai.bnu.edu.cn/) |
+| `mainright` 里的 `cont` | [中大电子与通信工程学院](https://sece.sysu.edu.cn/) |
+| `contentmain` › `row` › `col-md-9` › `cont`（含标题）| [中大集成电路学院](https://sic.sysu.edu.cn/) |
+| `content-one` 里的 `content-box` | [川大研招网](https://yz.scu.edu.cn/) |
+| `detailBox` 里的 `detailCon` | [北医医学技术研究院](https://imt.bjmu.edu.cn/) |
+| `newShow` 里的 `content` | [北大人民医院](https://www.pkuph.cn/) |
+| `xw-cont` 里的 `txt` | [上交计算机学院](https://www.cs.sjtu.edu.cn/) |
+| `rmain` 里的 `article`（含标题和上一篇、下一篇，正文 `#news` 没有类名）| [兰大信息科学与工程学院](https://xxxy.lzu.edu.cn/) |
+| `process-content` 里的 `card` | [清华研招报名的招生目录](https://yzbm.tsinghua.edu.cn/) |
+| `list-page` › `w` › `w100` › `content`（含标题；附件链接在 `content-main` 外面）| [重大研招网](https://yz.cqu.edu.cn/) |
+| `main_bg` › `main` › `content`，正文是 PDF.js 查看器嵌的 PDF | [南大软件学院](https://software.nju.edu.cn/) |
 
 导航、页脚、侧栏的「常用下载」和二维码图片这些正文以外的链接，`vsb.html` 里留了几个，测试它们不被当成附件。下载、跳转、验证码页和失败的情况在 `crawl/notice_test.py` 里用自编的页面和现生成的附件测，不访问外网。

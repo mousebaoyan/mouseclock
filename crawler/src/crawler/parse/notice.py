@@ -4,7 +4,7 @@ them, the body's HTML, and the files the notice attaches."""
 import re
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from lxml.html import HtmlElement, tostring
 
@@ -40,11 +40,27 @@ _NESTED_BODIES = (
 # Drupal gives blocks around the page, such as a banner or a word about the college, a body field
 # as well; the notice's own is the one in the node shown in full.
 _DRUPAL_BODY = "field-body"
-# VSB marks some bodies only by this id.
+# VSB marks some bodies only by an id; some sites number it, as vsb_content_4.
 _VSB_BODY = "vsb_content"
 # Editors' marks, tried after all the rest: TRS's older editor and TinyMCE, and Fudan's body,
 # which sits in a plain div.
 _LATE_BODIES = ("TRS_Editor", "mce-content-body", "view-cnt")
+# Single sites' own marks, tried last of all so that none takes a page a system's mark knows: a
+# class alone, then a class right within its parent's. Plain layout classes, which other sites use
+# around their menus, are followed further up, each right within the one before it.
+_SITE_BODIES = ("gpCmsArticle00", "article_cont_detail", "article_cont", "NDetail", "tj-intro")
+_SITE_NESTED_BODIES = (
+    ("mainright", "cont"),
+    ("contentmain", "row", "col-md-9", "cont"),
+    ("content-one", "content-box"),
+    ("detailBox", "detailCon"),
+    ("newShow", "content"),
+    ("xw-cont", "txt"),
+    ("rmain", "article"),
+    ("process-content", "card"),
+    ("list-page", "w", "w100", "content"),
+    ("main_bg", "main", "content"),
+)
 # Where some systems list the attachments, apart from the body.
 _ATTACHMENT_AREAS = ("Annex", "wrap-appendix", "cas-wrap-appendix")
 # VSB's links to a notice's attachments, in the body or listed after it.
@@ -144,10 +160,8 @@ def _body(root: HtmlElement) -> HtmlElement | None:
     for name in _BODIES:
         if found := root.find_class(name):
             return found[0]
-    for parent, name in _NESTED_BODIES:
-        for element in root.find_class(name):
-            if (above := element.getparent()) is not None and parent in above.classes:
-                return element
+    if (found := _within(root, _NESTED_BODIES)) is not None:
+        return found
     for node in root.find_class("node--view-mode-full"):
         if found := node.find_class(_DRUPAL_BODY):
             return found[0]
@@ -156,7 +170,29 @@ def _body(root: HtmlElement) -> HtmlElement | None:
     for name in _LATE_BODIES:
         if found := root.find_class(name):
             return found[0]
+    if found := root.xpath(f"//*[starts-with(@id, '{_VSB_BODY}_')]"):
+        return found[0]
+    for name in _SITE_BODIES:
+        if found := root.find_class(name):
+            return found[0]
+    return _within(root, _SITE_NESTED_BODIES)
+
+
+def _within(root: HtmlElement, marks: tuple[tuple[str, ...], ...]) -> HtmlElement | None:
+    for *above, name in marks:
+        for element in root.find_class(name):
+            if _sits_in(element, above):
+                return element
     return None
+
+
+def _sits_in(element: HtmlElement, marks: list[str]) -> bool:
+    above = element.getparent()
+    for mark in reversed(marks):
+        if above is None or mark not in above.classes:
+            return False
+        above = above.getparent()
+    return True
 
 
 def _attachments(root: HtmlElement, content: HtmlElement, url: str) -> list[AttachmentLink]:
@@ -191,12 +227,18 @@ def _attachments(root: HtmlElement, content: HtmlElement, url: str) -> list[Atta
                 links.setdefault(target, _name(element, target))
             continue
         if element.tag == "iframe" and not element.get("pdfsrc"):
-            # A file the body shows in a frame, such as a notice that is a PDF and nothing more.
+            # A file the body shows in a frame, such as a notice that is a PDF and nothing more;
+            # PDF.js's viewer takes the file's address as its parameter.
             src = element.get("src")
-            if src and element in in_body and (target := absolute_url(url, src)):
-                name = file_name(target)
-                if FILE_NAME.search(name):
-                    links.setdefault(target, name[:500])
+            target = absolute_url(url, src) if src and element in in_body else None
+            if (
+                target
+                and (parts := urlsplit(target)).path.endswith("/viewer.html")
+                and (shown := parse_qs(parts.query).get("file"))
+            ):
+                target = absolute_url(target, shown[0])
+            if target and FILE_NAME.search(name := file_name(target)):
+                links.setdefault(target, name[:500])
             continue
         # WebPlus embeds a PDF as a player with its address in pdfsrc.
         href = element.get("pdfsrc") or (element.get("href") if element.tag == "a" else None)
