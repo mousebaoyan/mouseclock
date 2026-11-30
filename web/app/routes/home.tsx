@@ -1,6 +1,7 @@
 import type { InferResponseType } from "hono/client";
 import { useLocation, useRouteLoaderData } from "react-router";
 import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
+import { ExpectedNotices } from "~/components/expected";
 import { Empty, Page } from "~/components/page";
 import { Pagination } from "~/components/pagination";
 import { ProgramCard, ProgramCards, ProgramPlace } from "~/components/program";
@@ -12,8 +13,8 @@ import { Segmented } from "~/components/ui/segmented";
 import { MultiSelect, Select } from "~/components/ui/select";
 import { SITE_DESCRIPTION, SITE_NAME } from "../../server/platform/site.ts";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
-import { cohortOf, tablePage } from "../program-table.ts";
-import { keptTable, stagesOf, subscribedTo } from "../table-cache.ts";
+import { cohortOf, type Filters as TableFilters, narrows, tablePage } from "../program-table.ts";
+import { expectedIn, keptTable, stagesOf, subscribedTo } from "../table-cache.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import { cohortChoices, currentCohort, STATUS_LABELS, useNow } from "../time.ts";
 import type { Route } from "./+types/home.ts";
@@ -29,27 +30,39 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const params = new URL(request.url).searchParams;
   const date = new Date();
+  const cohort = cohortOf(params, date);
   const api = context.get(apiContext);
-  const [table, subscribed, stages] = await Promise.all([
-    api.programs.$get({ query: { cohort: cohortOf(params, date) } }).then(readApi<TableData>),
+  const [table, subscribed, stages, expected] = await Promise.all([
+    api.programs.$get({ query: { cohort } }).then(readApi<TableData>),
     subscribedTo(api),
     stagesOf(api),
+    expectedIn(api, cohort),
   ]);
-  return { ...tablePage(table, params, date), subscribed, stages };
+  const page = tablePage(table, params, date);
+  return { ...page, subscribed, stages, expected: unfiltered(page.filters, expected) };
 }
 
 // After that the browser keeps the whole cohort (table-cache.ts).
 export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   const params = new URL(request.url).searchParams;
   const date = new Date();
-  const { table, subscribed, stages } = await keptTable(cohortOf(params, date), date.getTime());
-  return { ...tablePage(table, params, date), subscribed, stages };
+  const { table, subscribed, stages, expected } = await keptTable(
+    cohortOf(params, date),
+    date.getTime(),
+  );
+  const page = tablePage(table, params, date);
+  return { ...page, subscribed, stages, expected: unfiltered(page.filters, expected) };
+}
+
+// What may come next is only listed over the cohort as a whole (design §9.5).
+function unfiltered<T>(filters: TableFilters, expected: T[]) {
+  return narrows(filters) || filters.q ? [] : expected;
 }
 
 type Data = Route.ComponentProps["loaderData"];
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { cohort, preview, programs, total, page, filters, thisYear } = loaderData;
+  const { cohort, preview, programs, total, page, filters, thisYear, expected } = loaderData;
   const now = useNow(loaderData.now);
   const subscribed = new Set(loaderData.subscribed);
   const { stages } = loaderData;
@@ -82,6 +95,14 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           </ProgramCards>
           {!preview && <Pagination total={total} page={page} perPage={filters.perPage} />}
         </div>
+      )}
+      {expected.length > 0 && (
+        <ExpectedNotices
+          title="接下来可能发通知"
+          expected={expected}
+          thisYear={thisYear}
+          withCollege
+        />
       )}
     </Page>
   );
@@ -121,14 +142,7 @@ function Filters({
   const current = currentCohort(new Date(now * 1000));
   const cohorts = cohortChoices(current);
   // What 清除筛选 clears besides the search; the cohort and the order stay.
-  const narrowed =
-    filters.status !== null ||
-    filters.kinds.length +
-      filters.tiers.length +
-      filters.regions.length +
-      filters.directions.length +
-      filters.tags.length >
-      0;
+  const narrowed = narrows(filters);
   const statusChoices = [
     { value: "", label: "未截止" },
     { value: "open", label: STATUS_LABELS.open },
