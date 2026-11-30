@@ -160,6 +160,32 @@ def test_site_system_templates_keep_the_body_and_its_attachments_in_order(
             "正文",
         ),
         ('<div class="wrapArticle"><div class="article">正文</div></div>', "正文"),
+        # VSB numbers the id on some sites, which gives way to its plain id and to editors' marks.
+        ('<div class="zhengwen"><div id="vsb_content_4"><p>正文</p></div></div>', "正文"),
+        ('<div id="vsb_content_4">摘要</div><div id="vsb_content">正文</div>', "正文"),
+        ('<div id="vsb_content_4">摘要</div><div class="TRS_Editor">正文</div>', "正文"),
+        # A single site's mark gives way to any system's or editor's on the page.
+        (
+            '<div class="mainright"><h1>标题</h1><div class="cont">'
+            '<div class="TRS_Editor">编辑器里的段落</div><p>其余</p></div></div>',
+            "编辑器里的段落",
+        ),
+        (
+            '<div class="article_cont"><h3>标题</h3><div class="article_cont_detail">正文</div>'
+            '<div class="article_cont_page">上一条</div></div>',
+            "正文",
+        ),
+        (
+            '<div class="side"><div class="cont">侧栏</div></div>'
+            '<div class="mainright"><h1>标题</h1><div class="cont">正文</div></div>',
+            "正文",
+        ),
+        (
+            '<div class="w100"><div class="content">栏目导航</div></div>'
+            '<div class="list-page w100"><div class="w"><div class="w100">'
+            '<div class="content">正文</div></div></div></div>',
+            "正文",
+        ),
     ],
 )
 def test_where_systems_mark_their_bodies_decides_between_marks(page: str, text: str) -> None:
@@ -176,12 +202,14 @@ def test_only_files_framed_in_the_body_are_attachments_named_by_their_files() ->
     page = (
         '<div class="view-cnt"><iframe src="/files/%E9%80%9A%E7%9F%A5.pdf" title="预览"></iframe>'
         '<iframe src="/embed/player" title="讲座资料.pdf"></iframe>'
-        '<iframe src="/viewer.html" pdfsrc="/files/b.pdf"></iframe></div>'
+        '<iframe src="/viewer.html" pdfsrc="/files/b.pdf"></iframe>'
+        '<iframe src="/pdfjs/web/viewer.html?file=/files/c.pdf&amp;s=1"></iframe></div>'
         '<div class="Annex"><iframe src="/outside.pdf"></iframe></div>'
     )
     assert parse_notice(page.encode(), URL, None).attachments == [
         AttachmentLink("通知.pdf", "https://example.edu.cn/files/%E9%80%9A%E7%9F%A5.pdf"),
         AttachmentLink("b.pdf", "https://example.edu.cn/files/b.pdf"),
+        AttachmentLink("c.pdf", "https://example.edu.cn/files/c.pdf"),
     ]
 
 
@@ -234,9 +262,19 @@ def test_a_broken_link_against_the_pages_base_spoils_only_itself(
     assert notice.attachments == [AttachmentLink("简章.pdf", resolved)]
 
 
-def test_a_page_no_template_knows_is_not_guessed_at() -> None:
+@pytest.mark.parametrize(
+    "page",
+    [
+        "<nav>导航</nav><div>自编的正文</div>",
+        # Plain layout classes a single site's body sits in, without the rest of that site's.
+        '<div class="col-md-9"><div class="cont">栏目导航</div></div>',
+        '<div class="w100"><div class="content">栏目导航</div></div>',
+        '<div class="main"><div class="content">栏目导航</div></div>',
+    ],
+)
+def test_a_page_no_template_knows_is_not_guessed_at(page: str) -> None:
     with pytest.raises(ParseError, match="认不出正文"):
-        parse_notice("<nav>导航</nav><div>自编的正文</div>".encode(), URL, None)
+        parse_notice(page.encode(), URL, None)
 
 
 def test_a_picture_is_taken_from_data_src_only_while_src_is_a_placeholder() -> None:
