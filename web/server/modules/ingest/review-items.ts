@@ -13,7 +13,13 @@ import type {
   Role,
   StoredValue,
 } from "../programs/schemas.ts";
-import { currentFields, deleteProgram, lockProgram, setFields } from "../programs/service.ts";
+import {
+  assertInOrder,
+  currentFields,
+  deleteProgram,
+  lockProgram,
+  setFields,
+} from "../programs/service.ts";
 import { recordAudit } from "../../platform/audit.ts";
 import { announceNews } from "../reminders/follows.ts";
 import { programGone } from "../reminders/subscriptions.ts";
@@ -312,6 +318,7 @@ async function acceptField(trx: Transaction<DB>, item: Item) {
     .where("id", "=", item.id)
     .executeTakeFirstOrThrow();
   await setFields(trx, programId, [[key, { version_id: versionId }]]);
+  await assertInOrder(trx, programId, [key]);
   if (isDeepStrictEqual(now?.value ?? null, payload.value)) return;
   await trx
     .updateTable("program_versions")

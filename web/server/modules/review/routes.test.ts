@@ -164,6 +164,31 @@ test("an edit records the parts it changes, which later notices leave alone", as
   expect(conflicts.map((row) => row.key)).toEqual(["apply:end"]);
 });
 
+test("a change leaving a window to start after it ends is turned down, one elsewhere isn't", async () => {
+  // As extraction left some before windows were checked.
+  const { id } = await program({
+    apply: field({ start: june(20), end: june(10) }),
+    quota: field("20 人"),
+  });
+  const res = await edit(id, {
+    apply: { start: june(1), end: june(10) },
+    dates: [{ label: "面试", start: june(25), end: june(24) }],
+  });
+  expect(res.status).toBe(400);
+  expect(await res.json()).toMatchObject({
+    error: { code: "reversed_window", message: "面试的开始晚于结束" },
+  });
+  expect((await detail(id)).fields.apply?.start?.value).toEqual(june(20));
+  expect((await edit(id, { quota: "30 人" })).status).toBe(200);
+
+  const [fixed] = await editIds(await edit(id, { apply: { start: june(1), end: june(10) } }));
+  const back = await revert(fixed);
+  expect(back.status).toBe(400);
+  expect(await back.json()).toMatchObject({
+    error: { code: "reversed_window", message: "报名时间的开始晚于结束" },
+  });
+});
+
 test("a cleared field stays cleared when notices state it again", async () => {
   const { id, sourceId } = await program({
     quota: field("20 人"),
@@ -318,6 +343,21 @@ test("an admin reverts all someone's edits but the ones changed since, and stops
     target_id: target.id,
   });
   expect(audit.detail).toMatchObject({ reverted: [expect.any(Number), expect.any(Number)] });
+});
+
+test("an admin's revoke checks windows once all is back, not on the way", async () => {
+  const { id } = await program({ apply: field({ start: june(1), end: june(10) }) });
+  await editIds(await edit(id, { apply: { start: june(20), end: june(30) } }));
+  const [target] = await db
+    .selectFrom("users")
+    .select("id")
+    .where("display_name", "=", "仓鼠")
+    .execute();
+  const users = api.admin.users[":id"]["revoke-edits"];
+  const res = await users.$post({ param: { id: String(target.id) } }, admin);
+  expect(res.status).toBe(200);
+  const { fields } = await detail(id);
+  expect([fields.apply?.start?.value, fields.apply?.end?.value]).toEqual([june(1), june(10)]);
 });
 
 test("an admin gives back someone's editing, whose reverted edits stay reverted", async () => {

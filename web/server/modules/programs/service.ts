@@ -20,7 +20,7 @@ import type {
   TimeValue,
 } from "./schemas.ts";
 import { KIND_LABELS } from "./kinds.ts";
-import { closesAt, deadlineOf, formatApply, startOf, statusOf } from "./time.ts";
+import { closesAt, deadlineOf, formatApply, inOrder, startOf, statusOf } from "./time.ts";
 
 // The apply field put back together from its parts, null when the notice gave none or people
 // cleared it. `program` is the column holding the program's id, such as "programs.id".
@@ -672,6 +672,60 @@ export async function setFields(
   );
 }
 
+// Turns down what people changed if a window it touched now starts after it ends (design §12.4),
+// checked once the change is all in: an admin's revoke passes through windows out of order.
+export async function assertInOrder(trx: Transaction<DB>, programId: number, keys: string[]) {
+  const reversed = await reversedWindows(trx, programId, keys);
+  if (reversed.length > 0) {
+    throw new AppError(400, "reversed_window", `${reversed.join("、")}的开始晚于结束`);
+  }
+}
+
+const WINDOW_NAMES: Record<string, string> = { apply: "报名时间", event: "活动时间" };
+
+// The windows `keys` touch that now start after they end (design §8.3), by name: apply's and
+// event's ends are kept as parts, another date's in its one value.
+async function reversedWindows(trx: Transaction<DB>, programId: number, keys: string[]) {
+  const ends = keys.some((key) => WINDOW_ENDS.includes(key))
+    ? await storedEnds(trx, programId)
+    : new Map<string, TimeValue>();
+  const parts = Object.keys(WINDOW_NAMES)
+    .filter((field) => keys.includes(`${field}:start`) || keys.includes(`${field}:end`))
+    .filter(
+      (field) => !inOrder({ start: ends.get(`${field}:start`), end: ends.get(`${field}:end`) }),
+    )
+    .map((field) => WINDOW_NAMES[field]);
+  const dates = keys.filter((key) => key.startsWith("dates:"));
+  const others =
+    dates.length === 0
+      ? []
+      : await trx
+          .selectFrom("program_fields")
+          .select(["key", sql<{ start?: TimeValue; end?: TimeValue }>`value`.as("value")])
+          .where("program_id", "=", programId)
+          .where("key", "in", dates)
+          .where(sql<boolean>`value <> 'null'`)
+          .execute();
+  return [
+    ...parts,
+    ...others.filter((date) => !inOrder(date.value)).map((date) => date.key.slice("dates:".length)),
+  ];
+}
+
+const WINDOW_ENDS = ["apply:start", "apply:end", "event:start", "event:end"];
+
+// The ends of the apply and event windows as they stand, those people cleared left out.
+export async function storedEnds(trx: Transaction<DB>, programId: number) {
+  const rows = await trx
+    .selectFrom("program_fields")
+    .select(["key", sql<TimeValue>`value`.as("value")])
+    .where("program_id", "=", programId)
+    .where("key", "in", WINDOW_ENDS)
+    .where(sql<boolean>`value <> 'null'`)
+    .execute();
+  return new Map(rows.map((row) => [row.key, row.value]));
+}
+
 // A field as a version gave it, with its evidence.
 async function versionField(trx: Transaction<DB>, versionId: number, key: string) {
   const { fields } = await trx
@@ -718,18 +772,9 @@ async function afterChange(trx: Transaction<DB>, programId: number, keys: string
 }
 
 async function applyTimes(trx: Transaction<DB>, programId: number) {
-  const times = new Map(
-    (
-      await trx
-        .selectFrom("program_fields")
-        .select(["key", sql<TimeValue | null>`value`.as("value")])
-        .where("program_id", "=", programId)
-        .where("key", "in", APPLY_TIMES)
-        .execute()
-    ).map((field) => [field.key, field.value]),
-  );
-  const start = times.get("apply:start");
-  const end = times.get("apply:end");
+  const ends = await storedEnds(trx, programId);
+  const start = ends.get("apply:start");
+  const end = ends.get("apply:end");
   return {
     apply_start: start ? startOf(start) : null,
     apply_deadline: end ? deadlineOf(end) : null,
