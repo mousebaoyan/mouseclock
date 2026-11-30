@@ -70,7 +70,7 @@ class NoticePage:
 # what a call cost is counted even when the step fails after it (design §8.6).
 @dataclass(frozen=True)
 class Steps:
-    # The items on the source's list page, paging back two years when it is new (design §7.1).
+    # The items on the source's list page, paging back three years when it is new (design §7.1).
     list_items: Callable[[PageSession, WorkSource], Awaitable[list[ListedItem]]]
     # A score for each notice by its title alone (design §8.1).
     screen: Callable[

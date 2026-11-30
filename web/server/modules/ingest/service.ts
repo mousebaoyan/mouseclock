@@ -143,13 +143,7 @@ export async function takeWork(tokenId: number, now: Date) {
     const sources = await leaseSources(trx, now, roundStart(now), leaseEnd, MAX_SOURCES);
     const probes = await leaseProbes(trx, now, leaseEnd, MAX_PROBES);
 
-    return {
-      sources: sources.map(({ crawled_at, ...source }) => ({
-        ...source,
-        backfill: crawled_at === null,
-      })),
-      probes,
-    };
+    return { sources, probes };
   });
 }
 
@@ -468,7 +462,7 @@ export async function recordRun(run: {
     }
     // Followers hear of what the round brought (design §11.4), once.
     if (inserted) await announceNews(trx, { source_id: run.source_id });
-    await finishSourceCrawl(trx, run.source_id, run.finished_at);
+    await finishSourceCrawl(trx, run.source_id, run.finished_at, run.failure === undefined);
   });
 }
 

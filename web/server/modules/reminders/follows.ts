@@ -24,11 +24,17 @@ export async function unfollow(trx: Transaction<DB>, userId: number, collegeId: 
 
 const ROLE_WORDS: Record<Role, string> = { call: "报名", update: "补充", result: "名单" };
 
+// One put out this many days or more before it was first seen is a past one found again, unless
+// what it is about can still be applied to.
+const NEWS_WITHIN_DAYS = 30;
+
 // What a source brought that its colleges' followers haven't heard of: each notice with programs
 // in it, once for each of their colleges, after a round (ingest's recordRun), or the one notice a
 // held program of was just accepted from. One a round failed to screen or extract is told of when
 // a later one does. Not those a source's first round read reaches back for, mostly past years',
-// nor one seen first under another source: a college and its graduate school often post the same.
+// nor past ones found again once applying is over, as when a source is read back further or a site
+// moves its notices to new addresses, nor one seen first under another source: a college and its
+// graduate school often post the same.
 export async function announceNews(
   trx: Transaction<DB>,
   of: { source_id: number } | { notice_id: number },
@@ -74,6 +80,16 @@ export async function announceNews(
             sql<boolean>`crawl_runs.finished_at < date_trunc('second', notices.first_seen_at)`,
           ),
       ),
+    )
+    .where((eb) =>
+      eb.or([
+        sql<boolean>`coalesce(
+          notices.published_on > (notices.first_seen_at at time zone 'Asia/Shanghai')::date
+            - ${sql.lit(NEWS_WITHIN_DAYS)},
+          true
+        )`,
+        eb("programs.apply_deadline", ">", new Date()),
+      ]),
     )
     .where((eb) =>
       eb.not(

@@ -626,15 +626,20 @@ export async function leaseSources(
         .forUpdate()
         .skipLocked(),
     )
-    .returning(["id", "url", "browser", "keep_all", "crawled_at"])
+    .returning(["id", "url", "browser", "keep_all", "backfill"])
     .returning(sql<Record<string, unknown> | null>`config`.as("config"))
     .execute();
 }
 
-export async function finishSourceCrawl(trx: Transaction<DB>, id: number, finishedAt: Date) {
+export async function finishSourceCrawl(
+  trx: Transaction<DB>,
+  id: number,
+  finishedAt: Date,
+  listed: boolean,
+) {
   await trx
     .updateTable("sources")
-    .set({ crawled_at: finishedAt, leased_until: null })
+    .set({ crawled_at: finishedAt, leased_until: null, ...(listed ? { backfill: false } : {}) })
     .where("id", "=", id)
     .execute();
 }

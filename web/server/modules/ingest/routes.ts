@@ -69,7 +69,9 @@ const Work = z
             .boolean()
             .openapi({ description: "全收：每条新通知都送去抽取，不看初筛的分数" }),
           config: z.union([Config, z.null()]),
-          backfill: z.boolean().openapi({ description: "第一次抓：往回翻页，补上前两年的通知" }),
+          backfill: z.boolean().openapi({
+            description: "往回翻页，补上前三年的通知：第一次抓，或者上次往回翻没读到列表",
+          }),
         })
         .openapi("WorkSource"),
     ),

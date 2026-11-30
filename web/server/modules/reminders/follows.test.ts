@@ -1,12 +1,13 @@
 import { testClient } from "hono/testing";
 import { sql } from "kysely";
-import { beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { fakeUsers, type FakeUser } from "../../../test/fake-mousehole.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
 import { createCrawlerToken } from "../ingest/service.ts";
+import { beijingDay } from "../programs/time.ts";
 
 const v1 = testClient(app).api.v1;
 const api = v1.crawler;
@@ -20,6 +21,8 @@ async function session(profile: FakeUser) {
 }
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now * 1000);
   crawler = { headers: { authorization: `Bearer ${await createCrawlerToken("test")}` } };
   editor = await session(fakeUsers[1]);
 });
@@ -33,13 +36,16 @@ const APPLY = {
   evidence: [{ quote: "报名时间：2026年6月1日8:00至6月14日17:00" }],
   confidence: 0.95,
 };
-const now = Math.floor(Date.now() / 1000);
+const now = Date.parse("2026-05-20T04:00:00Z") / 1000;
 
 let cs = 0;
 let source = 0;
 
+afterAll(() => vi.useRealTimers());
+
 // A college with a source whose first round read its list an hour ago, and someone following it.
 beforeEach(async () => {
+  vi.setSystemTime(now * 1000);
   await sql`truncate schools, follows, messages, announced_notices restart identity cascade`.execute(
     db,
   );
@@ -85,7 +91,8 @@ async function round(sourceId: number, startedAt: number, failure?: "no_items") 
   expect((await api.runs.$post({ json }, crawler)).status).toBe(204);
 }
 
-// A notice first seen `ago` seconds back, with a call for `collegeId` in it.
+// A notice first seen `ago` seconds back, put out that day unless told, with a call for
+// `collegeId` in it.
 async function notice(
   sourceId: number,
   url: string,
@@ -93,6 +100,7 @@ async function notice(
   ago: number,
   collegeId = cs,
   cohort = 2027,
+  publishedOn: string | null = beijingDay(new Date((now - ago) * 1000)),
 ) {
   const { id } = await db
     .insertInto("notices")
@@ -100,7 +108,7 @@ async function notice(
       source_id: sourceId,
       url,
       title,
-      published_on: "2026-05-19",
+      published_on: publishedOn,
       first_seen_at: new Date((now - ago) * 1000),
     })
     .returning("id")
@@ -197,6 +205,22 @@ test("a notice seen first under another source, or in a source's first round, is
   await notice(fresh, "https://new.example/1.htm", "往年的通知", 59.5);
   await round(fresh, now - 120);
   expect((await messages()).map((m) => m[2])).toEqual(["「夏令营通知」（报名）"]);
+});
+
+test("a past notice found again is no news once applying is over, as when read back further", async () => {
+  const daysBack = (days: number) => beijingDay(new Date((now - days * 86_400) * 1000));
+  await notice(source, "https://cs.example/open.htm", "还能报名的", 20, cs, 2027, daysBack(30));
+  await round(source, now - 10);
+  // After APPLY's deadline.
+  vi.setSystemTime(Date.parse("2026-06-15T00:00:00Z"));
+  await notice(source, "https://cs.example/2024.htm", "前年的", 15, cs, 2027, daysBack(30));
+  await notice(source, "https://cs.example/late.htm", "晚收到的", 15, cs, 2027, daysBack(29));
+  await notice(source, "https://cs.example/undated.htm", "没写日期的", 15, cs, 2027, null);
+  await round(source, now - 5);
+  expect((await messages()).map((m) => m[2])).toEqual([
+    "「还能报名的」（报名）",
+    "「晚收到的」（报名）；「没写日期的」（报名）",
+  ]);
 });
 
 test("a held program is told of once a reviewer places it", async () => {
