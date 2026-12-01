@@ -16,6 +16,7 @@ import { Ellipsis, ExternalLink } from "~/components/icons";
 import { Facts, Page, Panel } from "~/components/page";
 import { SchoolLogo } from "~/components/school-logo";
 import { FeedbackForm, FeedbackLink, WaitingFeedback, type Feedback } from "~/components/feedback";
+import { MembersOnly } from "~/components/members-only";
 import { EditForm, EditHistory, EditLink, type EditField } from "~/components/program-edit";
 import { ApplyDeadline, ApplyStart, Missing, ProgramStatus } from "~/components/program";
 import { Subscribe } from "~/components/subscribe";
@@ -24,7 +25,7 @@ import { DateTime } from "~/components/time";
 import { Button, buttonVariants } from "~/components/ui/button";
 import { cn } from "~/cn";
 import { formText } from "../admin.server.ts";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, readApi, readIfMember, type createApi } from "../api.server.ts";
 import { DEGREES, fieldLabel, MODES } from "../fields.ts";
 import { editValues, feedbackValue, FormError } from "../program-edit.server.ts";
 import type { loader as rootLoader } from "../root.tsx";
@@ -74,8 +75,9 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   return {
     program: await readApi<Program>(res),
     versions: (await readApi<{ versions: Version[] }>(versions)).versions,
-    history: await readApi<History>(history),
-    feedback: (await readApi<{ feedback: Feedback[] }>(feedback)).feedback,
+    // Who edited and who said what are for members only.
+    history: await readIfMember<History>(history),
+    feedback: (await readIfMember<{ feedback: Feedback[] }>(feedback))?.feedback ?? null,
     subscribed: subscribed.includes(id),
     application: id in applications ? applications[id] : null,
     thisYear: beijingYear(new Date()),
@@ -155,14 +157,16 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
   const { school, college, notice, verified } = program;
   const now = useNow(loaderData.now);
   const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
-  const can = me?.can;
+  // Guests and frozen accounts only read (design §6.2).
+  const member = me && !me.frozen ? me : null;
+  const can = member?.can;
   const [search] = useSearchParams();
   const editing = can?.edit ? search.get("edit") : null;
   // Muted members only read what others said (design §12.1).
-  const mayGive = me !== undefined && me !== null && !me.muted;
+  const mayGive = member !== null && !member.muted;
   const giving = mayGive ? search.get("feedback") : null;
-  // Anyone who can open the page keeps their own record of applying.
-  const recording = search.get("edit") === "application";
+  // Every member keeps their own record of applying.
+  const recording = member !== null && search.get("edit") === "application";
   const { application } = loaderData;
   const rows = rowsOf(program.fields, thisYear, Boolean(can?.edit));
   const apply = program.fields.apply;
@@ -229,7 +233,10 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
           </div>
           <div className="flex gap-2 max-sm:w-full">
             <Subscribe program={program} subscribed={loaderData.subscribed} outlined />
-            {!recording && (
+            {!member && (
+              <MembersOnly className={buttonVariants({ variant: "outline" })}>记报名</MembersOnly>
+            )}
+            {member && !recording && (
               <Link
                 to="?edit=application"
                 replace
@@ -397,30 +404,36 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
               </dl>
             )}
           </Panel>
-          <Panel id="edits" title="修改记录">
-            <EditHistory
-              edits={history.edits}
-              reviews={history.reviews}
-              thisYear={thisYear}
-              canEdit={Boolean(can?.edit)}
-              canAdmin={Boolean(can?.admin)}
-              error={
-                actionData?.intent === "revert" || actionData?.intent === "revoke"
-                  ? actionData.error
-                  : undefined
-              }
-            />
-          </Panel>
+          {history && (
+            <Panel id="edits" title="修改记录">
+              <EditHistory
+                edits={history.edits}
+                reviews={history.reviews}
+                thisYear={thisYear}
+                canEdit={Boolean(can?.edit)}
+                canAdmin={Boolean(can?.admin)}
+                error={
+                  actionData?.intent === "revert" || actionData?.intent === "revoke"
+                    ? actionData.error
+                    : undefined
+                }
+              />
+            </Panel>
+          )}
         </div>
         <aside className="space-y-5">
-          <Panel
-            id="feedback"
-            title={`待处理的反馈${feedback.length > 0 ? `（${feedback.length}）` : ""}`}
-            help="别人说过的问题，不用再提"
-          >
-            <WaitingFeedback feedback={feedback} me={me?.id} thisYear={thisYear} />
-            {actionData?.intent === "withdraw_feedback" && <FormMessage error={actionData.error} />}
-          </Panel>
+          {feedback && (
+            <Panel
+              id="feedback"
+              title={`待处理的反馈${feedback.length > 0 ? `（${feedback.length}）` : ""}`}
+              help="别人说过的问题，不用再提"
+            >
+              <WaitingFeedback feedback={feedback} me={me?.id} thisYear={thisYear} />
+              {actionData?.intent === "withdraw_feedback" && (
+                <FormMessage error={actionData.error} />
+              )}
+            </Panel>
+          )}
           {can?.edit && (
             <Panel title="核对">
               {verified ? (
@@ -542,6 +555,8 @@ function Evidence({
   parts: FieldRow["parts"];
   versions: Version[];
 }) {
+  // Only members see the records of edits.
+  const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
   const groups: { key: string; labels: string[]; part: Support }[] = [];
   for (const [label, part] of parts) {
     if (!part) continue;
@@ -586,10 +601,15 @@ function Evidence({
                 </>
               ) : (
                 <>
-                  来自人工修改，详见
-                  <a href="#edits" className="link">
-                    修改记录
-                  </a>
+                  来自人工修改
+                  {me && !me.frozen && (
+                    <>
+                      ，详见
+                      <a href="#edits" className="link">
+                        修改记录
+                      </a>
+                    </>
+                  )}
                 </>
               )}
             </p>

@@ -141,7 +141,7 @@ export function tableView<P extends Program>(programs: P[], filters: Filters, no
 
 // Everything the page shows, from the API's answer for the cohort in the address.
 export function tablePage<P extends Program>(
-  table: { preview: boolean; programs: P[] },
+  table: { programs: P[] },
   params: URLSearchParams,
   date: Date,
 ) {
@@ -149,7 +149,6 @@ export function tablePage<P extends Program>(
   const now = Math.floor(date.getTime() / 1000);
   return {
     ...tableView(table.programs, filters, now),
-    preview: table.preview,
     cohort: Number(cohortOf(params, date)),
     filters,
     thisYear: beijingYear(date),

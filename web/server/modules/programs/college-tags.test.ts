@@ -62,7 +62,6 @@ async function page(as: As, collegeId: number) {
 
 async function listed(as: As) {
   const res = await api.colleges.$get({}, as);
-  if (res.status !== 200) throw new Error("Colleges failed");
   return (await res.json()).schools.flatMap((s) => s.colleges.map((c) => c.tags));
 }
 

@@ -155,12 +155,9 @@ export const sourcesRoutes = router
       request: {},
       responses: {
         200: { description: "按学校分组的学院清单", content: json(PublicCollegeList) },
-        401: errorResponse("没有登录"),
-        403: errorResponse("账号已冻结"),
       },
     }),
     async (c) => {
-      authorize(c, "read");
       return c.json(await listPublicColleges(), 200);
     },
   )
@@ -173,14 +170,17 @@ export const sourcesRoutes = router
       responses: {
         200: { description: "学院、来源和历年项目", content: json(PublicCollegeDetail) },
         400: errorResponse("学院编号格式有误"),
-        401: errorResponse("没有登录"),
-        403: errorResponse("账号已冻结"),
         404: errorResponse("学院不存在"),
       },
     }),
     async (c) => {
-      const { id } = authorize(c, "read");
-      return c.json(await getPublicCollege(c.req.valid("param").id, id), 200);
+      const college = c.req.valid("param").id;
+      // Frozen accounts count as guests, whatever they followed and tagged before.
+      const { viewer } = c.var;
+      return c.json(
+        await getPublicCollege(college, viewer?.frozen ? null : (viewer?.id ?? null)),
+        200,
+      );
     },
   )
   .openapi(

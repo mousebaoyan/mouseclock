@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import { useLocation, useRouteLoaderData } from "react-router";
+import { useLocation } from "react-router";
 import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
 import { ExpectedNotices } from "~/components/expected";
 import { Empty, Page } from "~/components/page";
@@ -8,14 +8,12 @@ import { ProgramCard, ProgramCards, ProgramPlace } from "~/components/program";
 import { Subscribe } from "~/components/subscribe";
 import { PROGRAM_KINDS, StageTag } from "~/components/tags";
 import { TIER_FILTERS } from "~/tiers";
-import { buttonVariants } from "~/components/ui/button";
 import { Segmented } from "~/components/ui/segmented";
 import { MultiSelect, Select } from "~/components/ui/select";
 import { SITE_DESCRIPTION, SITE_NAME } from "../../server/platform/site.ts";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
 import { cohortOf, type Filters as TableFilters, narrows, tablePage } from "../program-table.ts";
 import { expectedIn, keptTable, stagesOf, subscribedTo } from "../table-cache.ts";
-import type { loader as rootLoader } from "../root.tsx";
 import { cohortChoices, currentCohort, STATUS_LABELS, useNow } from "../time.ts";
 import type { Route } from "./+types/home.ts";
 
@@ -62,15 +60,15 @@ function unfiltered<T>(filters: TableFilters, expected: T[]) {
 type Data = Route.ComponentProps["loaderData"];
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { cohort, preview, programs, total, page, filters, thisYear, expected } = loaderData;
+  const { cohort, programs, total, page, filters, thisYear, expected } = loaderData;
   const now = useNow(loaderData.now);
   const subscribed = new Set(loaderData.subscribed);
   const { stages } = loaderData;
   return (
     <Page title={`${cohort} 届保研项目`} hideTitle>
-      {preview ? <PreviewNotice /> : <Filters data={loaderData} />}
+      <Filters data={loaderData} />
       {programs.length === 0 ? (
-        <Empty>{preview ? "目前没有即将截止的项目" : "没有符合条件的项目"}</Empty>
+        <Empty>没有符合条件的项目</Empty>
       ) : (
         <div>
           <ProgramCards>
@@ -93,7 +91,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               />
             ))}
           </ProgramCards>
-          {!preview && <Pagination total={total} page={page} perPage={filters.perPage} />}
+          <Pagination total={total} page={page} perPage={filters.perPage} />
         </div>
       )}
       {expected.length > 0 && (
@@ -105,30 +103,6 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         />
       )}
     </Page>
-  );
-}
-
-// A preview goes to guests and to frozen accounts, who are signed in but no longer in the group.
-function PreviewNotice() {
-  const { pathname, search } = useLocation();
-  const signedIn = Boolean(useRouteLoaderData<typeof rootLoader>("root")?.me);
-  return (
-    <div className="card flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
-      <p className="min-w-0 flex-1 text-sm">
-        {signedIn
-          ? "账号已冻结，仅显示截止时间最近的项目"
-          : "未登录时仅显示截止时间最近的项目，登录后可查看全部项目并使用搜索和筛选"}
-      </p>
-      {!signedIn && (
-        // A page of the server, not of the router: it goes on to mousehole.
-        <a
-          href={`/login?next=${encodeURIComponent(pathname + search)}`}
-          className={buttonVariants({ size: "sm" })}
-        >
-          登录
-        </a>
-      )}
-    </div>
   );
 }
 

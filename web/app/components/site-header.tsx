@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from "~/components/icons";
 import { LogoMark } from "~/components/logo";
+import { MembersOnly } from "~/components/members-only";
 import { ThemeToggle } from "~/components/theme-toggle";
 import { buttonVariants } from "~/components/ui/button";
 import { UserAvatar } from "~/components/user-avatar";
@@ -72,7 +73,6 @@ export function SiteHeader({ me }: { me: Me | null }) {
   useRememberLeft(error != null);
   const leftAt = useLeftAt(error != null);
   const inAdmin = pages.admin.some((page) => pathname.startsWith(page.to));
-  const login = `/login?next=${encodeURIComponent(loginNext)}`;
   return (
     <>
       <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md">
@@ -142,18 +142,18 @@ export function SiteHeader({ me }: { me: Me | null }) {
             {me ? (
               <Account me={me} />
             ) : (
-              // A page of the server, not of the router: it goes on to mousehole.
-              <a
-                href={login}
+              // Who may log in, and how to join first, before going to mousehole.
+              <MembersOnly
+                next={loginNext}
                 className={buttonVariants({ size: "sm", className: "max-lg:hidden" })}
               >
                 登录
-              </a>
+              </MembersOnly>
             )}
           </div>
         </div>
       </header>
-      <BottomBar pages={pages} leftAt={leftAt} login={me ? null : login} />
+      <BottomBar pages={pages} leftAt={leftAt} loginNext={me ? null : loginNext} />
     </>
   );
 }
@@ -207,7 +207,7 @@ function Account({ me }: { me: Me }) {
       <div className="px-2.5 pt-1.5 pb-2">
         <p className="font-medium">{me.display_name}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {me.frozen ? "账号已冻结，仅可浏览部分内容" : "鼠洞账号"}
+          {me.frozen ? "账号已冻结，只能浏览" : "鼠洞账号"}
         </p>
       </div>
       <div className="mx-1 my-1 h-px bg-border" />
@@ -305,11 +305,11 @@ function BarItem({ icon: Icon, label, on }: { icon: LucideIcon; label: string; o
 function BottomBar({
   pages,
   leftAt,
-  login,
+  loginNext,
 }: {
   pages: ReturnType<typeof pagesFor>;
   leftAt: (to: string) => string;
-  login: string | null;
+  loginNext: string | null;
 }) {
   return (
     <nav
@@ -326,11 +326,10 @@ function BottomBar({
           {({ isActive }) => <BarItem icon={User} label={page.label} on={isActive} />}
         </NavLink>
       ))}
-      {login && (
-        // A page of the server, not of the router: it goes on to mousehole.
-        <a href={login} className={BAR_ITEM}>
+      {loginNext !== null && (
+        <MembersOnly next={loginNext} className={BAR_ITEM}>
           <BarItem icon={LogIn} label="登录" on={false} />
-        </a>
+        </MembersOnly>
       )}
     </nav>
   );

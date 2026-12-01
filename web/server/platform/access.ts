@@ -34,7 +34,7 @@ const EDIT_LEVEL = 3;
 export function checkPermission(viewer: Viewer | null, need: Capability) {
   if (!viewer) throw new AppError(401, "login_required", "请先登录");
   // Frozen accounts are no longer in the group, and count as guests.
-  if (viewer.frozen) throw new AppError(403, "member_frozen", "账号已冻结，只能看预览");
+  if (viewer.frozen) throw new AppError(403, "member_frozen", "账号已冻结，重新加入鼠群后才能使用");
   if (need === "read") return viewer;
   if (viewer.muted) throw new AppError(403, "muted", "禁言中，只能看、订阅和记报名");
   if (need === "contribute") return viewer;
