@@ -292,7 +292,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
       }
     >
       {recording && (
-        <div className="rounded-xl border border-primary/30 bg-card p-4 shadow-card">
+        <div className="card p-4 sm:p-5">
           <ApplicationForm
             programId={program.id}
             application={application}
@@ -313,9 +313,9 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
       {program.disputed && (
         <p
           role="note"
-          className="rounded-xl border border-tag-red/30 bg-tag-red/8 px-4 py-3 text-[13px] text-pretty sm:px-5"
+          className="rounded-xl bg-destructive/8 px-4 py-3 text-[13px] text-pretty sm:px-5"
         >
-          <span className="font-medium text-tag-red">有争议：</span>
+          <span className="font-medium text-destructive">有争议：</span>
           有几个人反馈这里可能有错，请以原文为准
         </p>
       )}
@@ -551,7 +551,7 @@ function Evidence({
     else if (label) group.labels.push(label);
   }
   return (
-    <div id={id} className="mt-2.5 space-y-2.5 rounded-md border bg-muted/50 p-3 drop-in">
+    <div id={id} className="mt-2.5 space-y-2.5 rounded-xl bg-muted/70 p-3 drop-in">
       {groups.map(({ key, labels, part }) => {
         const from = part.version;
         const files = from && versions.find((item) => item.number === from.number)?.attachments;
@@ -714,11 +714,7 @@ function rowsOf(fields: Fields, thisYear: number, editor: boolean) {
 function DeleteForm({ error }: { error?: string }) {
   const busy = useNavigation().state !== "idle";
   return (
-    <Form
-      method="post"
-      preventScrollReset
-      className="space-y-3 rounded-xl border border-destructive/30 bg-card p-4 shadow-card"
-    >
+    <Form method="post" preventScrollReset className="card space-y-3 p-4 sm:p-5">
       <input type="hidden" name="intent" value="delete" />
       <p className="text-[13px] text-muted-foreground">
         删除后项目不再显示，待审核条目一并关闭；版本、快照和修改记录保留

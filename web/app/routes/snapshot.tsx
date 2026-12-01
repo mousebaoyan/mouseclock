@@ -47,7 +47,7 @@ export default function SnapshotPage({ loaderData }: Route.ComponentProps) {
     >
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <article
-          className="snapshot min-w-0 rounded-xl border bg-card shadow-card p-5 text-sm sm:p-7"
+          className="snapshot card min-w-0 p-5 text-sm sm:p-7"
           // Sanitized on the server against an allowlist (programs/sanitize.ts).
           dangerouslySetInnerHTML={{ __html: snapshot.html }}
         />
@@ -57,7 +57,7 @@ export default function SnapshotPage({ loaderData }: Route.ComponentProps) {
               快照仅保留原文的文字、表格和链接，不含图片与样式
             </p>
             {notice.removed && (
-              <p className="mt-3 rounded-md bg-warning/8 px-3 py-2 text-[13px] text-warning">
+              <p className="mt-3 rounded-xl bg-warning/8 px-3.5 py-2.5 text-[13px] text-warning">
                 原文已被删除
               </p>
             )}

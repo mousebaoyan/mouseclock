@@ -26,7 +26,7 @@ export function Table({
   return (
     <div
       // Should a table be too wide, it scrolls rather than hide its last columns.
-      className={cn("overflow-x-auto", !bare && "rounded-xl border bg-card shadow-card", className)}
+      className={cn("overflow-x-auto", !bare && "card", className)}
     >
       <table
         className="grid text-sm [&_tbody,&_thead,&_tr]:contents"
@@ -87,7 +87,7 @@ export function Td({
         nowrap && "whitespace-nowrap tabular-nums",
         rowSpan
           ? "group-data-selected/row:bg-primary-soft"
-          : "transition-colors group-hover/row:bg-muted/40 group-data-selected/row:bg-primary-soft",
+          : "transition-colors group-hover/row:bg-accent/50 group-data-selected/row:bg-primary-soft",
         className,
       )}
       {...props}

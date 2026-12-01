@@ -11,7 +11,8 @@ import {
 } from "../admin.server.ts";
 import { Field, FormMessage } from "~/components/form";
 import { keepOnly } from "~/components/filters";
-import { ChevronLeft, Search } from "~/components/icons";
+import { ChevronLeft } from "~/components/icons";
+import { SearchField } from "~/components/ui/search-field";
 import { Page, Panel } from "~/components/page";
 import { SchoolLogo } from "~/components/school-logo";
 import { Pagination } from "~/components/pagination";
@@ -257,17 +258,13 @@ export default function Colleges({ loaderData, actionData }: Route.ComponentProp
           <Form method="get" className="flex gap-2 border-b p-3" aria-label="搜索学校">
             {college && <input type="hidden" name="edit_college" value={college.id} />}
             {school && <input type="hidden" name="school_id" value={school.id} />}
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">搜索学校</span>
-              <Search className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-subtle-foreground" />
-              <input
-                type="search"
-                name="q"
-                defaultValue={q}
-                placeholder="学校名称或简称"
-                className="field pl-9"
-              />
-            </label>
+            <SearchField
+              label="搜索学校"
+              name="q"
+              defaultValue={q}
+              placeholder="学校名称或简称"
+              className="flex-1"
+            />
             <Button variant="outline">搜索</Button>
           </Form>
           {schools.items.length === 0 ? (
@@ -280,7 +277,7 @@ export default function Colleges({ loaderData, actionData }: Route.ComponentProp
                     to={here(search, `school_id=${s.id}`)}
                     preventScrollReset
                     aria-current={school?.id === s.id ? "true" : undefined}
-                    className="flex items-center justify-between gap-3 border-l-2 border-transparent px-4 py-2.5 hover:bg-muted/50 aria-[current]:border-primary aria-[current]:bg-primary-soft"
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-accent/50 aria-[current]:bg-primary-soft"
                   >
                     <SchoolLogo school={s} size="sm" />
                     <span className="min-w-0 flex-1">
@@ -371,7 +368,7 @@ export default function Colleges({ loaderData, actionData }: Route.ComponentProp
                         </Tr>
                       ))}
                     </Table>
-                    <List className="rounded-none border-0 shadow-none xl:hidden">
+                    <List bare className="xl:hidden">
                       {colleges?.items.map((c) => (
                         <Row
                           key={c.id}

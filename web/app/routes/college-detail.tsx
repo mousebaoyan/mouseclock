@@ -13,7 +13,7 @@ import { Button, buttonVariants } from "~/components/ui/button";
 import { Reveal } from "~/components/ui/reveal";
 import { UserAvatar } from "~/components/user-avatar";
 import { ProgramCard, ProgramCards } from "~/components/program";
-import { COLLEGE_KINDS, CollegeTags, pickedColor, Tag, TierTag } from "~/components/tags";
+import { COLLEGE_KINDS, CollegeTags, Tag, TierTag } from "~/components/tags";
 import { formText } from "../admin.server.ts";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
 import { forgetTable } from "../table-cache.ts";
@@ -203,8 +203,8 @@ function CollegeTagPanel({
           </dl>
         </Reveal>
         {me?.can.admin && college.tag_counts.some((tag) => tag.count > 0) && (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
-            谁贴的：
+          <p className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+            谁贴的
             {college.tag_counts
               .filter((tag) => tag.count > 0)
               .map((tag) => (
@@ -213,10 +213,7 @@ function CollegeTagPanel({
                   to={tag.id === votes?.tag ? "?" : `?votes=${tag.id}`}
                   replace
                   preventScrollReset
-                  className={cn(
-                    "underline underline-offset-4 hover:text-primary",
-                    tag.id === votes?.tag && "font-medium text-primary",
-                  )}
+                  className={cn("chip", tag.id === votes?.tag && "selected")}
                 >
                   {tag.name}
                 </Link>
@@ -244,12 +241,7 @@ function TagButton({ tag, muted }: { tag: CollegeDetail["tag_counts"][number]; m
         title={tag.description}
         aria-pressed={on}
         disabled={muted || fetcher.state !== "idle"}
-        className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] whitespace-nowrap tabular-nums pointer-coarse:h-9 disabled:cursor-default",
-          on
-            ? cn("font-medium", pickedColor(tag.color))
-            : "bg-card text-foreground/80 enabled:hover:border-input enabled:hover:text-foreground",
-        )}
+        className={cn("chip tabular-nums", on && "selected")}
       >
         {tag.name}
         <span className="text-xs font-normal">{count}</span>
@@ -257,7 +249,7 @@ function TagButton({ tag, muted }: { tag: CollegeDetail["tag_counts"][number]; m
       {fetcher.state === "idle" && fetcher.data && (
         <p
           role="alert"
-          className="absolute top-full left-0 z-10 mt-1.5 w-max max-w-60 rounded-lg border bg-card px-3 py-2 text-xs shadow-card"
+          className="absolute top-full left-0 z-10 mt-1.5 w-max max-w-60 popup px-3 py-2 text-xs"
         >
           {fetcher.data.error}
         </p>
@@ -277,7 +269,7 @@ function TagVotes({
   const fetcher = useFetcher<typeof action>();
   const busy = fetcher.state !== "idle";
   return (
-    <div className="space-y-2.5 rounded-md border bg-muted/50 p-3">
+    <div className="space-y-2.5 rounded-xl bg-muted/70 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[13px] font-medium">「{tag.name}」是谁贴的</p>
         {votes.length > 0 && (

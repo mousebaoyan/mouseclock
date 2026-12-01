@@ -3,8 +3,9 @@
 /* Like mousehole and the main site: html[data-theme] is set before first paint (root.tsx). */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Cool paper and indigo ink; vermilion is kept for deadlines that are close and for errors, so
-   it always means "act now". System fonts only: Chinese web fonts run to megabytes (design §14). */
+/* Material 3's colours, made from terracotta (#b5562f) as a tonal-spot scheme; red is kept for
+   deadlines that are close and for errors, so it always means "act now". System fonts only:
+   Chinese web fonts run to megabytes (design §14). */
 @theme inline {
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
@@ -26,6 +27,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -43,64 +45,68 @@
   --radius-md: 0.375rem;
   --radius-lg: 0.5rem;
   --radius-xl: 0.75rem;
-  --shadow-card: 0 1px 2px rgb(20 32 58 / 0.05), 0 4px 16px -8px rgb(20 32 58 / 0.1);
-  --shadow-pop: 0 12px 32px -8px rgb(20 32 58 / 0.25), 0 2px 6px rgb(20 32 58 / 0.06);
+  --shadow-card: var(--card-shadow);
+  --shadow-pop: 0 4px 8px 3px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.2);
 }
 
 :root {
   color-scheme: light;
-  --background: #f3f5f8;
-  --foreground: #18212f;
-  --card: #ffffff;
-  --popover: #ffffff;
-  --primary: #2b5197;
-  --primary-hover: #224383;
+  --background: #fff8f6;
+  --foreground: #231a16;
+  --card: #fff1ec;
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.12), 0 1px 3px 1px rgb(0 0 0 / 0.06);
+  --popover: #f7e4df;
+  --primary: #8e4c32;
+  --primary-hover: #975a42;
   --primary-foreground: #ffffff;
-  --primary-soft: #edf2fb;
-  --muted: #f1f3f7;
-  --muted-foreground: #5d6778;
-  --subtle-foreground: #8b94a3;
-  --accent: #eef1f6;
-  --border: #e1e5eb;
-  --input: #cdd3dc;
-  --ring: #2b5197;
-  --destructive: #c8372d;
+  --primary-soft: #edd7ce;
+  --muted: #f1dfd9;
+  --muted-foreground: #53433e;
+  --subtle-foreground: #6a5c57;
+  --accent: #f1dfd9;
+  --border: #d8c2bb;
+  --input: #85736d;
+  --ring: #8e4c32;
+  --destructive: #ba1a1a;
+  --destructive-hover: #c02c2c;
   --destructive-foreground: #ffffff;
-  --success: #1e7b4e;
-  --warning: #a86206;
+  --success: #1a6c45;
+  --warning: #8b5105;
   /* Tags tell tiers, kinds and statuses apart at a glance: text in the hue on a light wash,
-     dark enough for 4.5:1 on it over the page. */
-  --tag-red: #b63729;
-  --tag-orange: #a74a0a;
+     dark enough for 4.5:1 on it over a card. */
+  --tag-red: #b23628;
+  --tag-orange: #a3480a;
   --tag-amber: #845c09;
-  --tag-green: #1c7449;
-  --tag-teal: #167269;
-  --tag-sky: #0e69a0;
+  --tag-green: #1b7147;
+  --tag-teal: #166f66;
+  --tag-sky: #0e679e;
   --tag-blue: #3557b8;
   --tag-violet: #6d48c2;
-  --tag-pink: #af3669;
-  --tag-gray: #5d6778;
+  --tag-pink: #ac3567;
+  --tag-gray: #5a6475;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0f141b;
-  --foreground: #e6eaf0;
-  --card: #161c25;
-  --popover: #1b2230;
-  --primary: #7fa2e6;
-  --primary-hover: #93b4ee;
-  --primary-foreground: #0f141b;
-  --primary-soft: #1c2740;
-  --muted: #1d2430;
-  --muted-foreground: #a0a9b8;
-  --subtle-foreground: #737d8d;
-  --accent: #212938;
-  --border: #283142;
-  --input: #364256;
-  --ring: #7fa2e6;
-  --destructive: #f07a6e;
-  --destructive-foreground: #0f141b;
+  --background: #1a110e;
+  --foreground: #f1dfd9;
+  --card: #271e1a;
+  --card-shadow: none;
+  --popover: #322824;
+  --primary: #ffb59a;
+  --primary-hover: #f1a98e;
+  --primary-foreground: #552009;
+  --primary-soft: #4a362e;
+  --muted: #3d322f;
+  --muted-foreground: #d8c2bb;
+  --subtle-foreground: #b2a39d;
+  --accent: #3d322f;
+  --border: #53433e;
+  --input: #a08d86;
+  --ring: #ffb59a;
+  --destructive: #ffb4ab;
+  --destructive-hover: #f3a69e;
+  --destructive-foreground: #690005;
   --success: #6fcf97;
   --warning: #e9b860;
   --tag-red: #f28b82;
@@ -195,32 +201,32 @@
 @layer components {
   /* A button gives a little under the finger. */
   .btn {
-    @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-medium whitespace-nowrap outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0;
+    @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-transparent text-sm font-medium whitespace-nowrap outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/30 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0;
     transition-property: color, background-color, border-color, box-shadow, opacity, scale;
   }
   .btn-primary {
     @apply bg-primary text-primary-foreground hover:bg-primary-hover;
   }
   .btn-outline {
-    @apply border-input bg-card text-foreground hover:bg-accent aria-expanded:bg-accent;
+    @apply border-input text-foreground hover:bg-accent aria-expanded:bg-accent;
   }
   .btn-ghost {
     @apply text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground;
   }
   .btn-destructive {
-    @apply bg-destructive text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--destructive),black_10%)];
+    @apply bg-destructive text-destructive-foreground hover:bg-destructive-hover;
   }
   .btn-link {
     @apply h-auto! border-0 px-0! text-primary underline-offset-4 hover:underline;
   }
   .btn-md {
-    @apply h-9 px-3.5 pointer-coarse:h-11;
+    @apply h-9 px-4 pointer-coarse:h-11;
   }
   .btn-sm {
-    @apply h-8 px-3 text-[13px] pointer-coarse:h-10;
+    @apply h-8 px-3.5 text-[13px] pointer-coarse:h-10;
   }
   .btn-xs {
-    @apply h-7 gap-1 px-2 text-xs pointer-coarse:h-9;
+    @apply h-7 gap-1 px-2.5 text-xs pointer-coarse:h-9;
   }
   .btn-icon {
     @apply size-9 pointer-coarse:size-11;
@@ -229,10 +235,34 @@
     @apply size-8 pointer-coarse:size-10;
   }
   .field {
-    @apply h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm outline-none placeholder:text-subtle-foreground hover:border-[color-mix(in_oklab,var(--input),var(--foreground)_15%)] focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/15 disabled:opacity-50 aria-invalid:border-destructive pointer-coarse:h-11;
+    @apply h-9 w-full min-w-0 rounded-full border border-input px-4 text-sm outline-none placeholder:text-subtle-foreground hover:border-[color-mix(in_oklab,var(--input),var(--foreground)_15%)] focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-ring/15 disabled:opacity-50 aria-invalid:border-destructive pointer-coarse:h-11;
   }
   textarea.field {
-    @apply h-auto py-2 leading-relaxed;
+    @apply h-auto rounded-2xl py-2.5 leading-relaxed;
+  }
+  /* The site's surfaces in Material 3's look, defined once so every page has the same: a card is a
+     tinted container with a faint shadow and no outline; what floats over the page (menus,
+     dropdown lists, hints by a button) is a shade darker with a deeper shadow. */
+  .card {
+    @apply rounded-2xl bg-card shadow-card;
+  }
+  .popup {
+    @apply rounded-2xl bg-popover shadow-pop;
+  }
+  /* A choice that is on or off, such as a filter or a tag one puts on: outlined while off,
+     filled with the tonal colour once on (selected). */
+  .chip {
+    @apply inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3.5 text-[13px] whitespace-nowrap text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-default disabled:hover:bg-transparent pointer-coarse:h-9;
+  }
+  /* What is picked or on, wherever it is: a chip, a page in the nav, a toggle button, a row. */
+  .selected {
+    @apply border-transparent bg-primary-soft font-medium text-foreground hover:border-transparent hover:bg-primary-soft disabled:hover:bg-primary-soft;
+  }
+  /* A tag's wash is mixed with the card's colour rather than see-through, so its text keeps its
+     contrast on a picked row or a block inside a card too. */
+  .tag {
+    @apply inline-flex h-5 items-center rounded-full px-2 text-xs font-medium whitespace-nowrap;
+    background-color: color-mix(in srgb, currentColor 12%, var(--card));
   }
   /* Always underlined: the blue is about as light as the grey text beside it, so colour alone
      can't mark a link. */

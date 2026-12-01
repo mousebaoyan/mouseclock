@@ -55,7 +55,7 @@ export function RunResult({ run, className, to }: { run: Run; className?: string
       />
       <span>
         {to ? (
-          <Link to={to} className="hover:opacity-80">
+          <Link to={to} className="underline-offset-4 hover:underline">
             {text}
           </Link>
         ) : (

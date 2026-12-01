@@ -15,12 +15,16 @@ export function Group({ label, children }: { label: ReactNode; children: ReactNo
 }
 
 // The items of a group, or of a list that has none.
-export function List({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <ul className={cn("divide-y overflow-hidden rounded-xl border bg-card shadow-card", className)}>
-      {children}
-    </ul>
-  );
+export function List({
+  bare,
+  className,
+  children,
+}: {
+  bare?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return <ul className={cn("divide-y overflow-hidden", !bare && "card", className)}>{children}</ul>;
 }
 
 // One item: what it is on the first line and about it on the second, with its state on the

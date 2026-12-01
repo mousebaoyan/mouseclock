@@ -1,6 +1,7 @@
 import type { InferResponseType } from "hono/client";
 import { Form, Link, useNavigation } from "react-router";
 import { FEEDBACK_STATUSES, FeedbackBody } from "~/components/feedback";
+import { FormMessage } from "~/components/form";
 import { Empty } from "~/components/page";
 import { Pagination } from "~/components/pagination";
 import { Tag } from "~/components/tags";
@@ -43,17 +44,10 @@ export default function MeFeedback({ loaderData, actionData }: Route.ComponentPr
   if (total === 0) return <Empty>还没有提过反馈，在项目页上点「反馈」</Empty>;
   return (
     <div className="space-y-4">
-      {actionData?.error && (
-        <p role="alert" className="text-[13px] text-destructive">
-          {actionData.error}
-        </p>
-      )}
+      <FormMessage error={actionData?.error} />
       <ul className="space-y-3">
         {items.map((f) => (
-          <li
-            key={f.id}
-            className="space-y-2 rounded-xl border bg-card px-4 py-3.5 shadow-card sm:px-5"
-          >
+          <li key={f.id} className="card space-y-2 px-4 py-3.5 sm:px-5">
             <div className="flex items-start justify-between gap-3">
               <span className="min-w-0 text-[15px] font-semibold text-pretty">
                 <Link to={`/programs/${f.program.id}`} className="hover:text-primary">
@@ -66,7 +60,7 @@ export default function MeFeedback({ loaderData, actionData }: Route.ComponentPr
             </div>
             <FeedbackBody feedback={f} thisYear={thisYear} />
             {f.review && (
-              <p className="rounded-md bg-muted/70 px-3 py-2 text-[13px] wrap-anywhere">
+              <p className="rounded-xl bg-muted/70 px-3 py-2 text-[13px] wrap-anywhere">
                 {f.review.by} 于 <DateTime value={f.review.at} /> 处理
                 {f.review.note && <>：{f.review.note}</>}
               </p>

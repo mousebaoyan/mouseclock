@@ -32,7 +32,7 @@ export function Pagination({
     return `?${params}`;
   }
   const step =
-    "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-[13px] tabular-nums pointer-coarse:h-10 pointer-coarse:min-w-10";
+    "inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-[13px] tabular-nums pointer-coarse:h-10 pointer-coarse:min-w-10";
   return (
     <nav
       aria-label="分页"
@@ -49,11 +49,7 @@ export function Pagination({
               …
             </span>
           ) : n === page ? (
-            <span
-              key={n}
-              aria-current="page"
-              className={cn(step, "border border-primary bg-primary-soft font-medium text-primary")}
-            >
+            <span key={n} aria-current="page" className={cn(step, "selected")}>
               {n}
             </span>
           ) : (
@@ -91,7 +87,7 @@ function PageStep({
   children: ReactNode;
 }) {
   const className =
-    "inline-flex size-8 items-center justify-center rounded-md text-foreground hover:bg-accent pointer-coarse:size-10";
+    "inline-flex size-8 items-center justify-center rounded-full text-foreground hover:bg-accent pointer-coarse:size-10";
   return to ? (
     <Link to={to} aria-label={label} className={className}>
       {children}

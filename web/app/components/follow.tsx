@@ -34,7 +34,7 @@ export function Follow({
         className={buttonVariants({
           variant: outlined ? "outline" : "ghost",
           size: outlined ? "default" : "xs",
-          className: cn("touch-target tabular-nums", on && "text-primary hover:text-primary"),
+          className: cn("touch-target tabular-nums", on && "selected"),
         })}
       >
         {on ? <Check /> : <Plus />}
@@ -48,7 +48,7 @@ export function Follow({
       {fetcher.state === "idle" && fetcher.data && (
         <p
           role="alert"
-          className="absolute top-full right-0 z-10 mt-1.5 w-max max-w-60 rounded-lg border bg-card px-3 py-2 text-xs shadow-card"
+          className="absolute top-full right-0 z-10 mt-1.5 w-max max-w-60 popup px-3 py-2 text-xs"
         >
           {fetcher.data.message}
         </p>

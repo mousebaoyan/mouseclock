@@ -12,7 +12,8 @@ import {
 } from "../admin.server.ts";
 import { failureText, RunResult } from "~/components/crawl";
 import { Field, FormMessage } from "~/components/form";
-import { Check, Search } from "~/components/icons";
+import { Check } from "~/components/icons";
+import { SearchField } from "~/components/ui/search-field";
 import { Page, Panel } from "~/components/page";
 import { Pagination } from "~/components/pagination";
 import { Tag } from "~/components/tags";
@@ -204,17 +205,13 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
           className="flex flex-wrap gap-2 border-b p-3 sm:px-5"
         >
           {college && <input type="hidden" name="college_id" value={college.id} />}
-          <label className="relative min-w-0 flex-[1_1_16rem]">
-            <span className="sr-only">搜索来源</span>
-            <Search className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-subtle-foreground" />
-            <input
-              type="search"
-              name="q"
-              defaultValue={q}
-              placeholder="学校、学院、栏目名称或网址"
-              className="field pl-9"
-            />
-          </label>
+          <SearchField
+            label="搜索来源"
+            name="q"
+            defaultValue={q}
+            placeholder="学校、学院、栏目名称或网址"
+            className="flex-[1_1_16rem]"
+          />
           <Select
             name="availability"
             aria-label="来源状态"
@@ -268,7 +265,7 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
                 </Tr>
               ))}
             </Table>
-            <List className="rounded-none border-0 shadow-none lg:hidden">
+            <List bare className="lg:hidden">
               {sources.items.map((s) => (
                 <Row
                   key={s.id}
@@ -321,17 +318,13 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
           <Form method="get" className="flex gap-2 border-b p-3" aria-label="查找学院">
             {source && <input type="hidden" name="edit" value={source.id} />}
             {college && <input type="hidden" name="college_id" value={college.id} />}
-            <label className="relative min-w-0 flex-1">
-              <span className="sr-only">查找学院</span>
-              <Search className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-subtle-foreground" />
-              <input
-                type="search"
-                name="college_q"
-                defaultValue={collegeQ}
-                placeholder="学校、学院名称或简称"
-                className="field pl-9"
-              />
-            </label>
+            <SearchField
+              label="查找学院"
+              name="college_q"
+              defaultValue={collegeQ}
+              placeholder="学校、学院名称或简称"
+              className="flex-1"
+            />
             <Button variant="outline">查找</Button>
           </Form>
           {colleges.items.length === 0 ? (
@@ -343,7 +336,7 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
                   <Link
                     to={selectCollege(c.id)}
                     aria-current={college?.id === c.id ? "true" : undefined}
-                    className="flex items-center justify-between gap-3 border-l-2 border-transparent px-4 py-2.5 text-sm hover:bg-muted/50 aria-[current]:border-primary aria-[current]:bg-primary-soft"
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-accent/50 aria-[current]:bg-primary-soft"
                   >
                     <span className="min-w-0">
                       <span className="block font-medium break-keep wrap-anywhere">
@@ -351,7 +344,7 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
                       </span>
                       <span className="block text-[13px] text-muted-foreground">{c.region}</span>
                     </span>
-                    {college?.id === c.id && <Check className="shrink-0 text-primary" />}
+                    {college?.id === c.id && <Check className="shrink-0" />}
                   </Link>
                 </li>
               ))}
@@ -524,7 +517,7 @@ function WaitingForCrawler() {
 
 function ProbeResult({ probe, adoptTo }: { probe: SourceProbe; adoptTo: string }) {
   return (
-    <section id="probe" className="mt-5 scroll-mt-20 space-y-3 rounded-lg border bg-muted/40 p-4">
+    <section id="probe" className="mt-5 scroll-mt-20 space-y-3 rounded-xl bg-muted/70 p-4">
       <h3 className="text-sm font-semibold">
         试抓结果
         <span className="ml-2 font-normal break-all text-muted-foreground">{probe.url}</span>
@@ -536,7 +529,7 @@ function ProbeResult({ probe, adoptTo }: { probe: SourceProbe; adoptTo: string }
       ) : (
         <>
           <p className="text-[13px]">共抓取到 {probe.items.length} 条通知：</p>
-          <ul className="max-h-72 divide-y overflow-y-auto rounded-md border bg-card text-[13px]">
+          <ul className="max-h-72 divide-y overflow-y-auto rounded-xl bg-card text-[13px]">
             {probe.items.map((item) => (
               <li key={item.url} className="flex gap-3 px-3 py-2">
                 <span className="w-20 shrink-0 text-muted-foreground tabular-nums">
@@ -553,7 +546,7 @@ function ProbeResult({ probe, adoptTo }: { probe: SourceProbe; adoptTo: string }
           {probe.suggested_config ? (
             <>
               <p className="text-[13px] text-muted-foreground">建议配置：</p>
-              <pre className="overflow-x-auto rounded-md border bg-card p-3 text-xs">
+              <pre className="overflow-x-auto rounded-xl bg-card p-3 text-xs">
                 {JSON.stringify(probe.suggested_config, null, 2)}
               </pre>
             </>

@@ -267,7 +267,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
         <div className="space-y-4">
           <FormMessage error={errorAt("tokens")} saved={saved === "1" && !made && "已保存"} />
           {made && (
-            <div className="space-y-2 rounded-md border border-success/25 bg-success/5 p-3 text-[13px]">
+            <div className="space-y-2 rounded-xl bg-success/8 p-3 text-[13px]">
               <p className="text-success">
                 已生成「{made.name}
                 」的令牌，令牌仅显示这一次，请立即复制到抓取节点的配置中
@@ -336,7 +336,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
                 </Tr>
               ))}
             </Table>
-            <List className="rounded-none border-0 shadow-none lg:hidden">
+            <List bare className="lg:hidden">
               {tokens.map((token) => (
                 <Row
                   key={token.id}

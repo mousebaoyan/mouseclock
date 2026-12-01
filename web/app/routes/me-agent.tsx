@@ -93,7 +93,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
         <div className="space-y-4">
           <FormMessage error={actionData && "error" in actionData ? actionData.error : undefined} />
           {made && (
-            <div className="space-y-2 rounded-md border border-success/25 bg-success/5 p-3 text-[13px]">
+            <div className="space-y-2 rounded-xl bg-success/8 p-3 text-[13px]">
               <p className="text-success">
                 已生成「{made.name}」的令牌。令牌只显示这一次，请马上复制
               </p>
@@ -166,7 +166,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
         {tokens.length === 0 ? (
           <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">还没有令牌</p>
         ) : (
-          <List className="rounded-none border-0 shadow-none">
+          <List bare>
             {tokens.map((token) => (
               <Row
                 key={token.id}

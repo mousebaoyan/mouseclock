@@ -165,12 +165,12 @@ function DayNav({ date, today }: { date: string; today: string }) {
   return (
     <nav
       aria-label="日期"
-      className="flex h-9 items-stretch overflow-hidden rounded-md border bg-card pointer-coarse:h-11"
+      className="flex h-9 items-stretch overflow-hidden rounded-full border border-input pointer-coarse:h-11"
     >
       <Link to={`?date=${shift(date, -1)}`} aria-label="前一天" className={step}>
         <ChevronLeft />
       </Link>
-      <span className="flex items-center border-x px-3 text-sm font-medium tabular-nums">
+      <span className="flex items-center border-x border-input px-3 text-sm font-medium tabular-nums">
         {date}
         {date === today && <span className="ml-1.5 font-normal text-muted-foreground">今天</span>}
       </span>
@@ -201,8 +201,8 @@ function CrawlerSeen({ seenAt, now }: { seenAt: number | null; now: number }) {
     <p
       role={late && seenAt !== null ? "alert" : undefined}
       className={cn(
-        "flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[13px] shadow-card",
-        late ? "border-warning/40 text-warning" : "text-muted-foreground",
+        "flex items-center gap-2 px-4 py-3 text-[13px]",
+        late ? "rounded-xl bg-warning/8 text-warning" : "card text-muted-foreground",
       )}
     >
       <span
@@ -229,7 +229,7 @@ function SourceName({ source }: { source: Source }) {
           rel="nofollow noopener"
           aria-label="打开抓取的列表页"
           title="打开抓取的列表页"
-          className="touch-target relative z-1 -my-1 ml-1 inline-flex size-6 items-center justify-center rounded-md align-middle text-muted-foreground hover:bg-accent hover:text-primary"
+          className="touch-target relative z-1 -my-1 ml-1 inline-flex size-6 items-center justify-center rounded-full align-middle text-muted-foreground hover:bg-accent hover:text-primary"
         >
           <ExternalLink className="size-3.5" />
         </a>
@@ -252,7 +252,7 @@ function SourceName({ source }: { source: Source }) {
 // fetch, a few of each until asked for the rest; and what the source cost in tokens.
 function Rounds({ source }: { source: Source }) {
   return (
-    <div className="overflow-hidden rounded-lg border bg-card text-[13px]">
+    <div className="overflow-hidden rounded-xl bg-muted/70 text-[13px]">
       <ol className="divide-y">
         {source.runs.toReversed().map((run) => (
           <li key={run.id} className="space-y-2 px-3 py-2.5 sm:px-4">
@@ -273,7 +273,7 @@ function Rounds({ source }: { source: Source }) {
           </li>
         ))}
       </ol>
-      <p className="border-t bg-muted/40 px-3 py-2 text-xs text-muted-foreground tabular-nums sm:px-4">
+      <p className="border-t px-3 py-2 text-xs text-muted-foreground tabular-nums sm:px-4">
         模型 token：{tokens(source.usage.input_tokens, source.usage.output_tokens)}
       </p>
     </div>

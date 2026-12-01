@@ -61,11 +61,7 @@ export function EditForm({
 }) {
   const busy = useNavigation().state !== "idle";
   return (
-    <Form
-      method="post"
-      preventScrollReset
-      className="space-y-4 rounded-xl border border-primary/30 bg-card p-4 shadow-card"
-    >
+    <Form method="post" preventScrollReset className="card space-y-4 p-4 sm:p-5">
       <input type="hidden" name="intent" value="edit" />
       <input type="hidden" name="field" value={field} />
       <Inputs field={field} program={program} />
@@ -318,7 +314,7 @@ export function EditHistory({
         <Form
           method="post"
           preventScrollReset
-          className="space-y-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm"
+          className="space-y-3 rounded-xl bg-destructive/8 p-4 text-sm"
         >
           <input type="hidden" name="intent" value="revoke" />
           <input type="hidden" name="user_id" value={revoking.user.id} />
@@ -452,7 +448,7 @@ export function EditSummary({ edit, thisYear }: { edit: Edit; thisYear: number }
           {edit.via === "agent" && "　通过 Agent"}
         </span>
       </p>
-      <div className="mt-1.5 grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-md bg-muted/70 px-3 py-2 text-[13px] leading-relaxed">
+      <div className="mt-1.5 grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-xl bg-muted/70 px-3 py-2 text-[13px] leading-relaxed">
         <span className="text-muted-foreground">修改前</span>
         <span
           className={cn(

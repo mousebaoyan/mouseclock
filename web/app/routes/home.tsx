@@ -113,7 +113,7 @@ function PreviewNotice() {
   const { pathname, search } = useLocation();
   const signedIn = Boolean(useRouteLoaderData<typeof rootLoader>("root")?.me);
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border bg-card shadow-card px-4 py-3">
+    <div className="card flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
       <p className="min-w-0 flex-1 text-sm">
         {signedIn
           ? "账号已冻结，仅显示截止时间最近的项目"
@@ -229,10 +229,9 @@ function Filters({
               label="类型"
               picked={filters.kinds}
               counts={counts.kind}
-              choices={Object.entries(PROGRAM_KINDS).map(([value, { label, color }]) => ({
+              choices={Object.entries(PROGRAM_KINDS).map(([value, { label }]) => ({
                 value,
                 label,
-                color,
               }))}
             />
           ),

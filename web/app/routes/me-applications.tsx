@@ -45,17 +45,11 @@ export default function MeApplications({ loaderData }: Route.ComponentProps) {
     <div className="space-y-4">
       <fieldset className="flex min-w-0 flex-wrap gap-2">
         <legend className="sr-only">进度</legend>
-        <Chip to="?" on={stage === null} color="gray" count={total}>
+        <Chip to="?" on={stage === null} count={total}>
           全部
         </Chip>
         {counts.map((c) => (
-          <Chip
-            key={c.stage}
-            to={`?stage=${c.stage}`}
-            on={stage === c.stage}
-            color={STAGES[c.stage].color}
-            count={c.count}
-          >
+          <Chip key={c.stage} to={`?stage=${c.stage}`} on={stage === c.stage} count={c.count}>
             {STAGES[c.stage].label}
           </Chip>
         ))}
@@ -67,10 +61,7 @@ export default function MeApplications({ loaderData }: Route.ComponentProps) {
       ) : (
         <ul className="space-y-3">
           {applications.map(({ program, ...application }) => (
-            <li
-              key={program.id}
-              className="space-y-3 rounded-xl border bg-card px-4 py-3.5 shadow-card sm:px-5 sm:py-4"
-            >
+            <li key={program.id} className="card space-y-3 px-4 py-3.5 sm:px-5 sm:py-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <ProgramPlace program={program} thisYear={thisYear} />

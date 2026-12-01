@@ -11,49 +11,20 @@ import { TIERS } from "../tiers.ts";
 import type { Status } from "../../server/modules/programs/time.ts";
 
 // Tags tell tiers, kinds and statuses apart at a glance: text in a hue on a light wash of it
-// (app.css). A filter's chip takes the same hue, with a border of it once picked.
+// (app.css).
 const COLORS = {
-  red: { tag: "bg-tag-red/10 text-tag-red", on: "border-tag-red/60 bg-tag-red/8 text-tag-red" },
-  orange: {
-    tag: "bg-tag-orange/10 text-tag-orange",
-    on: "border-tag-orange/60 bg-tag-orange/8 text-tag-orange",
-  },
-  amber: {
-    tag: "bg-tag-amber/12 text-tag-amber",
-    on: "border-tag-amber/60 bg-tag-amber/8 text-tag-amber",
-  },
-  green: {
-    tag: "bg-tag-green/10 text-tag-green",
-    on: "border-tag-green/60 bg-tag-green/8 text-tag-green",
-  },
-  teal: {
-    tag: "bg-tag-teal/10 text-tag-teal",
-    on: "border-tag-teal/60 bg-tag-teal/8 text-tag-teal",
-  },
-  sky: { tag: "bg-tag-sky/10 text-tag-sky", on: "border-tag-sky/60 bg-tag-sky/8 text-tag-sky" },
-  blue: {
-    tag: "bg-tag-blue/10 text-tag-blue",
-    on: "border-tag-blue/60 bg-tag-blue/8 text-tag-blue",
-  },
-  violet: {
-    tag: "bg-tag-violet/10 text-tag-violet",
-    on: "border-tag-violet/60 bg-tag-violet/8 text-tag-violet",
-  },
-  pink: {
-    tag: "bg-tag-pink/10 text-tag-pink",
-    on: "border-tag-pink/60 bg-tag-pink/8 text-tag-pink",
-  },
-  gray: {
-    tag: "bg-tag-gray/10 text-tag-gray",
-    on: "border-tag-gray/60 bg-tag-gray/8 text-foreground",
-  },
-} satisfies Record<(typeof TAG_COLORS)[number], { tag: string; on: string }>;
+  red: "text-tag-red",
+  orange: "text-tag-orange",
+  amber: "text-tag-amber",
+  green: "text-tag-green",
+  teal: "text-tag-teal",
+  sky: "text-tag-sky",
+  blue: "text-tag-blue",
+  violet: "text-tag-violet",
+  pink: "text-tag-pink",
+  gray: "text-tag-gray",
+} satisfies Record<(typeof TAG_COLORS)[number], string>;
 export type TagColor = keyof typeof COLORS;
-
-// A choice picked, such as a filter's chip or a college tag one put on.
-export function pickedColor(color: TagColor) {
-  return COLORS[color].on;
-}
 
 export function Tag({
   color,
@@ -64,17 +35,7 @@ export function Tag({
   className?: string;
   children: ReactNode;
 }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 items-center rounded-sm px-1.5 text-xs font-medium whitespace-nowrap",
-        COLORS[color].tag,
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
+  return <span className={cn("tag", COLORS[color], className)}>{children}</span>;
 }
 
 // One of a filter's choices, any number of which can be picked, as a link that picks or unpicks
@@ -82,29 +43,17 @@ export function Tag({
 export function Chip({
   to,
   on,
-  color,
   count,
   children,
 }: {
   to: string;
   on: boolean;
-  color: TagColor;
   count?: number;
   children: ReactNode;
 }) {
   return (
-    <Link
-      to={to}
-      replace
-      preventScrollReset
-      className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[13px] whitespace-nowrap pointer-coarse:h-9",
-        on
-          ? cn("font-medium", pickedColor(color))
-          : "border-border bg-card text-foreground/80 hover:border-input hover:text-foreground",
-      )}
-    >
-      {on && <Check aria-label="已选" className="-ml-0.5 size-3.5" />}
+    <Link to={to} replace preventScrollReset className={cn("chip", on && "selected pl-2")}>
+      {on && <Check aria-label="已选" className="size-4" />}
       {children}
       {count !== undefined && (
         <span className="ml-0.5 text-xs font-normal tabular-nums">{count}</span>
