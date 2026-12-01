@@ -1,12 +1,13 @@
-import { Link, useFetcher, useLocation, useRouteLoaderData } from "react-router";
+import { Link, useFetcher, useRouteLoaderData } from "react-router";
 import { cn } from "~/cn";
 import { BellPlus, BellRing } from "./icons.tsx";
+import { MembersOnly } from "./members-only.tsx";
 import { buttonVariants } from "./ui/button.tsx";
 import type { loader as rootLoader } from "../root.tsx";
 import type { action } from "../routes/program-subscription.ts";
 
-// 订阅 and how many subscribe (design §11.3), on a program's card and its page. Guests log in
-// first. While it goes it shows what it will be, until the page has the new count.
+// 订阅 and how many subscribe (design §11.3), on a program's card and its page. While it goes it
+// shows what it will be, until the page has the new count.
 export function Subscribe({
   program,
   subscribed,
@@ -18,7 +19,6 @@ export function Subscribe({
   outlined?: boolean;
 }) {
   const fetcher = useFetcher<typeof action>();
-  const { pathname, search } = useLocation();
   const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
   const going = fetcher.formMethod === undefined ? null : fetcher.formMethod === "PUT";
   const on = going ?? subscribed;
@@ -35,16 +35,7 @@ export function Subscribe({
       <span className="text-muted-foreground">{count}</span>
     </>
   );
-  // Frozen accounts are no longer in the group and see only the preview.
-  if (me?.frozen) return null;
-  if (!me) {
-    // A page of the server, not of the router: it goes on to mousehole.
-    return (
-      <a href={`/login?next=${encodeURIComponent(pathname + search)}`} className={looks}>
-        {label}
-      </a>
-    );
-  }
+  if (!me || me.frozen) return <MembersOnly className={looks}>{label}</MembersOnly>;
   return (
     <fetcher.Form
       method={on ? "delete" : "put"}

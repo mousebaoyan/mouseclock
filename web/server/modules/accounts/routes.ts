@@ -1,6 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { HTTPException } from "hono/http-exception";
 import { createMiddleware } from "hono/factory";
 import { can } from "../../platform/access.ts";
 import { env } from "../../platform/env.ts";
@@ -20,6 +21,7 @@ import { newToken } from "../../platform/tokens.ts";
 import { authorizeUrl, exchangeCode, fetchProfile } from "./mousehole.ts";
 import {
   endSession,
+  GUEST_REQUESTS_PER_MINUTE,
   login,
   profileOf,
   resolveApiToken,
@@ -86,12 +88,20 @@ export function asVisitor(request: Request, visitor: Visitor) {
   return request;
 }
 
-// Each personal token's requests, and each member's writes on the site, this minute (api.md §1).
-// The site is one process, so memory keeps them, and a new minute starts them afresh.
+// Each personal token's requests, each member's writes on the site and each guest address's
+// requests, this minute (api.md §1). The site is one process, so memory keeps them, and a new
+// minute starts them afresh.
 let minute = 0;
 const requests = new Map<string, number>();
 
-function countRequest(c: Context, key: `token:${number}` | `user:${number}`) {
+const LIMITS = {
+  token: [TOKEN_REQUESTS_PER_MINUTE, `每个令牌每分钟最多 ${TOKEN_REQUESTS_PER_MINUTE} 次请求`],
+  user: [WRITES_PER_MINUTE, `每分钟最多提交 ${WRITES_PER_MINUTE} 次`],
+  ip: [GUEST_REQUESTS_PER_MINUTE, `未登录时每分钟最多访问 ${GUEST_REQUESTS_PER_MINUTE} 次`],
+} as const;
+
+function countRequest(c: Context, kind: keyof typeof LIMITS, who: string | number) {
+  const key = `${kind}:${who}`;
   const now = Date.now();
   if (Math.floor(now / 60_000) !== minute) {
     minute = Math.floor(now / 60_000);
@@ -99,11 +109,15 @@ function countRequest(c: Context, key: `token:${number}` | `user:${number}`) {
   }
   const count = (requests.get(key) ?? 0) + 1;
   requests.set(key, count);
-  const [limit, message] = key.startsWith("token:")
-    ? [TOKEN_REQUESTS_PER_MINUTE, `每个令牌每分钟最多 ${TOKEN_REQUESTS_PER_MINUTE} 次请求`]
-    : [WRITES_PER_MINUTE, `每分钟最多提交 ${WRITES_PER_MINUTE} 次`];
+  const [limit, message] = LIMITS[kind];
   if (count <= limit) return;
-  c.header("Retry-After", String(Math.ceil(((minute + 1) * 60_000 - now) / 1000)));
+  const retryAfter = String(Math.ceil(((minute + 1) * 60_000 - now) / 1000));
+  // A page gets the words, which the browser or the page's error shows as they are.
+  if (!c.req.path.startsWith("/api/") && c.req.path !== "/mcp") {
+    const res = c.text(`${message}，请稍后再试`, 429, { "Retry-After": retryAfter });
+    throw new HTTPException(429, { res });
+  }
+  c.header("Retry-After", retryAfter);
   throw new AppError(429, "rate_limited", `${message}，请稍后再试`);
 }
 
@@ -122,8 +136,18 @@ function countWrite(c: Context, userId: number) {
     method !== "GET" &&
     method !== "HEAD"
   ) {
-    countRequest(c, `user:${userId}`);
+    countRequest(c, "user", userId);
   }
+}
+
+// Guests by the address the proxy in front gives (design §16), pages and API alike; a page's
+// loaders calling the API in-process count once, with the page. Emblems don't count: a page of
+// cards loads a score of them at once, each kept for good after. Nor do logging in, the way out,
+// and logging out, which a frozen account stopped there would believe it had.
+const UNCOUNTED =
+  /^\/api\/v1\/schools\/\d+\/logo$|^\/login(\/callback)?$|^(\/api\/v1\/auth)?\/logout$/;
+function countGuest(c: Context) {
+  if (!UNCOUNTED.test(c.req.path)) countRequest(c, "ip", String(clientIp(c)));
 }
 
 // Runs for every request, pages included.
@@ -144,7 +168,7 @@ export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
   const bearer = bearerToken(c);
   if (bearer) {
     const found = await resolveApiToken(bearer);
-    if (found) countRequest(c, `token:${found.id}`);
+    if (found) countRequest(c, "token", found.id);
     else if (!c.req.path.startsWith("/api/v1/crawler/")) {
       throw new AppError(401, "invalid_token", "令牌不对、已作废或者太久没用失效了");
     }
@@ -155,7 +179,9 @@ export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
   }
   const token = getCookie(c, SESSION_COOKIE);
   const found = token ? await resolveSession(token) : null;
-  if (found) countWrite(c, found.viewer.id);
+  // Frozen accounts count as guests (design §6.2).
+  if (found && !found.viewer.frozen) countWrite(c, found.viewer.id);
+  else countGuest(c);
   c.set("viewer", found?.viewer ?? null);
   c.set("sessionId", found?.id ?? null);
   c.set("token", null);

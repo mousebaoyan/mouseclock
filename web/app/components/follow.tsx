@@ -1,7 +1,9 @@
-import { useFetcher } from "react-router";
+import { useFetcher, useRouteLoaderData } from "react-router";
 import { cn } from "~/cn";
 import { Check, Plus } from "./icons.tsx";
+import { MembersOnly } from "./members-only.tsx";
 import { buttonVariants } from "./ui/button.tsx";
+import type { loader as rootLoader } from "../root.tsx";
 import type { action } from "../routes/college-follow.ts";
 
 // 关注 a college (design §11.4): on its page with how many follow it, a small plain one in
@@ -18,8 +20,26 @@ export function Follow({
   outlined?: boolean;
 }) {
   const fetcher = useFetcher<typeof action>();
+  const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
   const going = fetcher.formMethod === undefined ? null : fetcher.formMethod === "PUT";
   const on = going ?? following;
+  const looks = buttonVariants({
+    variant: outlined ? "outline" : "ghost",
+    size: outlined ? "default" : "xs",
+    className: cn("touch-target tabular-nums", on && "selected"),
+  });
+  const label = (
+    <>
+      {on ? <Check /> : <Plus />}
+      {on ? "已关注" : "关注"}
+      {followers !== undefined && (
+        <span className="text-muted-foreground">
+          {followers + (on === following ? 0 : on ? 1 : -1)}
+        </span>
+      )}
+    </>
+  );
+  if (!me || me.frozen) return <MembersOnly className={looks}>{label}</MembersOnly>;
   return (
     <fetcher.Form
       method={on ? "delete" : "put"}
@@ -27,23 +47,8 @@ export function Follow({
       className="relative"
     >
       {/* One at a time: the requests could otherwise land in another order than the clicks. */}
-      <button
-        type="submit"
-        aria-pressed={on}
-        disabled={fetcher.state !== "idle"}
-        className={buttonVariants({
-          variant: outlined ? "outline" : "ghost",
-          size: outlined ? "default" : "xs",
-          className: cn("touch-target tabular-nums", on && "selected"),
-        })}
-      >
-        {on ? <Check /> : <Plus />}
-        {on ? "已关注" : "关注"}
-        {followers !== undefined && (
-          <span className="text-muted-foreground">
-            {followers + (on === following ? 0 : on ? 1 : -1)}
-          </span>
-        )}
+      <button type="submit" aria-pressed={on} disabled={fetcher.state !== "idle"} className={looks}>
+        {label}
       </button>
       {fetcher.state === "idle" && fetcher.data && (
         <p

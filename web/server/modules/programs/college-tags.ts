@@ -46,7 +46,7 @@ export function shownTagsOf(college: string) {
 }
 
 // Every preset on a college's page: how many put it on, and whether `userId` did.
-export async function collegeTagCounts(collegeId: number, userId: number) {
+export async function collegeTagCounts(collegeId: number, userId: number | null) {
   return db
     .selectFrom("college_tags as t")
     .leftJoin("college_tag_votes as v", (join) =>

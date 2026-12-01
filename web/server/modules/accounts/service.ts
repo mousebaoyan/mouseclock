@@ -124,6 +124,9 @@ export const TOKEN_UNUSED_DAYS = 90;
 export const TOKEN_REQUESTS_PER_MINUTE = 60;
 // What a member submits on the site a minute, more than anyone clicking does (api.md §1).
 export const WRITES_PER_MINUTE = 30;
+// What one address not logged in asks for a minute, pages and API alike: plenty for people reading,
+// even a few behind one school's address, but not for a script copying the site (design §15).
+export const GUEST_REQUESTS_PER_MINUTE = 120;
 
 // Not revoked, and used, or made, within TOKEN_UNUSED_DAYS.
 function liveTokens(from: Kysely<DB> = db) {

@@ -55,9 +55,6 @@ export function logoOf(school: string) {
   >`(SELECT '/api/v1/schools/' || school_id || '/logo?v=' || floor(extract(epoch FROM updated_at) * 1000)::bigint FROM school_logos WHERE school_id = ${sql.ref(school)})`;
 }
 
-// Guests and frozen accounts see a preview of the table (design §6.2).
-const PREVIEW_SIZE = 5;
-
 // The notice a program links to as its original, on the table and its page: the latest call's,
 // or the latest version's if no call was found. Every program is made with its first version.
 export function originalNotice(eb: ExpressionBuilder<DB & { p: DB["programs"] }, "p">) {
@@ -146,14 +143,12 @@ function tableProgram(row: Awaited<ReturnType<ReturnType<typeof tableQuery>["exe
   };
 }
 
-// One cohort's programs for the table, by deadline, those the filters pick. A preview is the few
-// closing soonest, and the filters only narrow it.
-export async function listPrograms({ cohort, q, kind, closed }: ProgramFilters, preview: boolean) {
-  let query = tableQuery()
+// One cohort's programs for the table, by deadline, those the filters pick.
+export async function listPrograms({ cohort, q, kind, closed }: ProgramFilters) {
+  const query = tableQuery()
     .where("p.cohort", "=", cohort)
     .orderBy("p.apply_deadline", (order) => order.asc().nullsLast())
     .orderBy("p.id");
-  if (preview) query = query.where("p.apply_deadline", ">", new Date()).limit(PREVIEW_SIZE);
   const now = unix(new Date());
   const programs = (await query.execute())
     .map(tableProgram)
@@ -163,7 +158,7 @@ export async function listPrograms({ cohort, q, kind, closed }: ProgramFilters, 
         (kind === undefined || p.kind === kind) &&
         (closed === undefined || (statusOf(p, now) === "closed") === closed),
     );
-  return { preview, programs };
+  return { programs };
 }
 
 // One cohort's programs to download (design §13), as the table orders them.

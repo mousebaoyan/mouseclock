@@ -13,9 +13,10 @@ import { Button, buttonVariants } from "~/components/ui/button";
 import { Reveal } from "~/components/ui/reveal";
 import { UserAvatar } from "~/components/user-avatar";
 import { ProgramCard, ProgramCards } from "~/components/program";
+import { MembersOnly } from "~/components/members-only";
 import { chipOf, COLLEGE_KINDS, CollegeTags, Tag, TierTag } from "~/components/tags";
 import { formText } from "../admin.server.ts";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, readApi, readIfMember, type createApi } from "../api.server.ts";
 import { forgetTable } from "../table-cache.ts";
 import { currentCohort, useNow } from "../time.ts";
 import { TAG_THRESHOLD } from "../../server/modules/programs/tag-rules.ts";
@@ -48,8 +49,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       ? null
       : api.tags[":tag"].votes
           .$get({ param: { id: params.id, tag } })
-          .then(readApi<Votes>)
-          .then((v) => ({ tag: Number(tag), votes: v.votes })),
+          .then(readIfMember<Votes>)
+          .then((v) => v && { tag: Number(tag), votes: v.votes }),
   ]);
   return {
     college,
@@ -170,7 +171,8 @@ export default function CollegeDetail({ loaderData }: Route.ComponentProps) {
 }
 
 // Every preset, how many put it on and whether one did; a click puts it on or takes it back
-// (design §9.3). Muted members only see them.
+// (design §9.3). Muted members only see them, and guests and frozen accounts are told they're for
+// members.
 function CollegeTagPanel({
   college,
   votes,
@@ -179,6 +181,7 @@ function CollegeTagPanel({
   votes: { tag: number; votes: Votes["votes"] } | null;
 }) {
   const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
+  const member = me && !me.frozen ? me : null;
   const opened = college.tag_counts.find((t) => t.id === votes?.tag);
   return (
     <Panel
@@ -187,11 +190,18 @@ function CollegeTagPanel({
     >
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
-          {college.tag_counts.map((tag) => (
-            <TagButton key={tag.id} tag={tag} muted={me?.muted ?? true} />
-          ))}
+          {college.tag_counts.map((tag) =>
+            member ? (
+              <TagButton key={tag.id} tag={tag} muted={member.muted} />
+            ) : (
+              <MembersOnly key={tag.id} className={cn(chipOf(tag.mine, tag.color), "tabular-nums")}>
+                {tag.name}
+                <span className="text-xs font-normal">{tag.count}</span>
+              </MembersOnly>
+            ),
+          )}
         </div>
-        {me?.muted && <p className="text-[13px] text-muted-foreground">禁言中，不能贴标签</p>}
+        {member?.muted && <p className="text-[13px] text-muted-foreground">禁言中，不能贴标签</p>}
         <Reveal label="这些标签是什么意思">
           <dl className="grid gap-x-4 gap-y-1.5 text-[13px] sm:grid-cols-[auto_minmax(0,1fr)]">
             {college.tag_counts.map((tag) => (

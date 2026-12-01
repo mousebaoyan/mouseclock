@@ -132,8 +132,7 @@ test("members get the whole cohort with the table's fields, by deadline", async 
   const res = await api.programs.$get({ query: { cohort: "2027" } }, member);
   expect(res.status).toBe(200);
   if (res.status !== 200) throw new Error("Table failed");
-  const { preview, programs } = await res.json();
-  expect(preview).toBe(false);
+  const { programs } = await res.json();
   expect(programs.map((item) => item.id)).toEqual([closed, open, rolling]);
   expect(programs[1]).toEqual({
     id: open,
@@ -163,33 +162,34 @@ test("members get the whole cohort with the table's fields, by deadline", async 
   });
 });
 
-test("guests and frozen accounts see the five open programs closing soonest", async () => {
+// The 2027 table as `options` sees it.
+async function table(options: object) {
+  const res = await api.programs.$get({ query: { cohort: "2027" } }, options);
+  if (res.status !== 200) throw new Error("Table failed");
+  return (await res.json()).programs.map((item) => item.id);
+}
+
+test("guests and frozen accounts see the whole table, as members do", async () => {
   const seeded = await college();
   await program(seeded, { apply: until("2026-05-14") });
   await program(seeded, { apply: { rolling: true } });
-  const open = [];
   for (const day of [21, 16, 19, 17, 20, 18]) {
-    open.push(await program(seeded, { apply: until(`2026-05-${day}`) }));
+    await program(seeded, { apply: until(`2026-05-${day}`) });
   }
-  const [, d16, d19, d17, d20, d18] = open;
-  for (const options of [{}, frozen]) {
-    const res = await api.programs.$get({ query: { cohort: "2027" } }, options);
-    if (res.status !== 200) throw new Error("Preview failed");
-    const { preview, programs } = await res.json();
-    expect(preview).toBe(true);
-    expect(programs.map((item) => item.id)).toEqual([d16, d17, d18, d19, d20]);
-  }
+  const all = await table(member);
+  expect(all).toHaveLength(8);
+  for (const options of [{}, frozen]) expect(await table(options)).toEqual(all);
 });
 
 // The 2027 programs these filters pick, which aren't kept by ETag.
-async function picked(query: Record<string, string>, as: object = member) {
-  const res = await api.programs.$get({ query: { cohort: "2027", ...query } }, as);
+async function picked(query: Record<string, string>) {
+  const res = await api.programs.$get({ query: { cohort: "2027", ...query } }, member);
   if (res.status !== 200) throw new Error("Table failed");
   expect(res.headers.get("etag")).toBeNull();
   return (await res.json()).programs.map((p) => p.id);
 }
 
-test("the table narrows by keyword, kind and whether it's closed; a preview only within itself", async () => {
+test("the table narrows by keyword, kind and whether it's closed", async () => {
   const seeded = await college();
   const closed = await program(seeded, { apply: until("2026-05-01") });
   const soon = [];
@@ -231,9 +231,6 @@ test("the table narrows by keyword, kind and whether it's closed; a preview only
   expect(await picked({ kind: "pre_recommendation" })).toEqual([soon[0]]);
   expect(await picked({ closed: "true" })).toEqual([closed, ended]);
   expect(await picked({ closed: "false", kind: "summer_camp" })).toEqual([...soon.slice(1), later]);
-  // Nothing past the five a guest sees.
-  expect(await picked({ q: "pku" }, {})).toEqual([]);
-  expect(await picked({ closed: "false" }, {})).toEqual(soon);
 });
 
 test("the link goes to the latest call, or else the latest version", async () => {
@@ -273,7 +270,7 @@ test("a cohort is required", async () => {
   }
 });
 
-test("a member's browser keeps the table until a version or an admin changes something", async () => {
+test("a browser keeps the table until a version or an admin changes something", async () => {
   const seeded = await college();
   await program(seeded, { apply: until("2026-06-01") });
   const url = "/api/v1/programs?cohort=2027";
@@ -311,9 +308,9 @@ test("a member's browser keeps the table until a version or an admin changes som
   });
   expect(other.status).toBe(200);
 
-  const preview = await app.request(url, { headers: { "if-none-match": etag } });
-  expect(preview.status).toBe(200);
-  expect(preview.headers.get("etag")).toBeNull();
+  // A guest's browser keeps it the same way.
+  const current = (await app.request(url)).headers.get("etag") ?? "";
+  expect((await app.request(url, { headers: { "if-none-match": current } })).status).toBe(304);
 });
 
 test("a cohort downloads as the table's columns for a spreadsheet, or as JSON with every field", async () => {
@@ -666,7 +663,7 @@ test("a snapshot shows the notice's words and links, nothing that runs or loads"
   );
 });
 
-test("guests and frozen accounts see no program's page, versions or snapshots", async () => {
+test("guests and frozen accounts read a program's page and versions, but not its snapshots", async () => {
   const seeded = await college();
   const id = await program(seeded, {});
   const { snapshot_id } = await db
@@ -674,12 +671,11 @@ test("guests and frozen accounts see no program's page, versions or snapshots", 
     .select("snapshot_id")
     .where("program_id", "=", id)
     .executeTakeFirstOrThrow();
-  for (const url of [
-    `/programs/${id}`,
-    `/programs/${id}/versions`,
-    `/snapshots/${snapshot_id}`,
-    `/snapshots/${snapshot_id}/attachments/0`,
-  ]) {
+  for (const url of [`/programs/${id}`, `/programs/${id}/versions`]) {
+    expect((await app.request(`/api/v1${url}`)).status).toBe(200);
+    expect((await app.request(`/api/v1${url}`, frozen)).status).toBe(200);
+  }
+  for (const url of [`/snapshots/${snapshot_id}`, `/snapshots/${snapshot_id}/attachments/0`]) {
     expect((await app.request(`/api/v1${url}`)).status).toBe(401);
     expect((await app.request(`/api/v1${url}`, frozen)).status).toBe(403);
   }
@@ -913,8 +909,12 @@ test("the table lists the earliest expected from a week ago on, for members", as
       deadline: null,
     },
   ]);
+  // Guests and frozen accounts see the same.
+  const asMember = await (
+    await api.programs.expected.$get({ query: { cohort: "2027" } }, member)
+  ).json();
   for (const options of [{}, frozen]) {
     const res = await api.programs.expected.$get({ query: { cohort: "2027" } }, options);
-    expect(res.status).not.toBe(200);
+    expect(await res.json()).toEqual(asMember);
   }
 });

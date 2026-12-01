@@ -1,6 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { createMiddleware } from "hono/factory";
-import { can } from "../../platform/access.ts";
 import {
   authorize,
   createRouter,
@@ -45,17 +44,15 @@ import {
 // not keep the old shape. Restarting only costs each browser one download.
 const STARTED = Date.now().toString(36);
 
-// A member's browser keeps the table and asks again with its ETag; while nothing changed, the
-// answer is an empty 304 (design §14). Only a cohort asked for as pages ask, by itself and once,
-// is tagged: previews change with the clock, as programs close, and so do tables filtered by
-// `closed`; and as this runs before the route checks the query, anything else may be a request
-// the route turns down. The version is taken before the rows: if they change in between, the tag
+// A browser keeps the table and asks again with its ETag; while nothing changed, the answer is an
+// empty 304 (design §14). Only a cohort asked for as pages ask, by itself and once, is tagged:
+// tables filtered by `closed` change with the clock, as programs close; and as this runs before
+// the route checks the query, anything else may be a request the route turns down. The version is taken before the rows: if they change in between, the tag
 // is older than the data, and the next request downloads them again rather than keep stale ones.
 const unlessUnchanged = createMiddleware<AppEnv>(async (c, next) => {
   const { cohort, ...others } = c.req.queries();
   const query = ProgramTableQuery.safeParse(c.req.query());
   if (!query.success || cohort.length > 1 || Object.keys(others).length > 0) return next();
-  if (!can(c.var.viewer, "read")) return next();
   const etag = `"${STARTED}-${query.data.cohort}-${await tableVersion()}"`;
   c.header("ETag", etag);
   c.header("Cache-Control", "private, no-cache");
@@ -81,7 +78,7 @@ export const programsRoutes = createRouter()
       middleware: [unlessUnchanged] as const,
       summary: "总表",
       description:
-        "一届的项目，按截止时间排好。可以按关键词、类型和是否截止先筛，都不带是这一届的全部，很长；别的筛选和排序由调用方做。没登录或冻结的只有还没截止、截止最近的 5 条，筛选也只在这几条里。不带筛选时，登录后的响应带 ETag，数据没变时用 If-None-Match 请求会返回 304。",
+        "一届的项目，按截止时间排好。可以按关键词、类型和是否截止先筛，都不带是这一届的全部，很长；别的筛选和排序由调用方做。不用登录。不带筛选时响应带 ETag，数据没变时用 If-None-Match 请求会返回 304。",
       request: { query: ProgramFilterQuery },
       responses: {
         200: { description: "项目", content: json(ProgramTable) },
@@ -89,7 +86,7 @@ export const programsRoutes = createRouter()
       },
     }),
     async (c) => {
-      return c.json(await listPrograms(c.req.valid("query"), !can(c.var.viewer, "read")), 200);
+      return c.json(await listPrograms(c.req.valid("query")), 200);
     },
   )
   .openapi(
@@ -105,12 +102,10 @@ export const programsRoutes = createRouter()
           description: "预计的项目",
           content: json(z.object({ expected: z.array(ExpectedNotice) })),
         },
-        ...errors,
         400: errorResponse("届或学院的格式有误"),
       },
     }),
     async (c) => {
-      authorize(c, "read");
       const { cohort, college } = c.req.valid("query");
       return c.json({ expected: await expectedNotices(cohort, college, new Date()) }, 200);
     },
@@ -164,12 +159,11 @@ export const programsRoutes = createRouter()
           headers: z.object({ Location: z.string() }),
           content: json(z.object({ merged_into: Int })),
         },
-        ...errors,
+        400: errorResponse("编号的格式有误"),
         404: errorResponse("项目不存在"),
       },
     }),
     async (c) => {
-      authorize(c, "read");
       const program = await getProgram(c.req.valid("param").id);
       if ("merged_into" in program) {
         return c.json(program, 308, { Location: `/api/v1/programs/${program.merged_into}` });
@@ -185,12 +179,11 @@ export const programsRoutes = createRouter()
       request: { params: IdParam },
       responses: {
         200: { description: "版本，最新的在前", content: json(ProgramVersions) },
-        ...errors,
+        400: errorResponse("编号的格式有误"),
         404: errorResponse("项目不存在"),
       },
     }),
     async (c) => {
-      authorize(c, "read");
       return c.json(await listVersions(c.req.valid("param").id), 200);
     },
   )

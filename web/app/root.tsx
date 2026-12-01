@@ -6,6 +6,7 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useLocation,
   useNavigation,
   type ShouldRevalidateFunctionArgs,
   useRouteLoaderData,
@@ -16,6 +17,7 @@ import { useLeftAt } from "./left-at.ts";
 import { PageTransition } from "~/components/page-transition";
 import { SiteHeader } from "~/components/site-header";
 import { buttonVariants } from "~/components/ui/button";
+import { MAIN_SITE } from "../server/platform/site.ts";
 import "./app.css";
 
 // Runs before first paint so the page never flashes the wrong theme. Same key as mousehole and
@@ -82,18 +84,28 @@ const TITLES: Partial<Record<number, string>> = {
   401: "请先登录",
   403: "没有访问权限",
   404: "页面不存在",
+  429: "访问太频繁",
 };
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const response = isRouteErrorResponse(error) ? error : null;
-  const title = (response && TITLES[response.status]) ?? "页面出错";
+  const status = response?.status;
+  const me = useRouteLoaderData<typeof loader>("root")?.me ?? null;
+  const { pathname, search } = useLocation();
+  const title = (status && TITLES[status]) ?? "页面出错";
   // A 404's data is the router's own English; others carry what a loader threw for people.
   const detail =
-    response?.status === 404
+    status === 404
       ? "链接有误，或内容已被删除"
-      : typeof response?.data === "string"
-        ? response.data
-        : "页面加载失败，请稍后重试";
+      : status === 401
+        ? "这个页面仅限鼠群成员，用鼠洞账号登录。还没加群的，请先加入鼠群。"
+        : typeof response?.data === "string"
+          ? response.data
+          : "页面加载失败，请稍后重试";
+  // Guests are led to log in, as the ones held back for asking too often may; people not in the
+  // group yet, and frozen accounts, to join it.
+  const login = status === 401 || (status === 429 && !me);
+  const join = status === 401 || (status === 403 && me?.frozen === true);
   const leftAt = useLeftAt(true);
   return (
     <main className="mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center">
@@ -105,10 +117,18 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       )}
       <h1 className="mt-3 text-xl font-semibold">{title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{detail}</p>
-      <div className="mt-6 flex gap-2">
-        {response?.status === 401 && (
-          <a href="/login" className={buttonVariants()}>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        {login && (
+          <a
+            href={`/login?next=${encodeURIComponent(pathname + search)}`}
+            className={buttonVariants()}
+          >
             登录
+          </a>
+        )}
+        {join && (
+          <a href={`${MAIN_SITE}/join`} className={buttonVariants({ variant: "outline" })}>
+            加入鼠群
           </a>
         )}
         <Link to={leftAt("/")} className={buttonVariants({ variant: "outline" })}>

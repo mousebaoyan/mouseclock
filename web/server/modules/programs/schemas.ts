@@ -243,7 +243,6 @@ export const TableProgram = z
   .openapi("TableProgram");
 export const ProgramTable = z
   .object({
-    preview: z.boolean().openapi({ description: "没登录或账号已冻结，只有截止最近的几条" }),
     programs: z.array(TableProgram),
   })
   .openapi("ProgramTable");

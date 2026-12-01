@@ -11,7 +11,7 @@ import { COLLEGE_KINDS, CollegeTags, TierTag } from "~/components/tags";
 import { TIER_FILTERS } from "~/tiers";
 import { MultiSelect, Select } from "~/components/ui/select";
 import { Table, Td, Tr } from "~/components/ui/table";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, readApi, readIfMember, type createApi } from "../api.server.ts";
 import { collegeView, regionsOf, SORTS } from "../college-list.ts";
 import { currentCohort } from "../time.ts";
 import type { Route } from "./+types/colleges.ts";
@@ -30,13 +30,13 @@ export function meta() {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const query = { cohort: String(currentCohort(new Date())) };
-  const [{ schools }, { follows }] = await Promise.all([
+  const [{ schools }, follows] = await Promise.all([
     api.colleges.$get().then(readApi<CollegeList>),
-    api.me.follows.$get({ query }).then(readApi<Follows>),
+    api.me.follows.$get({ query }).then(readIfMember<Follows>),
   ]);
   return {
     ...collegeView(schools, new URL(request.url).searchParams),
-    followed: follows.map((f) => f.college.id),
+    followed: follows?.follows.map((f) => f.college.id) ?? [],
   };
 }
 

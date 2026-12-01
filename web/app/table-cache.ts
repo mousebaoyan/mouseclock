@@ -36,14 +36,11 @@ export async function stagesOf(api: Api) {
   );
 }
 
-// What the cohort may put out next, for the table without filters (design §9.5); none for guests
-// and frozen accounts.
+// What the cohort may put out next, for the table without filters (design §9.5).
 export async function expectedIn(api: Api, cohort: string) {
   const res = await api.programs.expected.$get({ query: { cohort } });
-  if (res.status === 200) return (await res.json()).expected;
-  const { error } = await res.json();
-  if (error.code === "login_required" || error.code === "member_frozen") return [];
-  throw data(error.message, { status: res.status });
+  if (res.status !== 200) throw data((await res.json()).error.message, { status: res.status });
+  return (await res.json()).expected;
 }
 
 // The browser keeps the whole cohort and filters, sorts and pages it itself (design §14). It asks
@@ -65,9 +62,11 @@ export async function keptTable(cohort: string, now: number) {
     const res = await api.programs.$get({ query: { cohort } });
     if (res.status !== 200) throw data((await res.json()).error.message, { status: res.status });
     const table = await res.json();
-    const [subscribed, stages, expected] = table.preview
-      ? [[], {}, []]
-      : await Promise.all([subscribedTo(api), stagesOf(api), expectedIn(api, cohort)]);
+    const [subscribed, stages, expected] = await Promise.all([
+      subscribedTo(api),
+      stagesOf(api),
+      expectedIn(api, cohort),
+    ]);
     kept = { cohort, at: now, table, subscribed, stages, expected };
   }
   return kept;

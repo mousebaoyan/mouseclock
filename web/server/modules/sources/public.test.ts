@@ -119,17 +119,22 @@ async function program(
   });
 }
 
-test("both college endpoints reject guests and frozen members before reading data", async () => {
+test("guests and frozen members read both college endpoints", async () => {
   const { collegeId } = await fixture();
-  for (const endpoint of ["/api/v1/colleges", `/api/v1/colleges/${collegeId}`]) {
-    for (const [options, status, code] of [
-      [{}, 401, "login_required"],
-      [frozen, 403, "member_frozen"],
-    ] as const) {
-      const res = await app.request(endpoint, options);
-      expect(res.status).toBe(status);
-      expect(await res.json()).toMatchObject({ error: { code } });
-    }
+  // Followed while still in the group.
+  const { id } = await db
+    .selectFrom("users")
+    .select("id")
+    .where("display_name", "=", fakeUsers[5].display_name)
+    .executeTakeFirstOrThrow();
+  await db.insertInto("follows").values({ user_id: id, college_id: collegeId }).execute();
+  for (const options of [{}, frozen]) {
+    expect((await api.colleges.$get({}, options)).status).toBe(200);
+    const res = await api.colleges[":id"].$get({ param: { id: String(collegeId) } }, options);
+    if (res.status !== 200) throw new Error("College failed");
+    const college = await res.json();
+    expect(college.following).toBe(false);
+    expect(college.tag_counts.every((tag) => !tag.mine)).toBe(true);
   }
 });
 
@@ -169,10 +174,7 @@ test("the list groups all colleges, including those without sources, beyond the 
       },
     ])
     .execute();
-  const res = await api.colleges.$get({}, member);
-  expect(res.status).toBe(200);
-  if (res.status !== 200) throw new Error("College list failed");
-  const body = await res.json();
+  const body = await (await api.colleges.$get({}, member)).json();
   expect(body.schools).toHaveLength(2);
   const school = body.schools.find((item) => item.id === schoolId);
   expect(school).toMatchObject({

@@ -246,7 +246,8 @@ export async function listPublicColleges() {
 }
 
 // A college's page as `userId` sees it: their own tags are marked.
-export async function getPublicCollege(id: number, userId: number) {
+// `userId` is who views it, for whether they follow it and which tags they put on; none for guests.
+export async function getPublicCollege(id: number, userId: number | null) {
   const college = await db
     .selectFrom("colleges")
     .innerJoin("schools", "schools.id", "colleges.school_id")

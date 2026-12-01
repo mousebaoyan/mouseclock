@@ -145,10 +145,54 @@ test("ten tokens a person, and sixty requests a minute a token", async () => {
     const over = await api.me.subscriptions.$get({}, token);
     expect(over.headers.get("retry-after")).toMatch(/^\d+$/);
     await expectError(over, 429, "rate_limited");
+    await expectError(await app.request("/mcp", { method: "POST", ...token }), 429, "rate_limited");
     vi.setSystemTime(Date.now() + 60_000);
     expect((await api.me.subscriptions.$get({}, token)).status).toBe(200);
   } finally {
     vi.useRealTimers();
+  }
+});
+
+// A request from `ip`, as the proxy in front tells it.
+function from(ip: string, as: As = { headers: {} }) {
+  return { headers: { ...as.headers, "x-real-ip": ip } };
+}
+
+test("120 requests a minute an address not logged in, pages and API alike, emblems aside", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date());
+    for (let i = 0; i < 120; i++) {
+      expect((await app.request("/api/v1/nothing", from("203.0.113.1"))).status).toBe(404);
+    }
+    const over = await app.request("/api/v1/nothing", from("203.0.113.1"));
+    expect(over.headers.get("retry-after")).toMatch(/^\d+$/);
+    await expectError(over, 429, "rate_limited");
+    // A page gets the words rather than the API's error.
+    const page = await app.request("/colleges", from("203.0.113.1"));
+    expect(page.status).toBe(429);
+    expect(await page.text()).toBe("未登录时每分钟最多访问 120 次，请稍后再试");
+    expect((await app.request("/api/v1/schools/999999/logo", from("203.0.113.1"))).status).toBe(
+      404,
+    );
+    // Logging in is the way out; frozen accounts count as the guests they are, and still log out.
+    expect((await app.request("/login", from("203.0.113.1"))).status).toBe(302);
+    const leaving = await session(fakeUsers[2]);
+    await setOther({ frozen: true });
+    expect((await app.request("/api/v1/nothing", from("203.0.113.1", other))).status).toBe(429);
+    const logout = (path: string) =>
+      app.request(path, { method: "POST", ...from("203.0.113.1", leaving) });
+    expect((await logout("/logout")).status).not.toBe(429);
+    expect((await logout("/api/v1/auth/logout")).status).toBe(204);
+    await expectError(await api.me.tokens.$get({}, leaving), 401, "login_required");
+    // Another address, and members at the same one, go on.
+    expect((await app.request("/api/v1/nothing", from("203.0.113.2"))).status).toBe(404);
+    expect((await app.request("/api/v1/nothing", from("203.0.113.1", member))).status).toBe(404);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect((await app.request("/api/v1/nothing", from("203.0.113.1"))).status).toBe(404);
+  } finally {
+    vi.useRealTimers();
+    await setOther({ frozen: false });
   }
 });
 

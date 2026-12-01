@@ -95,7 +95,9 @@ export function Popup({
     const self = panel.current;
     function onKey(e: globalThis.KeyboardEvent) {
       if (e.key !== "Tab" || !self) return;
-      const stops = [...self.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1'])")];
+      const stops = [
+        ...self.querySelectorAll<HTMLElement>("input, a[href], button:not([tabindex='-1'])"),
+      ];
       const at = stops.findIndex((stop) => stop === document.activeElement);
       // Back from the first stop, or from an item with none; on from the last stop or an item;
       // either way from the panel itself, which a click on it, say on a note's text, focuses.
