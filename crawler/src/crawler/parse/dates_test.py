@@ -105,6 +105,47 @@ def test_additional_notice_expressions_keep_all_time_information() -> None:
     [period] = find_dates("7月中下旬", publication)
     assert period.value == TimeToMonth(month="2027-07", part="mid")
     assert period.end_value == TimeToMonth(month="2027-07", part="late")
+    for text in ("7月中上旬", "7月上中旬"):
+        [period] = find_dates(text, publication)
+        assert period.text == text
+        assert period.value == TimeToMonth(month="2027-07", part="early")
+        assert period.end_value == TimeToMonth(month="2027-07", part="mid")
+
+
+@pytest.mark.parametrize(
+    ("text", "start", "end"),
+    [
+        (
+            "6月下旬至7月中上旬",
+            TimeToMonth(month="2027-06", part="late"),
+            TimeToMonth(month="2027-07", part="mid"),
+        ),
+        (
+            "6月中下旬至7月中下旬",
+            TimeToMonth(month="2027-06", part="mid"),
+            TimeToMonth(month="2027-07", part="late"),
+        ),
+        (
+            "6月上中旬至7月中上旬",
+            TimeToMonth(month="2027-06", part="early"),
+            TimeToMonth(month="2027-07", part="mid"),
+        ),
+    ],
+)
+def test_two_parts_of_a_month_at_either_end_of_a_range_reach_its_bounds(
+    text: str, start: TimeToMonth, end: TimeToMonth
+) -> None:
+    [found] = find_dates(text, date(2027, 5, 1))
+    assert (found.issue, found.value, found.end_value) == (None, start, end)
+
+
+def test_only_a_bare_day_lists_another_of_its_month() -> None:
+    publication = date(2027, 5, 1)
+    assert [found.text for found in find_dates("9月25日、10月3日", publication)] == [
+        "9月25日",
+        "10月3日",
+    ]
+    assert [found.text for found in find_dates("1、9月25日", publication)] == ["9月25日"]
 
 
 @pytest.mark.parametrize(
@@ -139,6 +180,8 @@ def test_clock_after_period_or_weekday_preserves_minute_precision(
     [
         ("9月19\u201320日", 19, 20, None, None),
         ("9月19-20日", 19, 20, None, None),
+        # Two days of one month, listed: from the first to the last.
+        ("9月19、20日", 19, 20, None, None),
         ("9月19日8:00-17:00", 19, 19, "08:00", "17:00"),
         ("9月19日上午9:30至下午5点", 19, 19, "09:30", "17:00"),
     ],

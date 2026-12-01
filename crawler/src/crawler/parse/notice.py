@@ -72,6 +72,9 @@ FILE_NAME = re.compile(
 # browser: addresses and names, separated by |. They are read from the script, which never runs.
 _TRS_HREFS = re.compile(r"appLinkStr\s*=\s*'([^']*)'")
 _TRS_NAMES = re.compile(r"appDescStr\s*=\s*'([^']*)'")
+# VSB's script shows a PDF that is the whole body in a frame, or as pictures of its pages: the file
+# is read rather than the pictures.
+_VSB_PDF = re.compile(r'showVsbpdfIframe\(\s*"([^"]+)"')
 # The editors' file-type icons beside attachment links.
 _ICONS = ("/fileTypeImages/", "/_ueditor/")
 _BLOCKS = {
@@ -139,10 +142,16 @@ def file_name(url: str) -> str:
 def parse_notice(body: bytes, url: str, content_type: str | None) -> Notice:
     """`url` is where the page ended up after redirects; links resolve against it."""
     root = parse_webpage(body, content_type)
-    # Two steps, as make_links_absolute doesn't pass handle_failures on to <base>: a link broken
-    # against the page's <base>, or a <base> broken itself, then spoils only that link.
-    root.resolve_base_href(handle_failures="ignore")
-    root.make_links_absolute(url, resolve_base_href=False, handle_failures="ignore")
+    # Links, and the addresses in scripts and data-src left to us, resolve against the page's first
+    # <base>, as browsers take it, or the page itself when that one is broken or not a web address
+    # (javascript:;); a link broken against it spoils only itself.
+    bases = root.xpath("//base[@href]")
+    base = absolute_url(url, bases[0].get("href")) if bases else None
+    if base is None or urlsplit(base).scheme not in {"http", "https"}:
+        base = url
+    for tag in bases:
+        tag.drop_tree()
+    root.make_links_absolute(base, resolve_base_href=False, handle_failures="ignore")
     content = _body(root)
     if content is None:
         raise ParseError("认不出正文")
@@ -152,7 +161,7 @@ def parse_notice(body: bytes, url: str, content_type: str | None) -> Notice:
         tostring(content, encoding="unicode", with_tail=False),
         "".join(text.parts),
         tuple(text.hyperlinks),
-        _attachments(root, content, url),
+        _attachments(root, content, base),
     )
 
 
@@ -195,7 +204,7 @@ def _sits_in(element: HtmlElement, marks: list[str]) -> bool:
     return True
 
 
-def _attachments(root: HtmlElement, content: HtmlElement, url: str) -> list[AttachmentLink]:
+def _attachments(root: HtmlElement, content: HtmlElement, base: str) -> list[AttachmentLink]:
     in_body = set(content.iter())
     in_areas = {
         element
@@ -209,8 +218,12 @@ def _attachments(root: HtmlElement, content: HtmlElement, url: str) -> list[Atta
             script = element.text or ""
             if (hrefs := _TRS_HREFS.search(script)) and (names := _TRS_NAMES.search(script)):
                 for href, name in zip(hrefs[1].split("|"), names[1].split("|"), strict=False):
-                    if href and (target := absolute_url(url, href)):
+                    if href and (target := absolute_url(base, href)):
                         links.setdefault(target, name.strip()[:500] or _name(element, target))
+            if element in in_body:
+                for pdf in _VSB_PDF.finditer(script):
+                    if target := absolute_url(base, pdf[1]):
+                        links.setdefault(target, "正文.pdf")
             continue
         if element.tag == "img":
             # Pages that load pictures as they scroll into view, 公众号的文章 among them, keep the
@@ -222,7 +235,7 @@ def _attachments(root: HtmlElement, content: HtmlElement, url: str) -> list[Atta
                 src
                 and element in in_body
                 and not any(icon in src for icon in _ICONS)
-                and (target := absolute_url(url, src))
+                and (target := absolute_url(base, src))
             ):
                 links.setdefault(target, _name(element, target))
             continue
@@ -230,7 +243,7 @@ def _attachments(root: HtmlElement, content: HtmlElement, url: str) -> list[Atta
             # A file the body shows in a frame, such as a notice that is a PDF and nothing more;
             # PDF.js's viewer takes the file's address as its parameter.
             src = element.get("src")
-            target = absolute_url(url, src) if src and element in in_body else None
+            target = absolute_url(base, src) if src and element in in_body else None
             if (
                 target
                 and (parts := urlsplit(target)).path.endswith("/viewer.html")
@@ -242,7 +255,7 @@ def _attachments(root: HtmlElement, content: HtmlElement, url: str) -> list[Atta
             continue
         # WebPlus embeds a PDF as a player with its address in pdfsrc.
         href = element.get("pdfsrc") or (element.get("href") if element.tag == "a" else None)
-        if not href or not (target := absolute_url(url, href)):
+        if not href or not (target := absolute_url(base, href)):
             continue
         if not (element in in_body or element in in_areas or _VSB_ATTACHMENT in target):
             continue

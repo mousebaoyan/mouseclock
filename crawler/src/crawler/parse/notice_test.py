@@ -248,6 +248,10 @@ def test_links_too_broken_to_read_are_skipped_and_the_rest_kept() -> None:
     [
         ("http://[broken", "/files/a.pdf", "https://example.edu.cn/files/a.pdf"),
         ("https://example.edu.cn/b/", "a.pdf", "https://example.edu.cn/b/a.pdf"),
+        ("../pdfs/", "a.pdf", "https://example.edu.cn/info/pdfs/a.pdf"),
+        ("javascript:;", "a.pdf", "https://example.edu.cn/info/1001/a.pdf"),
+        ("data:,", "a.pdf", "https://example.edu.cn/info/1001/a.pdf"),
+        ('../pdfs/"><base href="/other/', "a.pdf", "https://example.edu.cn/info/pdfs/a.pdf"),
     ],
 )
 def test_a_broken_link_against_the_pages_base_spoils_only_itself(
@@ -286,4 +290,32 @@ def test_a_picture_is_taken_from_data_src_only_while_src_is_a_placeholder() -> N
     assert notice.attachments == [
         AttachmentLink("full.png", "https://example.edu.cn/full.png"),
         AttachmentLink("lazy.png", "https://example.edu.cn/lazy.png"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "src", ["/__local/A/1.pdf", "/virtual_attach_file.vsb?afc=Xm/9z&oid=1&e=.pdf"]
+)
+def test_a_pdf_that_is_the_whole_body_is_read_as_the_file(src: str) -> None:
+    page = (
+        '<div class="v_news_content"><p><script>var vsb_pdf_image_data = ["/__local/A/1.jpg"];'
+        f'try{{showVsbpdfIframe("{src}",{{}});}}catch(e){{}}</script></p></div>'
+        '<script>showVsbpdfIframe("/__local/B/other.pdf");</script>'
+    )
+    notice = parse_notice(page.encode(), URL, None)
+    assert notice.text == ""
+    assert notice.attachments == [AttachmentLink("正文.pdf", f"https://example.edu.cn{src}")]
+
+
+def test_each_pdf_a_body_script_embeds_is_read_once_against_the_pages_base() -> None:
+    page = (
+        '<base href="https://example.edu.cn/pdfs/"><div class="v_news_content"><script>'
+        'showVsbpdfIframe("a.pdf",{});showVsbpdfIframe("b.pdf",{});showVsbpdfIframe("a.pdf",{});'
+        "var appLinkStr='c.doc';var appDescStr='报名表.doc';</script></div>"
+    )
+    notice = parse_notice(page.encode(), URL, None)
+    assert notice.attachments == [
+        AttachmentLink("报名表.doc", "https://example.edu.cn/pdfs/c.doc"),
+        AttachmentLink("正文.pdf", "https://example.edu.cn/pdfs/a.pdf"),
+        AttachmentLink("正文.pdf", "https://example.edu.cn/pdfs/b.pdf"),
     ]

@@ -25,7 +25,7 @@ _DAY = rf"{_NUMBER}[ \t]*[日号]{_TIME}{_MARK}"
 _MONTH_START = rf"(?:{_YEAR}[ \t]*年[ \t]*)?{_NUMBER}[ \t]*月"
 _MONTH = (
     rf"{_MONTH_START}"
-    rf"(?:[ \t]*(?:{_DAY}|中下旬|上旬|中旬|下旬|初|底))?"
+    rf"(?:[ \t]*(?:{_DAY}|中下旬|中上旬|上中旬|上旬|中旬|下旬|初|底))?"
 )
 _NUMERIC_DATE = (
     r"(?<![A-Za-z0-9/])[0-9]{4}(?:-[0-9]{1,2}-|/[0-9]{1,2}/|\.[0-9]{1,2}\.)[0-9]{1,2}"
@@ -45,9 +45,12 @@ _HAN_BOUNDARY = (
 )
 _EXPRESSION = re.compile(
     rf"(?<![0-9年月]){_HAN_BOUNDARY}"
-    rf"(?P<first>{_MONTH_START}[ \t]*{_NUMBER}"
-    rf"(?=[ \t]*{_SEPARATOR}[ \t]*(?:{_ATOM}|{_DAY}))|{_ATOM})"
-    rf"(?:[ \t]*{_SEPARATOR}[ \t]*(?P<last>{_ATOM}|{_DAY}|{_GAP}{_CLOCK}(?:前后|左右|之前|前)?))?"
+    rf"(?P<first>(?P<bare>{_MONTH_START}[ \t]*{_NUMBER})"
+    rf"(?=[ \t]*(?:{_SEPARATOR}|、)[ \t]*(?:{_ATOM}|{_DAY}))|{_ATOM})"
+    # 「9月25、26日」 lists two days of a month, read as the days from the first to the last; a 、
+    # after a whole date starts another one.
+    rf"(?:[ \t]*(?:{_SEPARATOR}|(?(bare)、|(?!)))[ \t]*"
+    rf"(?P<last>{_ATOM}|{_DAY}|{_GAP}{_CLOCK}(?:前后|左右|之前|前)?))?"
     r"(?!(?<=[0-9])[0-9])(?!(?<=月)[ \t]*[0-9一二三四五六七八九十])"
 )
 _POINT = re.compile(
@@ -74,6 +77,8 @@ _PARTS: dict[str, Literal["early", "mid", "late"]] = {
     "底": "late",
 }
 _PART_STARTS = {None: 1, "early": 1, "mid": 11, "late": 21}
+# Two parts of a month at once, read as from the first to the second.
+_PART_SPANS = {"中下旬": ("中旬", "下旬"), "中上旬": ("上旬", "中旬"), "上中旬": ("上旬", "中旬")}
 
 
 @dataclass(frozen=True)
@@ -206,10 +211,13 @@ def find_dates(text: str, published_on: date | None) -> list[DateMatch]:
         try:
             first = match["first"]
             last = match["last"]
-            if first.endswith("中下旬"):
-                if last is None:
-                    last = first.removesuffix("中下旬") + "下旬"
-                first = first.removesuffix("中下旬") + "中旬"
+            for both, (early, late) in _PART_SPANS.items():
+                if last is not None and last.endswith(both):
+                    last = last.removesuffix(both) + late
+                if first.endswith(both):
+                    if last is None:
+                        last = first.removesuffix(both) + late
+                    first = first.removesuffix(both) + early
             value = _point(first, published_on)
             if value is None:
                 issue = "missing_publication"
