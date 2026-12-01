@@ -14,7 +14,6 @@ import {
 import type { Route } from "./+types/root.ts";
 import { apiContext } from "./api.server.ts";
 import { useLeftAt } from "./left-at.ts";
-import { PageTransition } from "~/components/page-transition";
 import { SiteHeader } from "~/components/site-header";
 import { buttonVariants } from "~/components/ui/button";
 import { MAIN_SITE } from "../server/platform/site.ts";
@@ -74,12 +73,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const loading = useNavigation().state === "loading";
+  const { pathname } = useLocation();
   return (
     <>
       {loading && <div aria-hidden="true" className="nav-progress" />}
-      <PageTransition>
-        <Outlet />
-      </PageTransition>
+      {/* Each address gets its page afresh, as one program's form isn't the next one's. */}
+      <Outlet key={pathname} />
     </>
   );
 }

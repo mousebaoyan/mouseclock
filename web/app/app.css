@@ -312,18 +312,6 @@
 /* Motion, short and light, as mousehole's: only opacity and transform move, so none of it costs
    layout, and prefers-reduced-motion turns it all off. */
 
-/* A page opened from another fades in (components/page-transition.tsx). Only the page: a list
-   that changes under its filters or pages snaps to the new one, as a fade would show the old and
-   the new text over each other. No transform, which would carry along the fixed panels inside. */
-.page-in {
-  animation: fade-in 220ms ease-out;
-}
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
 /* A dropdown or menu grows from the edge by its button (components/disclosure.tsx). The phones'
    drawer slides in over a darkening backdrop, easing in gently rather than leaping the first
    frames, and slides back out as it closes. */
@@ -354,6 +342,11 @@
 }
 .fade-in {
   animation: fade-in 300ms ease-out;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
 }
 .fade-out {
   animation: fade-out 200ms ease-in forwards;
