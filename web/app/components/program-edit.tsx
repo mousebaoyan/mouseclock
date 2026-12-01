@@ -1,8 +1,8 @@
 import type { InferResponseType } from "hono/client";
 import type { ReactNode } from "react";
 import { Form, Link, useNavigation, useSearchParams } from "react-router";
-import { cn } from "~/cn";
-import type { TimeValue } from "../../server/modules/programs/schemas.ts";
+import { cn } from "cn";
+import type { FieldKey, TimeValue } from "../../server/modules/programs/schemas.ts";
 import type { createApi } from "../api.server.ts";
 import { DEGREES, fieldLabel, formatValue, MODES } from "../fields.ts";
 import { TIME_HINT, timeText } from "../time.ts";
@@ -21,20 +21,7 @@ export type Edit = History["edits"][number];
 type Review = History["reviews"][number];
 
 // What a form edits: the program's name, cohort and kind, or one of its fields.
-export type EditField =
-  | "program"
-  | "apply"
-  | "apply_url"
-  | "event"
-  | "dates"
-  | "degrees"
-  | "majors"
-  | "requirements"
-  | "materials"
-  | "assessment"
-  | "quota"
-  | "benefits"
-  | "contacts";
+export type EditField = "program" | FieldKey;
 
 // Opens a field's form in place: the address says which, so a reload keeps it open.
 export function EditLink({ field, label = "修改" }: { field: EditField; label?: string }) {

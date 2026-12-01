@@ -1,7 +1,7 @@
 import type { InferResponseType } from "hono/client";
 import { useState, type ReactNode } from "react";
 import { data, Link } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { attachmentFailureText } from "~/components/crawl";
 import { FormMessage } from "~/components/form";
 import { ExternalLink } from "~/components/icons";

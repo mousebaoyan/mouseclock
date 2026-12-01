@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { ChevronDown } from "~/components/icons";
 
 // A small control that shows more beneath it, such as a field's sentences from the notice. A

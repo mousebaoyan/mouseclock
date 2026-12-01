@@ -1,6 +1,6 @@
 import type { InferResponseType } from "hono/client";
 import { data, Link, useFetcher, useRouteLoaderData } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { ExpectedNotices } from "~/components/expected";
 import { Follow } from "~/components/follow";
 import { FormMessage } from "~/components/form";

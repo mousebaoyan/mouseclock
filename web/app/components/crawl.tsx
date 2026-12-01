@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import type { AttachmentFailureKind } from "../../server/modules/programs/schemas.ts";
 import type { Failure } from "../../server/modules/sources/schemas.ts";
 

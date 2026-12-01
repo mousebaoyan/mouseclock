@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 
 // A college by its school's name and its own, opening its page, as written beside the school's
 // emblem: there it reads as a heading, so the colour marks it as a link and an underline shows only

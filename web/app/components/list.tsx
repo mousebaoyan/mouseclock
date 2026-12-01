@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "~/cn";
+import { cn } from "cn";
 
 // Lists on phones, where the tables of wide screens (ui/table.tsx) would not fit, and lists that
 // are no table anywhere. A group's name stands to the left of its items on wide screens and

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { ChevronLeft, ChevronRight } from "~/components/icons";
 import { Select } from "~/components/ui/select";
 import { PER_PAGE } from "../../server/platform/paging.ts";

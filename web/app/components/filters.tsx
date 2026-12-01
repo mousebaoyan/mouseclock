@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { Filter } from "~/components/icons";
 import { Chip, type TagColor } from "~/components/tags";
 import { buttonVariants } from "~/components/ui/button";

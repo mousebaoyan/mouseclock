@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
-import { cn } from "~/cn";
+import { cn } from "cn";
 
 // The site's tables on wide screens, one thing to a cell.
 // They are laid out as a grid rather than as a table: each column is as wide as what it holds

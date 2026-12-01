@@ -10,7 +10,7 @@ import {
   useNavigation,
   useRouteLoaderData,
 } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { keepOnly } from "~/components/filters";
 import { Field, FormMessage } from "~/components/form";
 import { List, Row } from "~/components/list";

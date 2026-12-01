@@ -1,5 +1,5 @@
 import { useFetcher, useRouteLoaderData } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { Check, Plus } from "./icons.tsx";
 import { MembersOnly } from "./members-only.tsx";
 import { buttonVariants } from "./ui/button.tsx";

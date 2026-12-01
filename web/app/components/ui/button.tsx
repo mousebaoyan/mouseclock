@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { cn } from "~/cn";
+import { cn } from "cn";
 
 // The class for each look, defined in app.css.
 const VARIANTS = {

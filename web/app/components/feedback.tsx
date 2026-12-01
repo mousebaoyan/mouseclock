@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Form, Link, useNavigation } from "react-router";
 import type { DateWindow, StoredValue, TimeValue } from "../../server/modules/programs/schemas.ts";
 import type { createApi } from "../api.server.ts";
-import { DEGREES, fieldLabel, formatValue, MODES } from "../fields.ts";
+import { DEGREES, fieldLabel, formatValue, LISTS, MODES } from "../fields.ts";
 import { TIME_HINT, timeText } from "../time.ts";
 import { Field, FormMessage } from "./form.tsx";
 import type { EditField } from "./program-edit.tsx";
@@ -32,8 +32,6 @@ export function FeedbackLink({ group }: { group: EditField }) {
     </Link>
   );
 }
-
-const LISTS = ["majors", "requirements", "materials", "assessment", "benefits", "contacts"];
 
 // The places a field's feedback can be about: each part of one made of parts.
 function named(fields: string[]) {
@@ -282,7 +280,7 @@ function ValueInput({ field, current }: { field: string; current: StoredValue | 
       </fieldset>
     );
   }
-  if (LISTS.includes(field)) {
+  if (LISTS.some((list) => list === field)) {
     return (
       <Field label="改成" hint="一行一条；留空即清除">
         <textarea

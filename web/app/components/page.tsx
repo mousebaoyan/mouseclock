@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { ChevronRight } from "~/components/icons";
 import { HelpTip } from "~/components/ui/help-tip";
 import { useLeftAt } from "../left-at.ts";
