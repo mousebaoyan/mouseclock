@@ -45,7 +45,7 @@ export default function Users({ loaderData, actionData }: Route.ComponentProps) 
     <Page title="修改权限" hideTitle>
       <Panel
         title="已收回修改权限的用户"
-        description="在项目页的修改记录中撤销某人的全部修改时，其修改权限一并收回。恢复后可重新修改，已撤销的修改不会恢复"
+        help="在项目页的修改记录中撤销某人的全部修改时，其修改权限一并收回。恢复后可重新修改，已撤销的修改不会恢复"
         flush
       >
         {(actionData?.error || saved) && (

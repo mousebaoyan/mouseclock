@@ -42,10 +42,7 @@ export default function EmailSettings({ loaderData, actionData }: Route.Componen
   const { settings, saved } = loaderData;
   const busy = useNavigation().state !== "idle";
   return (
-    <Panel
-      title="邮件提醒"
-      description="消息都会出现在站内的消息页；勾选的几类同时发到你的 QQ 邮箱"
-    >
+    <Panel title="邮件提醒" help="消息都会出现在站内的消息页；勾选的几类同时发到你的 QQ 邮箱">
       <Form method="post" className="space-y-4">
         <FormMessage error={actionData?.error} saved={saved && "已保存"} />
         {!settings.receives && (

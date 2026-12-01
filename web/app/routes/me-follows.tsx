@@ -58,7 +58,7 @@ export default function MeFollows({ loaderData }: Route.ComponentProps) {
                   title={
                     <>
                       <span className="text-[15px] font-medium">
-                        <Link to={`/colleges/${college.id}`} className="hover:text-primary">
+                        <Link to={`/colleges/${college.id}`} className="link">
                           {college.name}
                         </Link>
                       </span>
@@ -72,10 +72,7 @@ export default function MeFollows({ loaderData }: Route.ComponentProps) {
                       </span>
                       <span>{latest_notice ? `最近一条通知 ${latest_notice}` : "还没有通知"}</span>
                       {request && (
-                        <Link
-                          to={`/requests?status=${request.status}`}
-                          className="hover:text-primary"
-                        >
+                        <Link to={`/requests?status=${request.status}`} className="link">
                           求收录{REQUEST_STATUSES[request.status]}
                         </Link>
                       )}

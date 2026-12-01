@@ -17,7 +17,7 @@ import { ThemeToggle } from "~/components/theme-toggle";
 import { buttonVariants } from "~/components/ui/button";
 import { UserAvatar } from "~/components/user-avatar";
 import { useLeftAt, useRememberLeft } from "../left-at.ts";
-import { SITE_NAME } from "../../server/platform/site.ts";
+import { MAIN_SITE, SITE_NAME } from "../../server/platform/site.ts";
 
 type Me = {
   id: number;
@@ -29,7 +29,7 @@ type Me = {
 };
 
 // The pages a member can open, in the order the nav shows them. On phones the `first` and `mine`
-// are along the bottom, and the rest under 更多.
+// are also along the bottom.
 function pagesFor(me: Me | null) {
   const first = [
     { to: "/", label: "项目总表", short: "项目", icon: CalendarClock },
@@ -56,13 +56,14 @@ function pagesFor(me: Me | null) {
       : []),
     ...(me?.can.owner ? [{ to: "/admin/settings", label: "系统设置" }] : []),
   ];
-  // Reached from the account menu; on phones the drawer has it too (design §10.2).
+  // Reached from the account menu; on phones from the bottom bar and the drawer (design §10.2).
   const mine = me && !me.frozen ? [{ to: "/me", label: "我的" }] : [];
   return { first, rest, admin, mine };
 }
 
-// Wide screens: the site's name on the left, the pages in the middle and the account on the
-// right. Phones keep the name and the account, and have the pages in a bar along the bottom.
+// Wide screens: the site's name and the group's site on the left, the pages in the middle and the
+// account on the right. Phones have all the pages in a drawer from the left, as mousehole's, and
+// the ones opened most in a bar along the bottom.
 export function SiteHeader({ me }: { me: Me | null }) {
   const { pathname, search } = useLocation();
   const error = useRouteError();
@@ -76,13 +77,29 @@ export function SiteHeader({ me }: { me: Me | null }) {
     <>
       <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
-          <Link
-            to={leftAt("/")}
-            className="touch-target flex items-center gap-2 justify-self-start text-lg leading-none font-semibold tracking-tight"
-          >
-            <LogoMark className="size-6" />
-            {SITE_NAME}
-          </Link>
+          <div className="flex items-center gap-1 justify-self-start">
+            <NavDrawer pages={pages} leftAt={leftAt} />
+            <Link
+              to={leftAt("/")}
+              className="touch-target flex items-center gap-2 text-lg leading-none font-semibold tracking-tight"
+            >
+              <LogoMark className="size-6" />
+              {SITE_NAME}
+            </Link>
+            {/* Only the group's logo where the pages leave no room for its name. */}
+            <a
+              href={MAIN_SITE}
+              aria-label="鼠群官网"
+              className={buttonVariants({
+                variant: "outline",
+                size: "sm",
+                className: "ml-3 px-1.5 max-lg:hidden xl:pr-3",
+              })}
+            >
+              <img src="/mousebaoyan.webp" alt="" width={20} height={20} className="rounded-full" />
+              <span className="max-xl:hidden">鼠群官网</span>
+            </a>
+          </div>
           <nav aria-label="主导航" className="flex items-center gap-1 max-lg:hidden">
             {[...pages.first, ...pages.rest].map((page) => (
               <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={navLink}>
@@ -212,6 +229,52 @@ function Account({ me }: { me: Me }) {
   );
 }
 
+// Phones: every page, in the bottom bar's order first, and the group's site after them.
+function NavDrawer({
+  pages,
+  leftAt,
+}: {
+  pages: ReturnType<typeof pagesFor>;
+  leftAt: (to: string) => string;
+}) {
+  return (
+    <Drawer
+      label="导航"
+      triggerClassName={buttonVariants({
+        variant: "ghost",
+        size: "icon",
+        className: "-ml-2 lg:hidden",
+      })}
+      trigger={<MenuIcon className="size-5" />}
+    >
+      <div className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-3">
+        {[...pages.first, ...pages.mine, ...pages.rest].map((page) => (
+          <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={drawerLink}>
+            {page.label}
+          </NavLink>
+        ))}
+        {pages.admin.length > 0 && (
+          <>
+            <p className="px-4 pt-4 pb-1 text-xs text-muted-foreground">管理</p>
+            {pages.admin.map((page) => (
+              <NavLink key={page.to} to={leftAt(page.to)} className={drawerLink}>
+                {page.label}
+              </NavLink>
+            ))}
+          </>
+        )}
+      </div>
+      <a
+        href={MAIN_SITE}
+        className="m-3 mt-0 flex h-12 shrink-0 items-center gap-2.5 rounded-full px-4 text-[15px] hover:bg-accent"
+      >
+        <img src="/mousebaoyan.webp" alt="" width={20} height={20} className="rounded-full" />
+        鼠群官网
+      </a>
+    </Drawer>
+  );
+}
+
 function drawerLink({ isActive }: { isActive: boolean }) {
   return cn(
     "flex h-12 items-center rounded-full px-4 text-[15px]",
@@ -238,8 +301,7 @@ function BarItem({ icon: Icon, label, on }: { icon: LucideIcon; label: string; o
   );
 }
 
-// Phones: the pages opened most within the thumb's reach, the rest in a panel under 更多. Guests
-// sign in from here.
+// Phones: the pages opened most within the thumb's reach. Guests sign in from here.
 function BottomBar({
   pages,
   leftAt,
@@ -249,8 +311,6 @@ function BottomBar({
   leftAt: (to: string) => string;
   login: string | null;
 }) {
-  const { pathname } = useLocation();
-  const more = [...pages.rest, ...pages.admin];
   return (
     <nav
       aria-label="主导航"
@@ -271,37 +331,6 @@ function BottomBar({
         <a href={login} className={BAR_ITEM}>
           <BarItem icon={LogIn} label="登录" on={false} />
         </a>
-      )}
-      {more.length > 0 && (
-        <Drawer
-          label="更多"
-          triggerClassName={BAR_ITEM}
-          trigger={
-            <BarItem
-              icon={MenuIcon}
-              label="更多"
-              on={more.some((page) => pathname.startsWith(page.to))}
-            />
-          }
-        >
-          <div className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-3">
-            {pages.rest.map((page) => (
-              <NavLink key={page.to} to={leftAt(page.to)} className={drawerLink}>
-                {page.label}
-              </NavLink>
-            ))}
-            {pages.admin.length > 0 && (
-              <>
-                <p className="px-4 pt-4 pb-1 text-xs text-muted-foreground">管理</p>
-                {pages.admin.map((page) => (
-                  <NavLink key={page.to} to={leftAt(page.to)} className={drawerLink}>
-                    {page.label}
-                  </NavLink>
-                ))}
-              </>
-            )}
-          </div>
-        </Drawer>
       )}
     </nav>
   );

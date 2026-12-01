@@ -133,7 +133,7 @@ function PreviewNotice() {
 }
 
 function Filters({
-  data: { filters, regions, directions, tags, counts, now, cohort },
+  data: { filters, status, allClosed, regions, directions, tags, counts, now, cohort },
 }: {
   data: Data;
 }) {
@@ -216,7 +216,9 @@ function Filters({
                 to: hrefWith("status", choice.value ? [choice.value] : []),
                 label: choice.label,
                 count: counts.status[choice.value],
-                on: (filters.status ?? "") === choice.value,
+                on: (status ?? "") === choice.value,
+                // Nothing of a past cohort is open: it shows all of it to begin with.
+                disabled: allClosed && choice.value === "",
               }))}
             />
           ),
@@ -229,9 +231,10 @@ function Filters({
               label="类型"
               picked={filters.kinds}
               counts={counts.kind}
-              choices={Object.entries(PROGRAM_KINDS).map(([value, { label }]) => ({
+              choices={Object.entries(PROGRAM_KINDS).map(([value, { label, color }]) => ({
                 value,
                 label,
+                color,
               }))}
             />
           ),

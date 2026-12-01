@@ -307,7 +307,7 @@ function Card({ item, reason, thisYear }: { item: Item; reason: Reason; thisYear
         {item.program && (
           <Link
             to={`/programs/${item.program.id}`}
-            className="font-medium break-keep wrap-anywhere hover:text-primary"
+            className="link font-medium break-keep wrap-anywhere"
           >
             {item.program.school} {item.program.college} {item.program.name}
           </Link>

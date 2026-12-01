@@ -376,7 +376,7 @@ function Items({
         <button
           type="button"
           onClick={() => setAll(true)}
-          className="touch-target mt-1 ml-3.5 text-xs text-primary hover:underline"
+          className="touch-target link mt-1 ml-3.5 text-xs"
         >
           再显示 {more} 条
         </button>
@@ -399,10 +399,7 @@ function NewNotices({ run }: { run: Run }) {
             href={notice.url}
             target="_blank"
             rel="nofollow noopener"
-            className={cn(
-              "hover:text-primary hover:underline",
-              notice.programs.length === 0 && "text-muted-foreground",
-            )}
+            className={cn("link", notice.programs.length === 0 && "text-muted-foreground")}
           >
             {notice.title}
           </a>
@@ -429,12 +426,7 @@ function NoticeFailures({ run }: { run: Run }) {
     <Items label="没抓成的通知" count={run.notice_failure_count}>
       {run.notice_failures.map((notice) => (
         <li key={notice.url} className="wrap-anywhere">
-          <a
-            href={notice.url}
-            target="_blank"
-            rel="nofollow noopener"
-            className="hover:text-primary hover:underline"
-          >
+          <a href={notice.url} target="_blank" rel="nofollow noopener" className="link">
             {notice.title ?? notice.url}
           </a>
           <span className="block text-xs text-warning">
@@ -462,12 +454,7 @@ function AttachmentFailures({ run }: { run: Run }) {
     <Items label="没读成的附件" count={run.attachment_failure_count}>
       {run.attachment_failures.map((attachment) => (
         <li key={`${attachment.notice_url} ${attachment.url}`} className="wrap-anywhere">
-          <a
-            href={attachment.url}
-            target="_blank"
-            rel="nofollow noopener"
-            className="hover:text-primary hover:underline"
-          >
+          <a href={attachment.url} target="_blank" rel="nofollow noopener" className="link">
             {fileName(attachment.url)}
           </a>
           <span className="block text-xs text-muted-foreground">

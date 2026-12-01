@@ -38,21 +38,29 @@ export function Tag({
   return <span className={cn("tag", COLORS[color], className)}>{children}</span>;
 }
 
+// A chip of something that has a hue, such as a kind or a tier: its words in the hue, as on its
+// tag, and once picked filled with the hue as the tag is; one without takes the tonal colour.
+export function chipOf(on: boolean, color?: TagColor) {
+  return cn("chip", color && COLORS[color], on && (color ? "tinted" : "selected"));
+}
+
 // One of a filter's choices, any number of which can be picked, as a link that picks or unpicks
 // it: the address holds the filters, so a link shares them. `count` says how many it would show.
 export function Chip({
   to,
   on,
+  color,
   count,
   children,
 }: {
   to: string;
   on: boolean;
+  color?: TagColor;
   count?: number;
   children: ReactNode;
 }) {
   return (
-    <Link to={to} replace preventScrollReset className={cn("chip", on && "selected pl-2")}>
+    <Link to={to} replace preventScrollReset className={cn(chipOf(on, color), on && "pl-2")}>
       {on && <Check aria-label="已选" className="size-4" />}
       {children}
       {count !== undefined && (

@@ -151,7 +151,7 @@ export function ProgramPlace({
       <div className="min-w-0">
         <Link
           to={`/colleges/${program.college.id}`}
-          className="font-medium break-keep wrap-anywhere hover:text-primary"
+          className="link font-medium break-keep wrap-anywhere"
         >
           {program.school.name} {program.college.name}
         </Link>

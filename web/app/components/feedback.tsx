@@ -177,7 +177,7 @@ export function FeedbackForm({
             to={`?edit=${group}`}
             replace
             preventScrollReset
-            className="ml-auto text-[13px] text-primary hover:underline"
+            className="link ml-auto text-[13px]"
           >
             也可以直接修改
           </Link>

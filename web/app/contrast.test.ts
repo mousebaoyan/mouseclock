@@ -84,11 +84,13 @@ describe.each([
           over(get(tone), bg, 0.08),
         ]),
     ),
-    // Tags: their wash is mixed with the card's colour (.tag).
-    ...tags.map((tag): [string, Rgb, Rgb] => [
-      `${tag} on its tag`,
-      get(tag),
-      over(get(tag), get("card"), 0.12),
+    // Tags: their wash is mixed with the card's colour (.tag), as is a picked chip's (.tinted). A
+    // chip of a hue has its words in it, on a card or the page, and under the pointer.
+    ...tags.flatMap((tag): [string, Rgb, Rgb][] => [
+      [`${tag} on its tag`, get(tag), over(get(tag), get("card"), 0.12)],
+      [`${tag} on a card`, get(tag), get("card")],
+      [`${tag} on the page`, get(tag), get("background")],
+      [`${tag} on a hovered chip`, get(tag), get("accent")],
     ]),
     ...["primary", "primary-hover"].map((bg): [string, Rgb, Rgb] => [
       `primary-foreground on ${bg}`,

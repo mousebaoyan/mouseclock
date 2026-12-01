@@ -250,7 +250,7 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
                       target="_blank"
                       rel="noreferrer"
                       title={s.url}
-                      className="inline-block max-w-full truncate align-middle text-muted-foreground hover:text-primary"
+                      className="link inline-block max-w-full truncate align-middle text-muted-foreground"
                     >
                       {s.section || s.url}
                     </a>
@@ -277,7 +277,7 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
                       target="_blank"
                       rel="noreferrer"
                       title={s.url}
-                      className="max-w-full truncate hover:text-primary"
+                      className="link max-w-full truncate"
                     >
                       {s.section || s.url}
                     </a>

@@ -31,7 +31,7 @@ export default function FeedbackPage({ loaderData }: Route.ComponentProps) {
       meta={
         <>
           <span>
-            <Link to={`/programs/${f.program.id}`} className="hover:text-primary">
+            <Link to={`/programs/${f.program.id}`} className="link">
               {f.program.school} {f.program.college}「{f.program.name}」
             </Link>
           </span>
