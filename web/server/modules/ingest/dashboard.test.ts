@@ -90,7 +90,7 @@ async function noticeFirstSeen(sourceId: number, time: string) {
     .execute();
 }
 
-async function day(query: { date: string; source_id?: string }) {
+async function day(query: Parameters<typeof crawlRuns.$get>[0]["query"]) {
   const res = await crawlRuns.$get({ query }, member);
   if (res.status !== 200) throw new Error(`status ${res.status}`);
   return res.json();
@@ -209,6 +209,64 @@ test("a day lists the sources crawled on it, those failing or gone quiet first",
   expect(
     (await day({ date: "2026-07-10", source_id: String(fine) })).items.map((s) => s.id),
   ).toEqual([fine]);
+});
+
+test("a day's sources can be searched, picked by how they went and sorted", async () => {
+  // One after another, so their ids, which break ties, go in this order.
+  const broken = await source("broken.edu.cn");
+  const missed = await source("missed.edu.cn");
+  const busy = await source("busy.edu.cn");
+  const calm = await source("calm.edu.cn");
+  await db
+    .updateTable("schools")
+    .set({ short_names: ["忙大"] })
+    .where("name", "=", "busy.edu.cn")
+    .execute();
+  await db.updateTable("sources").set({ section: "研招通知" }).where("id", "=", missed).execute();
+  await run(broken, "2026-10-20T08:00:00", { failure: "http_status" });
+  await run(broken, "2026-10-20T12:00:00", { failure: "http_status" });
+  await run(missed, "2026-10-20T08:00:00", { new_count: 3, notice_failures: 1 });
+  await run(busy, "2026-10-20T08:00:00", { new_count: 5 });
+  await run(calm, "2026-10-20T08:00:00");
+  await db
+    .insertInto("model_calls")
+    .values([
+      {
+        purpose: "screening",
+        source_id: busy,
+        model: "semif",
+        input_tokens: 900,
+        output_tokens: 100,
+        created_at: at("2026-10-20T08:00:30"),
+      },
+      {
+        purpose: "screening",
+        source_id: missed,
+        model: "semif",
+        input_tokens: 9,
+        output_tokens: 1,
+        created_at: at("2026-10-20T08:00:30"),
+      },
+    ])
+    .execute();
+
+  const ids = async (query: Omit<Parameters<typeof day>[0], "date">) =>
+    (await day({ date: "2026-10-20", ...query })).items.map((s) => s.id);
+  // Each status counts under the search, whichever is picked.
+  const counts = { crawled: 4, failing: 1, stale: 0, failed: 2, new: 2 };
+  expect(await day({ date: "2026-10-20" })).toMatchObject({ ...counts, total: 4 });
+  expect(await day({ date: "2026-10-20", status: "new" })).toMatchObject({ ...counts, total: 2 });
+  expect(await ids({ status: "failing" })).toEqual([broken]);
+  expect(await ids({ status: "failed" })).toEqual([broken, missed]);
+  expect(await ids({ status: "new" })).toEqual([missed, busy]);
+  // By a school's short name, a section, or the address.
+  expect(await ids({ q: "忙大" })).toEqual([busy]);
+  expect(await ids({ q: "研招" })).toEqual([missed]);
+  expect(await ids({ q: "calm.edu" })).toEqual([calm]);
+  expect(await day({ date: "2026-10-20", q: "研招" })).toMatchObject({ crawled: 1, failed: 1 });
+  // Ties keep the usual order, the failing first.
+  expect(await ids({ sort: "new" })).toEqual([busy, missed, broken, calm]);
+  expect(await ids({ sort: "usage" })).toEqual([busy, missed, broken, calm]);
 });
 
 test("each round lists the notices it saw first, and failures by their titles", async () => {

@@ -73,6 +73,11 @@ test("a cohort all of which has closed shows all of it until a status is picked"
   expect(tableView([program(3)], readFilters(new URLSearchParams()), NOW).status).toBeNull();
 });
 
+test("a cohort with no programs yet keeps to what hasn't closed", () => {
+  const view = tableView([], readFilters(new URLSearchParams()), NOW);
+  expect(view).toMatchObject({ status: null, allClosed: false, cohortEmpty: true });
+});
+
 test("filters narrow down together; tiers and kinds take any of those ticked", () => {
   const programs = [
     program(1, { tier: "985", region: "上海", directions: ["计算机", "软件"] }),

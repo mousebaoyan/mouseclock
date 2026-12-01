@@ -31,7 +31,7 @@ export function Segmented({
           <span
             key={item.label}
             aria-disabled="true"
-            className={cn(look, "text-subtle-foreground")}
+            className={cn(look, "text-muted-foreground/50")}
           >
             {content}
           </span>

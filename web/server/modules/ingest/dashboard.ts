@@ -1,9 +1,10 @@
-import { sql } from "kysely";
+import { sql, type RawBuilder } from "kysely";
 import { db, pageOf } from "../../platform/db.ts";
 import { unix } from "../../platform/http.ts";
 import { beijingDay } from "../programs/time.ts";
 import type { Failure } from "../sources/schemas.ts";
-import type { AttachmentFailure, NoticeFailure } from "./schemas.ts";
+import { sourceNamed } from "../sources/service.ts";
+import type { AttachmentFailure, CrawlSort, CrawlStatus, NoticeFailure } from "./schemas.ts";
 import { BUSY_MONTHS, type Purpose } from "./service.ts";
 
 // The crawl dashboard (design §7.5): how each source's rounds went on a day, Beijing time.
@@ -25,6 +26,9 @@ const CLOCKS_APART = "1 minute";
 export async function crawlDay(query: {
   date?: string;
   source_id?: number;
+  q: string;
+  status?: CrawlStatus;
+  sort?: CrawlSort;
   page: number;
   per_page: number;
 }) {
@@ -50,6 +54,28 @@ export async function crawlDay(query: {
           and first_seen_at < ${end}
       )`
     : sql<boolean>`false`;
+  const roundThatDay = (what: RawBuilder<boolean>) => sql<boolean>`exists (
+    select from crawl_runs
+    where source_id = sources.id and started_at >= ${start} and started_at < ${end} and ${what}
+  )`;
+  const flags = {
+    failing,
+    stale,
+    failed: roundThatDay(
+      sql`(failure is not null or jsonb_array_length(notice_failures) > 0 or attachment_failure_count > 0)`,
+    ),
+    new: roundThatDay(sql`new_count > 0`),
+  };
+  const sortBy = {
+    new: sql`(
+      select sum(new_count) from crawl_runs
+      where source_id = sources.id and started_at >= ${start} and started_at < ${end}
+    )`,
+    usage: sql`(
+      select coalesce(sum(input_tokens + output_tokens), 0) from model_calls
+      where source_id = sources.id and created_at >= ${start} and created_at < ${end}
+    )`,
+  };
 
   let crawled = db
     .selectFrom("sources")
@@ -66,29 +92,38 @@ export async function crawlDay(query: {
       ),
     );
   if (query.source_id !== undefined) crawled = crawled.where("sources.id", "=", query.source_id);
+  if (query.q) crawled = crawled.where(sourceNamed(query.q));
+  let listed = crawled.select([
+    "sources.id",
+    "sources.url",
+    "sources.section",
+    "colleges.name as college",
+    "schools.name as school",
+    failing.as("failing"),
+    stale.as("stale"),
+  ]);
+  if (query.status) listed = listed.where(flags[query.status]);
+  if (query.sort) listed = listed.orderBy(sortBy[query.sort], "desc");
 
   const [page, counts, usage, crawler] = await Promise.all([
-    pageOf(
-      crawled
-        .select([
-          "sources.id",
-          "sources.url",
-          "sources.section",
-          "colleges.name as college",
-          "schools.name as school",
-          failing.as("failing"),
-          stale.as("stale"),
-        ])
-        .orderBy("failing", "desc")
-        .orderBy("stale", "desc")
-        .orderBy("sources.id"),
-      query,
-    ),
+    pageOf(listed.orderBy("failing", "desc").orderBy("stale", "desc").orderBy("sources.id"), query),
     db
-      .selectFrom(crawled.select([failing.as("failing"), stale.as("stale")]).as("flagged"))
+      .selectFrom(
+        crawled
+          .select([
+            failing.as("failing"),
+            stale.as("stale"),
+            flags.failed.as("failed"),
+            flags.new.as("new"),
+          ])
+          .as("flagged"),
+      )
       .select([
+        sql<number>`count(*)`.as("crawled"),
         sql<number>`count(*) filter (where failing)`.as("failing"),
         sql<number>`count(*) filter (where stale)`.as("stale"),
+        sql<number>`count(*) filter (where failed)`.as("failed"),
+        sql<number>`count(*) filter (where new)`.as("new"),
       ])
       .executeTakeFirstOrThrow(),
     db
