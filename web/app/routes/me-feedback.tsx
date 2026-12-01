@@ -50,7 +50,7 @@ export default function MeFeedback({ loaderData, actionData }: Route.ComponentPr
           <li key={f.id} className="card space-y-2 px-4 py-3.5 sm:px-5">
             <div className="flex items-start justify-between gap-3">
               <span className="min-w-0 text-[15px] font-semibold text-pretty">
-                <Link to={`/programs/${f.program.id}`} className="hover:text-primary">
+                <Link to={`/programs/${f.program.id}`} className="link">
                   {f.program.school} {f.program.college}「{f.program.name}」
                 </Link>
               </span>

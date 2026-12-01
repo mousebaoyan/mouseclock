@@ -87,12 +87,15 @@ export function tableView<P extends Program>(programs: P[], filters: Filters, no
     direction: filters.directions,
   };
   const rows = programs.map((program) => ({ program, status: statusOf(program, now) }));
+  // Not closed yet, unless all of the cohort has, as a past one: then all of it.
+  const allClosed = !rows.some((row) => statusMatches(null, row.status));
+  const status = filters.status ?? (allClosed ? "all" : null);
   // Whether a program passes every filter but `skip`.
-  const passes = ({ program: p, status }: (typeof rows)[number], skip?: Facet | "status") =>
-    matchesSearch(p, filters.q) &&
-    FACETS.every((facet) => facet === skip || anyOf(picks[facet], VALUES[facet](p))) &&
-    allOf(filters.tags, p.college.tags) &&
-    (skip === "status" || statusMatches(filters.status, status));
+  const passes = (row: (typeof rows)[number], skip?: Facet | "status") =>
+    matchesSearch(row.program, filters.q) &&
+    FACETS.every((facet) => facet === skip || anyOf(picks[facet], VALUES[facet](row.program))) &&
+    allOf(filters.tags, row.program.college.tags) &&
+    (skip === "status" || statusMatches(status, row.status));
   const tallyOf = (facet: Facet) =>
     tally(rows.filter((row) => passes(row, facet)).flatMap((row) => VALUES[facet](row.program)));
   const anyStatus = rows.filter((row) => passes(row, "status"));
@@ -125,6 +128,9 @@ export function tableView<P extends Program>(programs: P[], filters: Filters, no
   return {
     programs: matched.slice((page - 1) * filters.perPage, page * filters.perPage),
     total: matched.length,
+    // The status the list is in, picked or not.
+    status,
+    allClosed,
     counts: { ...counts, tag: tagCounts },
     page,
     regions: choices(programs.map((p) => p.college.region)),

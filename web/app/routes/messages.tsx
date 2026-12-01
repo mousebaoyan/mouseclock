@@ -73,7 +73,7 @@ export default function MessageList({ loaderData }: Route.ComponentProps) {
                     </span>
                   )}
                   <span className="min-w-0">
-                    <Link to={message.link} className="hover:text-primary">
+                    <Link to={message.link} className="link">
                       {!message.seen && <span className="sr-only">新消息：</span>}
                       {message.title}
                     </Link>

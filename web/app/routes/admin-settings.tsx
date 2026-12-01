@@ -152,7 +152,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       <Panel
         id="email"
         title="邮件规则"
-        description="每类消息是否发邮件。成员没改过的按默认，改过的按自己的；设为「不发」的任何人都不发"
+        help="每类消息是否发邮件。成员没改过的按默认，改过的按自己的；设为「不发」的任何人都不发"
       >
         <Form method="post" className="space-y-4">
           <input type="hidden" name="intent" value="rules" />
@@ -177,7 +177,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       <Panel
         id="mailboxes"
         title="发信邮箱"
-        description="按顺序使用，一个发不出去时换下一个。密码加密保存，不会再显示"
+        help="按顺序使用，一个发不出去时换下一个。密码加密保存，不会再显示"
       >
         <div className="space-y-4">
           <FormMessage error={errorAt("accounts")} saved={saved === "accounts" && "已保存"} />
@@ -262,7 +262,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       </Panel>
       <Panel
         title="抓取节点令牌"
-        description="每个抓取节点使用一个令牌，更换机器或令牌泄露时请作废后重新生成"
+        help="每个抓取节点使用一个令牌，更换机器或令牌泄露时请作废后重新生成"
       >
         <div className="space-y-4">
           <FormMessage error={errorAt("tokens")} saved={saved === "1" && !made && "已保存"} />

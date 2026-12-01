@@ -187,7 +187,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
         <>
           <Link
             to={`/colleges/${college.id}`}
-            className="touch-target break-keep wrap-anywhere text-foreground hover:text-primary"
+            className="touch-target link break-keep wrap-anywhere"
           >
             {school.name} {college.name}
           </Link>
@@ -416,7 +416,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
           <Panel
             id="feedback"
             title={`待处理的反馈${feedback.length > 0 ? `（${feedback.length}）` : ""}`}
-            description="别人说过的问题，不用再提"
+            help="别人说过的问题，不用再提"
           >
             <WaitingFeedback feedback={feedback} me={me?.id} thisYear={thisYear} />
             {actionData?.intent === "withdraw_feedback" && <FormMessage error={actionData.error} />}

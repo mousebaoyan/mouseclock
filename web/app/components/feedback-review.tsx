@@ -34,10 +34,7 @@ function sourceOf(item: Queued) {
 
 function ProgramLink({ program }: { program: Queued["program"] }) {
   return (
-    <Link
-      to={`/programs/${program.id}`}
-      className="font-medium break-keep wrap-anywhere hover:text-primary"
-    >
+    <Link to={`/programs/${program.id}`} className="link font-medium break-keep wrap-anywhere">
       {program.school} {program.college} {program.name}
     </Link>
   );

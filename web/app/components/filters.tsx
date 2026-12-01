@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { cn } from "~/cn";
 import { Filter } from "~/components/icons";
-import { Chip } from "~/components/tags";
+import { Chip, type TagColor } from "~/components/tags";
 import { buttonVariants } from "~/components/ui/button";
 import { SearchField } from "~/components/ui/search-field";
 
@@ -62,7 +62,7 @@ export function ChipGroup({
 }: {
   name: string;
   label: string;
-  choices: readonly { value: string; label: string }[];
+  choices: readonly { value: string; label: string; color?: TagColor }[];
   picked: string[];
   counts?: Partial<Record<string, number>>;
 }) {
@@ -80,6 +80,7 @@ export function ChipGroup({
               : [...picked, choice.value],
           )}
           on={picked.includes(choice.value)}
+          color={choice.color}
           count={counts && (counts[choice.value] ?? 0)}
         >
           {choice.label}

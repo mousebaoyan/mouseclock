@@ -6,6 +6,12 @@
 /* Material 3's colours, made from terracotta (#b5562f) as a tonal-spot scheme; red is kept for
    deadlines that are close and for errors, so it always means "act now". System fonts only:
    Chinese web fonts run to megabytes (design §14). */
+/* Hover, focus and presses change at once, as Material 3's state layers do (15ms): a fade left
+   on the chip the pointer just moved off read as a flicker along a row of them. */
+@theme {
+  --default-transition-duration: 15ms;
+  --default-transition-timing-function: linear;
+}
 @theme inline {
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB",
@@ -138,7 +144,8 @@
   button,
   summary {
     transition-property: color, background-color, border-color, box-shadow, opacity;
-    transition-duration: 150ms;
+    transition-duration: var(--default-transition-duration);
+    transition-timing-function: var(--default-transition-timing-function);
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -254,6 +261,15 @@
   .chip {
     @apply inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3.5 text-[13px] whitespace-nowrap text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-default disabled:hover:bg-transparent pointer-coarse:h-9;
   }
+  /* A chip of a hue once picked (tags.tsx): filled with the hue's wash, as its tag is. */
+  .tinted {
+    @apply border-transparent font-medium;
+    &,
+    &:hover,
+    &:disabled:hover {
+      background-color: color-mix(in srgb, currentColor 12%, var(--card));
+    }
+  }
   /* What is picked or on, wherever it is: a chip, a page in the nav, a toggle button, a row. */
   .selected {
     @apply border-transparent bg-primary-soft font-medium text-foreground hover:border-transparent hover:bg-primary-soft disabled:hover:bg-primary-soft;
@@ -326,12 +342,12 @@
 }
 @keyframes slide-in {
   from {
-    transform: translateX(100%);
+    transform: translateX(-100%);
   }
 }
 @keyframes slide-out {
   to {
-    transform: translateX(100%);
+    transform: translateX(-100%);
   }
 }
 .fade-in {

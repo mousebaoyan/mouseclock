@@ -66,7 +66,8 @@ export function Tr({ selected, children }: { selected?: boolean; children: React
 
 // Every cell centered, so the even gaps show; `nowrap` keeps dates, counts and tags on one line
 // with their figures lined up. A cell spanning rows, such as a school beside its colleges,
-// keeps still while the row under the pointer lights up.
+// keeps still while the row under the pointer lights up, and the pointer on it lights none: it is
+// in its first row only as a table has it.
 export function Td({
   nowrap,
   rowSpan,
@@ -87,7 +88,7 @@ export function Td({
         nowrap && "whitespace-nowrap tabular-nums",
         rowSpan
           ? "group-data-selected/row:bg-primary-soft"
-          : "transition-colors group-hover/row:bg-accent/50 group-data-selected/row:bg-primary-soft",
+          : "transition-colors group-has-[td:not([rowspan]):hover]/row:bg-accent/50 group-data-selected/row:bg-primary-soft",
         className,
       )}
       {...props}

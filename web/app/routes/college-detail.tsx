@@ -13,7 +13,7 @@ import { Button, buttonVariants } from "~/components/ui/button";
 import { Reveal } from "~/components/ui/reveal";
 import { UserAvatar } from "~/components/user-avatar";
 import { ProgramCard, ProgramCards } from "~/components/program";
-import { COLLEGE_KINDS, CollegeTags, Tag, TierTag } from "~/components/tags";
+import { chipOf, COLLEGE_KINDS, CollegeTags, Tag, TierTag } from "~/components/tags";
 import { formText } from "../admin.server.ts";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
 import { forgetTable } from "../table-cache.ts";
@@ -183,7 +183,7 @@ function CollegeTagPanel({
   return (
     <Panel
       title="学院标签"
-      description={`有人贴就显示在学院名下面；${TAG_THRESHOLD} 人以上贴的才算这个学院的标签，能用来筛选`}
+      help={`有人贴就显示在学院名下面；${TAG_THRESHOLD} 人以上贴的才算这个学院的标签，能用来筛选`}
     >
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
@@ -213,7 +213,7 @@ function CollegeTagPanel({
                   to={tag.id === votes?.tag ? "?" : `?votes=${tag.id}`}
                   replace
                   preventScrollReset
-                  className={cn("chip", tag.id === votes?.tag && "selected")}
+                  className={chipOf(tag.id === votes?.tag, tag.color)}
                 >
                   {tag.name}
                 </Link>
@@ -241,7 +241,7 @@ function TagButton({ tag, muted }: { tag: CollegeDetail["tag_counts"][number]; m
         title={tag.description}
         aria-pressed={on}
         disabled={muted || fetcher.state !== "idle"}
-        className={cn("chip tabular-nums", on && "selected")}
+        className={cn(chipOf(on, tag.color), "tabular-nums")}
       >
         {tag.name}
         <span className="text-xs font-normal">{count}</span>

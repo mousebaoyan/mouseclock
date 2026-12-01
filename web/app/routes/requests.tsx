@@ -169,7 +169,7 @@ export default function Requests({ loaderData, actionData }: Route.ComponentProp
         />
       )}
       {asking && schools && !muted && (
-        <Panel title="求收录" description="想看的学院还没收录，就提一个；有人提过的直接算同求">
+        <Panel title="求收录" help="想看的学院还没收录，就提一个；有人提过的直接算同求">
           <AskForm
             schools={schools}
             picked={picked}
@@ -230,7 +230,7 @@ function RequestRow({
           <span className="text-[15px] font-medium">{name}</span>
         ) : (
           <span className="text-[15px] font-medium">
-            <Link to={`/colleges/${item.college.id}`} className="hover:text-primary">
+            <Link to={`/colleges/${item.college.id}`} className="link">
               {name}
             </Link>
           </span>
@@ -242,23 +242,14 @@ function RequestRow({
             提于 <DateTime value={item.created_at} />
           </span>
           {item.url_hint && (
-            <a
-              href={item.url_hint}
-              target="_blank"
-              rel="nofollow noopener"
-              className="hover:text-primary"
-            >
+            <a href={item.url_hint} target="_blank" rel="nofollow noopener" className="link">
               通知列表页
             </a>
           )}
           {item.reason && <span>原因：{item.reason}</span>}
           {admin && <span className="tabular-nums">#{item.id}</span>}
           {admin && (
-            <Link
-              to={`?${editing ? list : opened}`}
-              preventScrollReset
-              className="hover:text-primary"
-            >
+            <Link to={`?${editing ? list : opened}`} preventScrollReset className="link">
               {editing ? "收起" : "处理"}
             </Link>
           )}
@@ -393,7 +384,7 @@ function AskForm({
       </div>
       {error && <FormMessage error={error} />}
       {crawled !== null && (
-        <Link to={`/colleges/${crawled}`} className="text-[13px] text-primary hover:underline">
+        <Link to={`/colleges/${crawled}`} className="link text-[13px]">
           去学院页
         </Link>
       )}

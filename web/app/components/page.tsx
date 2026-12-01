@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "~/cn";
 import { ChevronRight } from "~/components/icons";
+import { HelpTip } from "~/components/ui/help-tip";
 import { useLeftAt } from "../left-at.ts";
 
 // Every page has the same width, the header's.
@@ -76,10 +77,12 @@ export function Page({
 }
 
 // A white block of a page with an optional title bar; `flush` leaves out the padding for lists
-// and tables that run to its edges.
+// and tables that run to its edges. Under the title goes what it is about (`description`), such
+// as whose it is; how it works goes behind a question mark beside the title (`help`).
 export function Panel({
   title,
   description,
+  help,
   actions,
   flush,
   id,
@@ -88,6 +91,7 @@ export function Panel({
 }: {
   title?: ReactNode;
   description?: ReactNode;
+  help?: string;
   actions?: ReactNode;
   flush?: boolean;
   id?: string;
@@ -99,7 +103,10 @@ export function Panel({
       {title && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold">{title}</h2>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-[15px] font-semibold">{title}</h2>
+              {help && <HelpTip>{help}</HelpTip>}
+            </div>
             {description && (
               <p className="mt-0.5 text-[13px] leading-relaxed text-muted-foreground">
                 {description}

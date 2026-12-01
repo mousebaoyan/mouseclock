@@ -97,10 +97,11 @@ export function Popup({
       if (e.key !== "Tab" || !self) return;
       const stops = [...self.querySelectorAll<HTMLElement>("input, button:not([tabindex='-1'])")];
       const at = stops.findIndex((stop) => stop === document.activeElement);
-      // Back from the first stop, or from an item with none; on from the last stop or an item.
-      const leaving = e.shiftKey
-        ? at === 0 || stops.length === 0
-        : at === -1 || at === stops.length - 1;
+      // Back from the first stop, or from an item with none; on from the last stop or an item;
+      // either way from the panel itself, which a click on it, say on a note's text, focuses.
+      const leaving =
+        document.activeElement === self ||
+        (e.shiftKey ? at === 0 || stops.length === 0 : at === -1 || at === stops.length - 1);
       if (!leaving) return;
       // The browser then moves on from the anchor, before or after it.
       anchor.current?.focus();
@@ -113,8 +114,9 @@ export function Popup({
     <div
       ref={panel}
       style={place}
+      tabIndex={-1}
       className={cn(
-        "popup pop-in fixed z-50 flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm",
+        "popup pop-in fixed z-50 flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm outline-none",
         className,
       )}
     >
@@ -246,7 +248,7 @@ export function Dropdown({
   );
 }
 
-// The phones' panel of pages, sliding in from the side and back out. A native modal dialog: in
+// The phones' panel of pages, sliding in from the left and back out. A native modal dialog: in
 // the top layer, which the header's backdrop-filter can't trap as it would a fixed box, with the
 // focus looked after by the browser. Esc, a phone's back gesture and the close buttons slide it
 // out first, and the dialog closes once it is out of sight; so does going to another page, such as
@@ -317,7 +319,7 @@ export function Drawer({
               if (leaving && e.target === e.currentTarget) dialog.current?.close();
             }}
             className={cn(
-              "absolute inset-y-0 right-0 z-1 flex w-72 max-w-[85vw] flex-col rounded-l-2xl bg-card shadow-pop",
+              "absolute inset-y-0 left-0 z-1 flex w-72 max-w-[85vw] flex-col rounded-r-2xl bg-card shadow-pop",
               leaving ? "slide-out" : "slide-in",
             )}
           >

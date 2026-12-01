@@ -64,6 +64,15 @@ test("by default the table leaves out what has closed, and keeps what gave no ti
   expect(ids("status=nonsense", programs)).toEqual([2, 3, 4]);
 });
 
+test("a cohort all of which has closed shows all of it until a status is picked", () => {
+  const programs = [program(1, { deadline: 500 }), program(2, { deadline: 600 })];
+  const view = tableView(programs, readFilters(new URLSearchParams()), NOW);
+  expect(view).toMatchObject({ status: "all", allClosed: true });
+  expect(view.programs.map((p) => p.id)).toEqual([1, 2]);
+  expect(ids("status=open", programs)).toEqual([]);
+  expect(tableView([program(3)], readFilters(new URLSearchParams()), NOW).status).toBeNull();
+});
+
 test("filters narrow down together; tiers and kinds take any of those ticked", () => {
   const programs = [
     program(1, { tier: "985", region: "上海", directions: ["计算机", "软件"] }),

@@ -41,6 +41,7 @@ export const BellPlus = icon(lucide.BellPlus);
 export const BellRing = icon(lucide.BellRing);
 export const CalendarClock = icon(lucide.CalendarClock);
 export const Check = icon(lucide.Check);
+export const CircleHelp = icon(lucide.CircleHelp);
 export const ChevronDown = icon(lucide.ChevronDown);
 export const ChevronLeft = icon(lucide.ChevronLeft);
 export const ChevronRight = icon(lucide.ChevronRight);

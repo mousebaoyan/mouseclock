@@ -39,7 +39,7 @@ export default function RecentEdits({ loaderData }: Route.ComponentProps) {
             {edits.items.map((edit) => (
               <li key={edit.id} className="px-4 py-4 text-sm sm:px-5">
                 <p className="mb-2 text-pretty">
-                  <Link to={`/programs/${edit.program.id}#edits`} className="hover:text-primary">
+                  <Link to={`/programs/${edit.program.id}#edits`} className="link">
                     <span className="text-muted-foreground">
                       {edit.program.school} {edit.program.college}
                     </span>

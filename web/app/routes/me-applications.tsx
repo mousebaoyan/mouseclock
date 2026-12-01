@@ -49,7 +49,13 @@ export default function MeApplications({ loaderData }: Route.ComponentProps) {
           全部
         </Chip>
         {counts.map((c) => (
-          <Chip key={c.stage} to={`?stage=${c.stage}`} on={stage === c.stage} count={c.count}>
+          <Chip
+            key={c.stage}
+            to={`?stage=${c.stage}`}
+            on={stage === c.stage}
+            color={STAGES[c.stage].color}
+            count={c.count}
+          >
             {STAGES[c.stage].label}
           </Chip>
         ))}

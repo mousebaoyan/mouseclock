@@ -88,14 +88,15 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
     <div className="space-y-5">
       <Panel
         title="个人令牌"
-        description="让自己的 Agent（Codex、Claude Code 等）替你查项目、订阅和记报名。令牌代表你本人，不要发给别人"
+        help="让自己的 Agent（Codex、Claude Code 等）替你查项目、订阅和记报名。令牌代表你本人，不要发给别人"
       >
         <div className="space-y-4">
           <FormMessage error={actionData && "error" in actionData ? actionData.error : undefined} />
           {made && (
             <div className="space-y-2 rounded-xl bg-success/8 p-3 text-[13px]">
               <p className="text-success">
-                已生成「{made.name}」的令牌。令牌只显示这一次，请马上复制
+                已生成「{made.name}
+                」的令牌。令牌只显示这一次，请马上复制；它代表你本人，不要发给别人
               </p>
               <div className="flex gap-2">
                 <input
@@ -200,7 +201,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
           </List>
         )}
       </Panel>
-      <Panel title="下载项目" description="一届的全部项目，Agent 也可以用令牌调接口下载">
+      <Panel title="下载项目" help="一届的全部项目，Agent 也可以用令牌调接口下载">
         <div className="space-y-2">
           {cohorts.map((cohort) => (
             <Downloads key={cohort} cohort={cohort} />

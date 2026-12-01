@@ -126,7 +126,7 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
       {schools.length === 0 ? (
         <Empty>
           {filtered ? "没有符合条件的院校" : "尚未收录院校"}
-          <Link to="/requests?new" className="text-primary hover:underline">
+          <Link to="/requests?new" className="link">
             没找到想要的学院？求收录
           </Link>
         </Empty>
@@ -182,7 +182,7 @@ function SchoolTable({ schools, followed }: { schools: School[]; followed: numbe
             <Td>
               <span className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
                 <span>
-                  <Link to={`/colleges/${college.id}`} className="hover:text-primary">
+                  <Link to={`/colleges/${college.id}`} className="link">
                     {college.name}
                   </Link>
                 </span>
@@ -217,7 +217,7 @@ function Schools({ schools, followed }: { schools: School[]; followed: number[] 
                 title={
                   <>
                     <span className="text-[15px] font-medium">
-                      <Link to={`/colleges/${college.id}`} className="hover:text-primary">
+                      <Link to={`/colleges/${college.id}`} className="link">
                         {college.name}
                       </Link>
                     </span>

@@ -76,7 +76,7 @@ export default function AdminTags({ loaderData, actionData }: Route.ComponentPro
     <Page title="学院标签" hideTitle>
       <Panel
         title="学院标签"
-        description="成员只能从这些标签里选；改名不影响已经贴的，删除连同大家贴的一起删"
+        help="成员只能从这些标签里选；改名不影响已经贴的，删除连同大家贴的一起删"
         flush
       >
         {(actionData?.error || saved) && (
@@ -161,7 +161,7 @@ export default function AdminTags({ loaderData, actionData }: Route.ComponentPro
           ))}
         </List>
       </Panel>
-      <Panel title="新增标签" description="用词要中性；说明讲清楚贴它是什么意思">
+      <Panel title="新增标签" help="用词要中性；说明讲清楚贴它是什么意思">
         {/* Empty again once one is added. */}
         <TagForm tag={null} tags={tags} busy={busy} key={tags.map((t) => t.id).join()} />
       </Panel>
