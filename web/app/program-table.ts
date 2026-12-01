@@ -1,6 +1,5 @@
 import type { Kind } from "../server/modules/programs/schemas.ts";
 import { allOf, anyOf, choices, tally } from "./facets.ts";
-import { PER_PAGE } from "../server/platform/paging.ts";
 import { currentCohort } from "./time.ts";
 import { matchesSearch } from "../server/modules/programs/search.ts";
 import { beijingYear, statusOf, type Status } from "../server/modules/programs/time.ts";
@@ -22,6 +21,9 @@ type Program = {
   notice: { published_on: string | null };
 };
 
+// The cards fill whole rows of two and of three columns.
+export const TABLE_PER_PAGE = [24, 48, 96] as const;
+
 // Absent: by deadline, as the API gives them.
 const SORTS = ["published", "subscribers"] as const;
 
@@ -36,7 +38,8 @@ function statusMatches(filter: StatusFilter, status: Status | null) {
 
 export function readFilters(params: URLSearchParams) {
   const status = params.get("status");
-  const perPage = PER_PAGE.find((n) => String(n) === params.get("per_page")) ?? PER_PAGE[0];
+  const perPage =
+    TABLE_PER_PAGE.find((n) => String(n) === params.get("per_page")) ?? TABLE_PER_PAGE[0];
   const page = Number(params.get("page"));
   return {
     q: params.get("q")?.trim() ?? "",
@@ -128,6 +131,8 @@ export function tableView<P extends Program>(programs: P[], filters: Filters, no
   return {
     programs: matched.slice((page - 1) * filters.perPage, page * filters.perPage),
     total: matched.length,
+    // None of the cohort at all, as before its first calls come out.
+    cohortEmpty: programs.length === 0,
     // The status the list is in, picked or not.
     status,
     allClosed,

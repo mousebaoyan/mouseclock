@@ -55,10 +55,19 @@ export function Table({
 const HEADER =
   "h-10 content-center bg-muted/60 px-3 text-center text-xs font-medium whitespace-nowrap text-muted-foreground xl:px-4";
 
-// `selected` marks the row a panel beside the table is showing.
-export function Tr({ selected, children }: { selected?: boolean; children: ReactNode }) {
+// `selected` marks the row a panel beside the table is showing; `under`, a row opened beneath the
+// one before it, such as its details, which lights up with it.
+export function Tr({
+  selected,
+  under,
+  children,
+}: {
+  selected?: boolean;
+  under?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <tr data-selected={selected || undefined} className="group/row">
+    <tr data-selected={selected || undefined} data-under={under || undefined} className="group/row">
       {children}
     </tr>
   );
@@ -88,7 +97,7 @@ export function Td({
         nowrap && "whitespace-nowrap tabular-nums",
         rowSpan
           ? "group-data-selected/row:bg-primary-soft"
-          : "transition-colors group-has-[td:not([rowspan]):hover]/row:bg-accent/50 group-data-selected/row:bg-primary-soft",
+          : "transition-colors group-has-[td:not([rowspan]):hover]/row:bg-accent/50 group-data-selected/row:bg-primary-soft [tr:has(+tr[data-under]>td:hover)>&]:bg-accent/50 [tr:has(>td:not([rowspan]):hover)+tr[data-under]>&]:bg-accent/50",
         className,
       )}
       {...props}

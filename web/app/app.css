@@ -131,8 +131,10 @@
   * {
     @apply border-border outline-ring/40;
   }
+  /* Every scrolling box takes it: the thumb in the outline's colour, over what it scrolls. */
   html {
     scrollbar-gutter: stable;
+    scrollbar-color: color-mix(in srgb, var(--input) 55%, transparent) transparent;
   }
   /* Titles and names come from colleges' sites: a long link or word breaks rather than running
      out of its box. */

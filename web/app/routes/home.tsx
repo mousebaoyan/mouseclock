@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
 import { ExpectedNotices } from "~/components/expected";
 import { Empty, Page } from "~/components/page";
@@ -12,7 +12,13 @@ import { Segmented } from "~/components/ui/segmented";
 import { MultiSelect, Select } from "~/components/ui/select";
 import { SITE_DESCRIPTION, SITE_NAME } from "../../server/platform/site.ts";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
-import { cohortOf, type Filters as TableFilters, narrows, tablePage } from "../program-table.ts";
+import {
+  cohortOf,
+  type Filters as TableFilters,
+  narrows,
+  TABLE_PER_PAGE,
+  tablePage,
+} from "../program-table.ts";
 import { expectedIn, keptTable, stagesOf, subscribedTo } from "../table-cache.ts";
 import { cohortChoices, currentCohort, STATUS_LABELS, useNow } from "../time.ts";
 import type { Route } from "./+types/home.ts";
@@ -60,15 +66,29 @@ function unfiltered<T>(filters: TableFilters, expected: T[]) {
 type Data = Route.ComponentProps["loaderData"];
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { cohort, programs, total, page, filters, thisYear, expected } = loaderData;
+  const { cohort, programs, total, page, filters, thisYear, expected, cohortEmpty } = loaderData;
   const now = useNow(loaderData.now);
+  const { hrefWith } = useFilters();
+  // A cohort applying now or next with nothing out yet, as in early winter: the one before has.
+  const notYet = cohortEmpty && cohort >= currentCohort(new Date(now * 1000));
   const subscribed = new Set(loaderData.subscribed);
   const { stages } = loaderData;
   return (
     <Page title={`${cohort} 届保研项目`} hideTitle>
       <Filters data={loaderData} />
       {programs.length === 0 ? (
-        <Empty>没有符合条件的项目</Empty>
+        <Empty>
+          {notYet ? (
+            <>
+              {cohort} 届的通知还没发出来，可以先看{" "}
+              <Link to={hrefWith("cohort", [String(cohort - 1)])} replace className="link">
+                {cohort - 1} 届
+              </Link>
+            </>
+          ) : (
+            "没有符合条件的项目"
+          )}
+        </Empty>
       ) : (
         <div>
           <ProgramCards>
@@ -91,7 +111,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
               />
             ))}
           </ProgramCards>
-          <Pagination total={total} page={page} perPage={filters.perPage} />
+          <Pagination total={total} page={page} perPage={filters.perPage} sizes={TABLE_PER_PAGE} />
         </div>
       )}
       {expected.length > 0 && (

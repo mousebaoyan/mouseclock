@@ -866,7 +866,7 @@ test("what a cohort hasn't put out yet is expected a year on from the earliest c
   const computing = {
     id: seeded.collegeId,
     name: "计算机学院",
-    school: { name: "测试大学" },
+    school: { name: "测试大学", logo: null },
   };
   expect(await expected({ cohort: "2028", college: String(seeded.collegeId) })).toEqual([
     {

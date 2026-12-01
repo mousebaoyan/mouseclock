@@ -312,7 +312,7 @@ function SourceRows({ source }: { source: Source }) {
         </Td>
       </Tr>
       {open && (
-        <Tr>
+        <Tr under>
           <Td colSpan={6} className="border-t-0 pt-0 text-left">
             <Rounds source={source} />
           </Td>

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ExternalLink } from "./icons.tsx";
+import { CollegeLink } from "./college-link.tsx";
 import { SchoolLogo } from "./school-logo.tsx";
 import { KindTag, STATUS_COLORS, Tag, TierTag } from "./tags.tsx";
 import type { ApplyValue, Kind } from "../../server/modules/programs/schemas.ts";
@@ -149,12 +150,7 @@ export function ProgramPlace({
     <div className="flex items-center gap-3">
       <SchoolLogo school={program.school} size="md" />
       <div className="min-w-0">
-        <Link
-          to={`/colleges/${program.college.id}`}
-          className="link font-medium break-keep wrap-anywhere"
-        >
-          {program.school.name} {program.college.name}
-        </Link>
+        <CollegeLink school={program.school} college={program.college} className="font-medium" />
         <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[13px] text-muted-foreground">
           <TierTag tier={program.school.tier} />
           <span>{program.college.region}</span>
