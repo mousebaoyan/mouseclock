@@ -26,14 +26,13 @@ HTML = b'<main><article><a href="/1">Example notice</a></article></main>'
 URL = "https://example.edu/list"
 
 
-def answer(text: str, *, finish_reason: str = "stop", usage: bool = True) -> httpx.Response:
+def answer(text: str, *, finish_reason: str = "stop") -> httpx.Response:
     body = completion(
         text,
         input_tokens=120,
         output_tokens=20,
         cached_tokens=90,
         finish_reason=finish_reason,
-        usage=usage,
     )
     return httpx.Response(200, json=body)
 
@@ -116,19 +115,6 @@ def test_invalid_answers_fail_with_known_usage_retained(
                 await ProbeConfig(llm).generate(HTML, URL, None, usage)
         assert usage[0].input_tokens == 120
         assert usage[0].output_tokens == 20
-
-    asyncio.run(run())
-
-
-def test_missing_usage_is_reported_as_unknown() -> None:
-    async def run() -> None:
-        usage: list[Usage] = []
-        async with Chat(
-            "local-test", httpx.MockTransport(lambda _: answer(json.dumps(SELECTORS), usage=False))
-        ) as llm:
-            with pytest.raises(StepError, match="missing_usage"):
-                await ProbeConfig(llm).generate(HTML, URL, None, usage)
-        assert usage == []
 
     asyncio.run(run())
 

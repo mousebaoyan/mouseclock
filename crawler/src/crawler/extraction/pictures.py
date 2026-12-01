@@ -6,7 +6,6 @@ from itertools import batched
 from pydantic import JsonValue
 
 from crawler.crawl.contract import Usage
-from crawler.crawl.rounds import StepError
 from crawler.extraction.chat import TEMPERATURE, Chat
 from crawler.parse import without_nul
 from crawler.parse.image import Picture
@@ -58,14 +57,5 @@ class ReadPicture:
                 "max_tokens": MAX_OUTPUT_TOKENS,
             }
         )
-        tokens = response.usage
-        if tokens is None:
-            raise StepError("error", "读图失败: missing_usage")
-        usage.append(
-            Usage(
-                model=response.model,
-                input_tokens=tokens.prompt_tokens,
-                output_tokens=tokens.completion_tokens,
-            )
-        )
+        usage.append(response.spent())
         return without_nul(response.output_text())

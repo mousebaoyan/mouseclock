@@ -71,14 +71,13 @@ def colleges_by_school(path: Path) -> dict[str, list[dict[str, JsonValue]]]:
     return schools
 
 
-def cost_credits(result: Result, *, off_peak: bool = False, cached: bool = True) -> float | None:
-    usage = result.response.usage if result.response else None
-    if usage is None:
+def cost_credits(result: Result, *, off_peak: bool = False) -> float | None:
+    if result.response is None:
         return None
-    hits = usage.prompt_tokens_details.cached_tokens if usage.prompt_tokens_details else None
-    if cached and hits is None:
+    usage = result.response.usage
+    hit = usage.prompt_tokens_details.cached_tokens if usage.prompt_tokens_details else None
+    if hit is None:
         return None
-    hit = hits if cached and hits is not None else 0
     # The platform's credits per million tokens at peak; off-peak is half. The experiment
     # explicitly selects its billing period.
     return (
@@ -92,7 +91,7 @@ def summarize(
     results: list[Result], evaluation: Evaluation, off_peak: bool
 ) -> dict[str, JsonValue]:
     report = evaluation.report()
-    usages = [r.response.usage for r in results if r.response and r.response.usage is not None]
+    usages = [r.response.usage for r in results if r.response]
     hits = [
         u.prompt_tokens_details.cached_tokens if u.prompt_tokens_details else None for u in usages
     ]
@@ -258,9 +257,6 @@ async def evaluate(options: Options) -> int:
                             for p in programs
                         ]
                     )
-                    if result.response.usage is None:
-                        prediction = None
-                        result.error = "missing_usage"
                 except (SelectionError, ValidationError) as error:
                     result.error = type(error).__name__
                 except StepError as error:

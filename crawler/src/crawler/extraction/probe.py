@@ -45,16 +45,7 @@ class ProbeConfig:
     ) -> ListConfig:
         payload = prepare(body, url, content_type)
         response = await self.llm.generate(payload)
-        if response.usage is None:
-            raise StepError("error", "试抓失败: missing_usage")
-        tokens = response.usage
-        usage.append(
-            Usage(
-                model=response.model,
-                input_tokens=tokens.prompt_tokens,
-                output_tokens=tokens.completion_tokens,
-            )
-        )
+        usage.append(response.spent())
         try:
             config = Selectors.model_validate_json(response.output_text())
         except ValidationError as error:

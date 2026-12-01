@@ -6,7 +6,6 @@ from pydantic import JsonValue
 from crawler.extraction.schema import Extraction, LabelFields, LabelProgram, Notice, Program
 
 META = ("college", "cohort", "kind", "role")
-FIELD_NAMES = ("apply", "apply_url", "event", "degrees")
 
 
 def plain(program: Program) -> LabelProgram:

@@ -15,12 +15,10 @@ from crawler.crawl.contract import (
 from crawler.crawl.rounds import NoticePage, StepError
 from crawler.extraction.chat import Chat, make_request
 from crawler.extraction.numbered import (
-    SelectedExtraction,
     SelectedFields,
-    SelectedProgram,
     SelectionError,
     indexed_input,
-    resolve,
+    resolve_fields,
 )
 from crawler.extraction.prompt import INSTRUCTIONS
 from crawler.extraction.schema import response_schema
@@ -103,15 +101,14 @@ def prepare(
 def resolve_programs(
     selected: RoundSelection, index: NoticeIndex, context: ExtractionContext
 ) -> list[ExtractedProgram]:
-    colleges = {c.id: c for c in context.colleges}
+    colleges = {c.id for c in context.colleges}
     candidates = {p.id: p for p in _candidates(context)}
     chosen = [item.program_id for item in selected.programs if item.program_id is not None]
     if len(set(chosen)) < len(chosen):
         raise SelectionError("duplicate_program")
     programs: list[ExtractedProgram] = []
     for item in selected.programs:
-        college = colleges.get(item.college_id)
-        if college is None:
+        if item.college_id not in colleges:
             raise SelectionError("unknown_college")
         # The model's cohort only for a notice without a date.
         cohort = (
@@ -133,21 +130,7 @@ def resolve_programs(
                 item.kind,
             ):
                 program_id = None
-        resolved = resolve(
-            SelectedExtraction(
-                programs=[
-                    SelectedProgram(
-                        college=college.name,
-                        cohort=cohort,
-                        kind=item.kind,
-                        role=item.role,
-                        name=item.name,
-                        fields=item.fields,
-                    )
-                ]
-            ),
-            index,
-        ).programs[0]
+        fields = resolve_fields(item.fields, index)
         unresolved: list[UnresolvedDate] = []
         for raw in item.unresolved_dates:
             if any(s not in index.sentences for s in raw.evidence):
@@ -168,7 +151,7 @@ def resolve_programs(
                     continue
             else:
                 field, edge = raw.field.split(".")
-                interval = resolved.fields.apply if field == "apply" else resolved.fields.event
+                interval = fields.apply if field == "apply" else fields.event
                 if interval is not None and getattr(interval.value, edge) is not None:
                     if readable:
                         continue
@@ -182,7 +165,7 @@ def resolve_programs(
                 kind=item.kind,
                 role=item.role,
                 name=item.name,
-                fields=resolved.fields,
+                fields=fields,
                 unresolved_dates=unresolved or None,
             )
         )
@@ -201,16 +184,7 @@ class Extract:
         while True:
             tries += 1
             response = await self.llm.generate(payload)
-            tokens = response.usage
-            if tokens is None:
-                raise StepError("error", "抽取失败: missing_usage")
-            usage.append(
-                Usage(
-                    model=response.model,
-                    input_tokens=tokens.prompt_tokens,
-                    output_tokens=tokens.completion_tokens,
-                )
-            )
+            usage.append(response.spent())
             try:
                 return _selected(response.output_text(), index, context)
             except StepError as error:

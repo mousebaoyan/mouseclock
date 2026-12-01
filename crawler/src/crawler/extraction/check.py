@@ -217,16 +217,7 @@ class Check:
                 INSTRUCTIONS, existing, notice, response_schema(Recognition), name="same_program"
             )
         )
-        tokens = response.usage
-        if tokens is None:
-            raise StepError("error", "核对失败: missing_usage")
-        usage.append(
-            Usage(
-                model=response.model,
-                input_tokens=tokens.prompt_tokens,
-                output_tokens=tokens.completion_tokens,
-            )
-        )
+        usage.append(response.spent())
         try:
             return Recognition.model_validate_json(response.output_text(), strict=True)
         except ValidationError as error:
