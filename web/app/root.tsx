@@ -30,15 +30,19 @@ export async function loader({ context }: Route.LoaderArgs) {
 }
 
 // Changing only the address's query, such as the table's filters and pages, doesn't ask for /me
-// again; going to another page or sending a form does, as mousehole's changes reach us hourly.
+// again; going to another page, opening the same address again or sending a form does, as
+// mousehole's changes reach us hourly.
 export function shouldRevalidate({
   currentUrl,
   nextUrl,
   formMethod,
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
-  const sameQueryOnly = formMethod === undefined && currentUrl.pathname === nextUrl.pathname;
-  return !sameQueryOnly && defaultShouldRevalidate;
+  const queryOnly =
+    formMethod === undefined &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.search !== nextUrl.search;
+  return !queryOnly && defaultShouldRevalidate;
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {

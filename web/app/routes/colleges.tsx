@@ -1,5 +1,10 @@
 import type { InferResponseType } from "hono/client";
-import { Link, useLocation } from "react-router";
+import {
+  Link,
+  useLocation,
+  useSearchParams,
+  type ShouldRevalidateFunctionArgs,
+} from "react-router";
 import { Follow } from "~/components/follow";
 import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
 import { Group, List, Row } from "~/components/list";
@@ -19,41 +24,45 @@ import type { Route } from "./+types/colleges.ts";
 type Api = ReturnType<typeof createApi>;
 type CollegeList = InferResponseType<Api["colleges"]["$get"], 200>;
 type Follows = InferResponseType<Api["me"]["follows"]["$get"], 200>;
-// The short names are only for search, which the loader does; the page goes without them.
+// The short names are only for search; the rows go without them.
 type School = Omit<CollegeList["schools"][number], "short_names">;
 
 export function meta() {
   return [{ title: "院校清单 · 鼠钟" }, { name: "description", content: "鼠钟收录的学校与学院" }];
 }
 
-// The schools the address asks for (college-list.ts), and those one follows.
-export async function loader({ request, context }: Route.LoaderArgs) {
+// Every school, a few kilobytes compressed, and the colleges one follows. The page filters,
+// searches and pages them itself (college-list.ts), at once, as the table does (design §14).
+export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const query = { cohort: String(currentCohort(new Date())) };
   const [{ schools }, follows] = await Promise.all([
     api.colleges.$get().then(readApi<CollegeList>),
     api.me.follows.$get({ query }).then(readIfMember<Follows>),
   ]);
-  return {
-    ...collegeView(schools, new URL(request.url).searchParams),
-    followed: follows?.follows.map((f) => f.college.id) ?? [],
-  };
+  return { schools, followed: follows?.follows.map((f) => f.college.id) ?? [] };
+}
+
+// Changing only the filters asks the server for nothing; following a college, or opening the list
+// again from the menu, does.
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs) {
+  const queryOnly =
+    formMethod === undefined &&
+    currentUrl.pathname === nextUrl.pathname &&
+    currentUrl.search !== nextUrl.search;
+  return !queryOnly && defaultShouldRevalidate;
 }
 
 export default function Colleges({ loaderData }: Route.ComponentProps) {
-  const {
-    schools,
-    total,
-    colleges,
-    page,
-    perPage,
-    filters,
-    counts,
-    regions,
-    directions,
-    tags,
-    followed,
-  } = loaderData;
+  const [params] = useSearchParams();
+  const { followed } = loaderData;
+  const { schools, total, colleges, page, perPage, filters, counts, regions, directions, tags } =
+    collegeView(loaderData.schools, params);
   const { search } = useLocation();
   const { set } = useFilters();
   const active =

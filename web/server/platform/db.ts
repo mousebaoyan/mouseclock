@@ -10,7 +10,9 @@ types.setTypeParser(types.builtins.INT8, Number);
 // Dates are calendar days in Beijing; a JS Date would shift them by the server's time zone.
 types.setTypeParser(types.builtins.DATE, (value) => value);
 
-const pool = new Pool({ connectionString: env.DATABASE_URL, max: 10 });
+// JIT compiles a query its plan guesses to be big, which ours never are: compiling took far longer
+// than running them (design §14).
+const pool = new Pool({ connectionString: env.DATABASE_URL, max: 10, options: "-c jit=off" });
 // Idle connections break when PostgreSQL restarts. pg drops them from the pool,
 // but crashes the process if nobody listens for the error.
 pool.on("error", (error) => log("error", "Idle database connection failed", { error }));
