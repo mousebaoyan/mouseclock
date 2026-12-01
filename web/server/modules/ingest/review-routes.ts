@@ -17,10 +17,10 @@ import {
   Kind,
   StoredValue,
 } from "../programs/schemas.ts";
+import { REASONS } from "./extraction.ts";
 import {
   acceptReviewItem,
   listReviewItems,
-  REASONS,
   rejectReviewItem,
   removeProgram,
 } from "./review-items.ts";

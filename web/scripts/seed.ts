@@ -1,5 +1,5 @@
+import { recordExtraction } from "../server/modules/ingest/extraction.ts";
 import {
-  recordExtraction,
   recordListing,
   recordRun,
   recordScreening,

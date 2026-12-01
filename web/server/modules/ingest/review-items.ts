@@ -26,13 +26,14 @@ import { programGone } from "../reminders/subscriptions.ts";
 import { feedbackGone } from "../review/feedback.ts";
 import {
   docsOf,
-  extractionContext,
   fieldSources,
   holdForReview,
   mergeProgram,
   outdated,
+  REASONS,
   type ReviewReason,
-} from "./service.ts";
+} from "./extraction.ts";
+import { extractionContext } from "./service.ts";
 import type { ExtractedProgram } from "./schemas.ts";
 
 // What people decide on the review page about extractions (design §12.2).
@@ -41,21 +42,6 @@ import type { ExtractedProgram } from "./schemas.ts";
 // into, or the college, cohort and kind of a new one; for a possible duplicate, the one it
 // duplicates, or nothing to keep it. Other items take nothing.
 export type Decision = { program_id?: number; college_id?: number; cohort?: number; kind?: Kind };
-
-// In the order the review page lists them.
-export const REASONS = [
-  "unparsed_date",
-  "no_deadline",
-  "conflicts_edit",
-  "implausible",
-  "evidence_not_found",
-  "evidence_in_picture",
-  "low_confidence",
-  "unknown_program",
-  "unknown_college",
-  "implausible_cohort",
-  "possible_duplicate",
-] as const satisfies ReviewReason[];
 
 const FIELD_REASONS: ReviewReason[] = [
   "conflicts_edit",

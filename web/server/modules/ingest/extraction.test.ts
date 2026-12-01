@@ -6,7 +6,7 @@ import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
 import type { ExtractedFields, Kind } from "../programs/schemas.ts";
-import { createCrawlerToken } from "./service.ts";
+import { createCrawlerToken } from "./tokens.ts";
 import type { UnresolvedDate } from "./schemas.ts";
 
 const v1 = testClient(app).api.v1;

@@ -1,4 +1,4 @@
-import { createCrawlerToken } from "../server/modules/ingest/service.ts";
+import { createCrawlerToken } from "../server/modules/ingest/tokens.ts";
 import { db } from "../server/platform/db.ts";
 
 // For running a crawler against a local site; on the server the owner makes tokens in the
