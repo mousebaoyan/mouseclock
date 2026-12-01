@@ -266,6 +266,13 @@ test("listing again finds nothing new and hands back what is unfinished", async 
     .where("notice_id", "=", camp.id)
     .execute();
   expect(await list(source.id, items)).toEqual({ new_count: 0, pending: [] });
+
+  // The page changed and extracting it failed: unfinished, though the earlier one was extracted.
+  expect(await snapshot(camp.id, "新表")).toMatchObject({ extraction: {} });
+  expect(await list(source.id, items)).toEqual({
+    new_count: 0,
+    pending: [{ ...camp, step: "fetch" }],
+  });
 });
 
 test("a listing hands back the earliest published first, though a page shows the latest first", async () => {

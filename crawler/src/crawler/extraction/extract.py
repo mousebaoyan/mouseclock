@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from typing import Annotated, Literal
 
@@ -25,6 +26,11 @@ from crawler.extraction.prompt import INSTRUCTIONS
 from crawler.extraction.schema import response_schema
 from crawler.parse.dates import find_dates
 from crawler.parse.indexing import Document, NoticeIndex, index_documents
+
+# A model picks an unusable candidate now and then, the same one again for some notices, and gets
+# it right when asked again (design §8.3).
+TRIES = 3
+logger = logging.getLogger(__name__)
 
 Kind = Literal["winter_camp", "summer_camp", "pre_recommendation", "september_round"]
 
@@ -191,21 +197,35 @@ class Extract:
         self, title: str, page: NoticePage, context: ExtractionContext, usage: list[Usage]
     ) -> list[ExtractedProgram]:
         payload, index = prepare(title, page, context)
-        response = await self.llm.generate(payload)
-        tokens = response.usage
-        if tokens is None:
-            raise StepError("error", "抽取失败: missing_usage")
-        usage.append(
-            Usage(
-                model=response.model,
-                input_tokens=tokens.prompt_tokens,
-                output_tokens=tokens.completion_tokens,
+        tries = 0
+        while True:
+            tries += 1
+            response = await self.llm.generate(payload)
+            tokens = response.usage
+            if tokens is None:
+                raise StepError("error", "抽取失败: missing_usage")
+            usage.append(
+                Usage(
+                    model=response.model,
+                    input_tokens=tokens.prompt_tokens,
+                    output_tokens=tokens.completion_tokens,
+                )
             )
-        )
-        try:
-            selected = RoundSelection.model_validate_json(response.output_text(), strict=True)
-            return resolve_programs(selected, index, context)
-        except ValidationError as error:
-            raise StepError("error", "抽取失败: invalid_selection") from error
-        except SelectionError as error:
-            raise StepError("error", f"抽取失败: {error}") from error
+            try:
+                return _selected(response.output_text(), index, context)
+            except StepError as error:
+                if tries == TRIES:
+                    raise
+                logger.warning("Asking for the extraction again: %s", error)
+
+
+def _selected(
+    answer: str, index: NoticeIndex, context: ExtractionContext
+) -> list[ExtractedProgram]:
+    try:
+        selected = RoundSelection.model_validate_json(answer, strict=True)
+        return resolve_programs(selected, index, context)
+    except ValidationError as error:
+        raise StepError("error", "抽取失败: invalid_selection") from error
+    except SelectionError as error:
+        raise StepError("error", f"抽取失败: {error}") from error

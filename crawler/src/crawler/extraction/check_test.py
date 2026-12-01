@@ -18,6 +18,7 @@ from crawler.crawl.rounds import Attachment, NoticePage
 from crawler.extraction.chat import SECOND_MODEL, Chat
 from crawler.extraction.chat_test import completion
 from crawler.extraction.check import Check
+from crawler.extraction.extract import TRIES
 from crawler.extraction.numbered import SelectedFields
 
 type Answer = Callable[[str, dict[str, object]], str]
@@ -509,8 +510,7 @@ def test_when_the_second_model_fails_everything_waits_for_review_as_it_would() -
         lambda _asked, _payload: "不是 JSON", page, context({"id": 100}), [new]
     )
 
-    # The extraction is asked twice, as a second try mostly passes.
-    assert calls == ["ecnu-max same_program"] + [f"{SECOND_MODEL} notice_extraction"] * 2
+    assert calls == ["ecnu-max same_program"] + [f"{SECOND_MODEL} notice_extraction"] * TRIES
     assert checked == new
 
 

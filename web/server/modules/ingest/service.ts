@@ -171,8 +171,9 @@ async function recordUsage(
 }
 
 // Saves what the list showed and returns the source's notices that still need work: new ones
-// to screen; screened-in ones not yet extracted, which a round cut short leaves behind; and
-// those of programs still open, not fetched in this round yet (design §7.4).
+// to screen; screened-in ones whose latest snapshot isn't extracted, which a round cut short or a
+// failed extraction leaves behind, a changed page's too; and those of programs still open, not
+// fetched in this round yet (design §7.4).
 export async function recordListing(sourceId: number, items: ListedItem[]) {
   const now = new Date();
   return db.transaction().execute(async (trx) => {
@@ -203,14 +204,15 @@ export async function recordListing(sourceId: number, items: ListedItem[]) {
           eb("n.screening_score", "is", null),
           eb.and([
             eb("n.screened_in", "=", true),
-            eb.not(
-              eb.exists(
-                eb
-                  .selectFrom("snapshots as s")
-                  .select("s.id")
-                  .whereRef("s.notice_id", "=", "n.id")
-                  .where("s.extracted_at", "is not", null),
-              ),
+            eb(
+              eb
+                .selectFrom("snapshots as s")
+                .select("s.extracted_at")
+                .whereRef("s.notice_id", "=", "n.id")
+                .orderBy("s.id", "desc")
+                .limit(1),
+              "is",
+              null,
             ),
           ]),
           eb.and([

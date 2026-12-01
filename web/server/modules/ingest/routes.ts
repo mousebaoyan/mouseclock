@@ -100,7 +100,7 @@ const ListingResult = z
           published_on: IsoDate.nullable(),
           step: z.enum(["screen", "fetch"]).openapi({
             description:
-              "screen：还没初筛；fetch：要抓正文，初筛通过还没抽取的，或者项目还没截止、这一轮还没抓过的",
+              "screen：还没初筛；fetch：要抓正文，初筛通过、最新一份快照还没抽取的，或者项目还没截止、这一轮还没抓过的",
           }),
         })
         .openapi("PendingNotice"),

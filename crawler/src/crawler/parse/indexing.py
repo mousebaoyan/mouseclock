@@ -14,10 +14,18 @@ from crawler.crawl.contract import Evidence
 from crawler.parse.dates import DateMatch, find_dates
 
 _EMAIL = r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}"
+_STOP = r"\s<>\"“”\u2018\u2019\uff0c。\uff01\uff1f\uff1b、\uff08\uff09【】《》\u4e00-\u9fff"
+# Notices often name a site without its scheme (登录研招网 yz.chsi.com.cn); the domains are the ones
+# colleges' sites and the systems they send applicants to use. The whole name ends so: a name that
+# goes on (example.com.au, a file x.cn.pdf) is none of them.
+_HOST = (
+    r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:cn|com|net|org)"
+    r"(?![A-Za-z0-9_-]|\.[A-Za-z0-9])(?::[0-9]{1,5})?"
+)
 _REFERENCE = re.compile(
-    rf"(?P<url>https?://[^\s<>\"“”\u2018\u2019\uff0c。\uff01\uff1f\uff1b、"
-    rf"\uff08\uff09【】《》\u4e00-\u9fff]+)|"
-    rf"(?P<email>(?:mailto:)?{_EMAIL})",
+    rf"(?P<url>https?://[^{_STOP}]+)|"
+    rf"(?P<email>(?:mailto:)?{_EMAIL})|"
+    rf"(?P<host>(?<![A-Za-z0-9@._-]){_HOST}(?:[/?#][^{_STOP}]*)?)",
     re.IGNORECASE,
 )
 _BREAK = re.compile(r"[。\uff01\uff1f!?\uff1b;]|\r\n|[\r\n]|\.(?=\s|$)")
@@ -115,7 +123,7 @@ def _references(document: Document) -> list[_LocatedReference]:
         if match["email"] is not None:
             target = (raw[7:] if raw[:7].lower() == "mailto:" else raw, "email")
         else:
-            target = _target(raw)
+            target = _target(raw if match["url"] is not None else f"http://{raw}")
         if target is not None:
             references.append(_LocatedReference(start, end, *target))
     return sorted(references, key=lambda reference: reference.start)
