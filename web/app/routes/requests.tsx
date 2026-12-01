@@ -289,12 +289,7 @@ function VoteButton({ item, muted }: { item: Request; muted: boolean }) {
         aria-pressed={on}
         disabled={muted || closed || following || fetcher.state !== "idle"}
         title={following ? "关注着这个学院，就算同求了" : undefined}
-        className={cn(
-          "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] whitespace-nowrap tabular-nums pointer-coarse:h-9 disabled:cursor-default",
-          on
-            ? "border-primary/60 bg-primary-soft font-medium text-primary"
-            : "bg-card text-foreground/80 enabled:hover:border-input enabled:hover:text-foreground",
-        )}
+        className={cn("chip tabular-nums", on && "selected")}
       >
         {closed ? "同求过" : following ? "关注着" : "同求"}
         <span className="text-xs font-normal">{count}</span>
@@ -302,7 +297,7 @@ function VoteButton({ item, muted }: { item: Request; muted: boolean }) {
       {fetcher.state === "idle" && fetcher.data && (
         <p
           role="alert"
-          className="absolute top-full right-0 z-10 mt-1.5 w-max max-w-60 rounded-lg border bg-card px-3 py-2 text-left text-xs shadow-card"
+          className="absolute top-full right-0 z-10 mt-1.5 w-max max-w-60 popup px-3 py-2 text-left text-xs"
         >
           {fetcher.data.error}
         </p>
@@ -434,7 +429,7 @@ function Handle({
     </>
   );
   return (
-    <div className="mt-3 space-y-3 rounded-md border bg-muted/50 p-3">
+    <div className="mt-3 space-y-3 rounded-xl bg-muted/70 p-3">
       <Form method="post" className="flex flex-wrap items-end gap-2">
         {hidden("status")}
         <div className="space-y-1.5">

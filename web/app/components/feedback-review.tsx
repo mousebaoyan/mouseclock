@@ -52,7 +52,7 @@ export function FeedbackCard({ item, thisYear }: { item: Queued; thisYear: numbe
   const edit = item.kind === "edit";
   const source = sourceOf(item);
   return (
-    <article aria-busy={decision !== null} className="rounded-xl border bg-card shadow-card">
+    <article aria-busy={decision !== null} className="card">
       <header className="space-y-0.5 border-b px-4 py-3 sm:px-5">
         <ProgramLink program={item.program} />
         <p className="text-xs text-subtle-foreground">
@@ -64,7 +64,7 @@ export function FeedbackCard({ item, thisYear }: { item: Queued; thisYear: numbe
       <div hidden={decision !== null} className="space-y-3 px-4 py-4 sm:px-5">
         <FeedbackBody feedback={item} thisYear={thisYear} />
         {item.field !== null && (
-          <div className="grid gap-1 rounded-md bg-muted/70 px-3 py-2 text-[13px] sm:grid-cols-[4rem_minmax(0,1fr)]">
+          <div className="grid gap-1 rounded-xl bg-muted/70 px-3 py-2 text-[13px] sm:grid-cols-[4rem_minmax(0,1fr)]">
             <span className="text-muted-foreground">现在</span>
             <span>
               {formatValue(item.field, item.current_value, thisYear)}
@@ -124,7 +124,7 @@ export function DisputeCard({ dispute, thisYear }: { dispute: Dispute; thisYear:
   const { result, decision, decide, undo } = useDecision<typeof action>();
   const [outcome, setOutcome] = useState<"corrected" | "confirmed">("confirmed");
   return (
-    <article aria-busy={decision !== null} className="rounded-xl border bg-card shadow-card">
+    <article aria-busy={decision !== null} className="card">
       <header className="space-y-0.5 border-b px-4 py-3 sm:px-5">
         <ProgramLink program={dispute.program} />
         <p className="text-xs text-subtle-foreground">

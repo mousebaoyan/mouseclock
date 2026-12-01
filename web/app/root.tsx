@@ -48,14 +48,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#161c25" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#fff8f6" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#1a110e" media="(prefers-color-scheme: dark)" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <Meta />
         <Links />
       </head>
-      <body>
+      {/* Room at the foot for the phones' bottom bar (components/site-header.tsx). */}
+      <body className="max-lg:pb-16">
         <SiteHeader me={me} />
         {children}
         <ScrollRestoration />

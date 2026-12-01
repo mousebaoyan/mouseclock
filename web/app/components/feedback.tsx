@@ -101,11 +101,7 @@ export function FeedbackForm({
   const [kind, setKind] = useState<"problem" | "edit">("problem");
   const editing = kind === "edit" && place !== null;
   return (
-    <Form
-      method="post"
-      preventScrollReset
-      className="space-y-4 rounded-xl border border-primary/30 bg-card p-4 text-sm shadow-card"
-    >
+    <Form method="post" preventScrollReset className="card space-y-4 p-4 text-sm sm:p-5">
       <input type="hidden" name="intent" value="feedback" />
       <input type="hidden" name="group" value={group} />
       {places.length > 1 && (

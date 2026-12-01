@@ -39,14 +39,14 @@ export default function FeedbackPage({ loaderData }: Route.ComponentProps) {
         </>
       }
     >
-      <div className="space-y-3 rounded-xl border bg-card px-4 py-3.5 shadow-card sm:px-5">
+      <div className="card space-y-3 px-4 py-3.5 sm:px-5">
         <FeedbackBody feedback={f} thisYear={thisYear} />
         <p className="text-xs text-subtle-foreground">
           {f.user.display_name} 提于 <DateTime value={f.created_at} />
           {f.via === "agent" && "，通过 Agent"}
         </p>
         {f.review && (
-          <p className="rounded-md bg-muted/70 px-3 py-2 text-[13px] wrap-anywhere">
+          <p className="rounded-xl bg-muted/70 px-3 py-2 text-[13px] wrap-anywhere">
             {f.review.by} 于 <DateTime value={f.review.at} /> 处理
             {f.review.note && <>：{f.review.note}</>}
           </p>

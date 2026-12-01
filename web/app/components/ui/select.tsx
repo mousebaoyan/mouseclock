@@ -191,7 +191,10 @@ export function Select({
                 aria-current={option === chosen || undefined}
                 onClick={() => pick(option.value)}
                 onKeyDown={list.onItemKey}
-                className={cn(ITEM, "aria-[current]:font-medium aria-[current]:text-primary")}
+                className={cn(
+                  ITEM,
+                  "aria-[current]:bg-primary-soft aria-[current]:font-medium aria-[current]:hover:bg-primary-soft",
+                )}
               >
                 <span className="flex-1 truncate">{option.label}</span>
                 <Count option={option} />
@@ -238,7 +241,7 @@ export function MultiSelect({
     <div className="relative min-w-0">
       <button
         {...list.triggerProps}
-        className={cn(TRIGGER, picked.length > 0 && "border-primary/50 text-primary", className)}
+        className={cn(TRIGGER, picked.length > 0 && "selected", className)}
       >
         <TriggerLabel label={label} />
         <span className="truncate">
@@ -359,7 +362,7 @@ function Tool({ onClick, children }: { onClick: () => void; children: ReactNode 
     <button
       type="button"
       onClick={onClick}
-      className="rounded-md px-2 py-1 text-xs text-primary hover:bg-primary-soft pointer-coarse:px-2.5 pointer-coarse:py-2"
+      className="rounded-full px-2.5 py-1 text-xs text-primary hover:bg-primary-soft pointer-coarse:px-3 pointer-coarse:py-2"
     >
       {children}
     </button>
@@ -383,4 +386,4 @@ function TriggerIcon() {
 const TRIGGER =
   "group/trigger field flex items-center justify-between gap-2 pr-2 text-left aria-expanded:border-primary aria-expanded:ring-3 aria-expanded:ring-ring/15";
 const ITEM =
-  "flex w-full items-center gap-2 rounded-md py-1.5 pr-2 pl-2.5 text-left whitespace-nowrap outline-none select-none hover:bg-accent focus-visible:bg-accent pointer-coarse:py-2.5";
+  "flex w-full items-center gap-2 rounded-full py-1.5 pr-2.5 pl-3 text-left whitespace-nowrap outline-none select-none hover:bg-accent focus-visible:bg-accent pointer-coarse:py-2.5";

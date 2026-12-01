@@ -6,9 +6,9 @@ import { cn } from "~/cn";
 // beside it, so screen readers skip it.
 
 const SIZES = {
-  sm: "size-9 rounded-md text-base",
-  md: "size-12 rounded-lg text-xl",
-  lg: "size-16 rounded-xl text-3xl",
+  sm: "size-9 rounded-xl text-base",
+  md: "size-12 rounded-xl text-xl",
+  lg: "size-16 rounded-2xl text-3xl",
 };
 
 export function SchoolLogo({
@@ -34,7 +34,7 @@ export function SchoolLogo({
   ) : (
     <span
       aria-hidden="true"
-      className={cn(frame, "border-primary/20 bg-primary-soft font-bold text-primary")}
+      className={cn(frame, "border-transparent bg-primary-soft font-bold text-primary")}
     >
       {school.name.slice(0, 1)}
     </span>

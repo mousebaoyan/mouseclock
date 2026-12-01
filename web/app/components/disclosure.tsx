@@ -11,7 +11,8 @@ import {
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
 import { cn } from "~/cn";
-import { Search, X } from "~/components/icons";
+import { X } from "~/components/icons";
+import { SearchField } from "~/components/ui/search-field";
 
 // Panels that open from a button: menus, dropdowns and the phones' drawer. Hand-rolled, as
 // mousehole's are: the header is on every page, and Base UI's menus and dialogs with their
@@ -113,7 +114,7 @@ export function Popup({
       ref={panel}
       style={place}
       className={cn(
-        "pop-in fixed z-50 flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-lg border bg-popover text-sm shadow-pop",
+        "popup pop-in fixed z-50 flex max-w-[calc(100vw-1rem)] flex-col overflow-hidden text-sm",
         className,
       )}
     >
@@ -166,26 +167,21 @@ export function PopupSearch({
   }, [input]);
   return (
     <div className="border-b p-1.5">
-      <label className="relative block">
-        <span className="sr-only">搜索{label}</span>
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-subtle-foreground" />
-        <input
-          ref={input}
-          type="search"
-          enterKeyHint="search"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={`搜索${label}`}
-          className="field h-8 pl-8 pointer-coarse:h-10"
-        />
-      </label>
+      <SearchField
+        ref={input}
+        label={`搜索${label}`}
+        enterKeyHint="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+        placeholder={`搜索${label}`}
+      />
     </div>
   );
 }
 
 export const menuItem =
-  "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left outline-none select-none hover:bg-accent focus-visible:bg-accent pointer-coarse:py-2.5";
+  "flex w-full items-center gap-2 rounded-full px-3 py-1.5 text-left outline-none select-none not-[.selected]:hover:bg-accent focus-visible:bg-accent pointer-coarse:py-2.5";
 
 // A menu of links or actions under a button, such as the account's, in the page right after its
 // button, so Tab goes through it in order. Going anywhere closes it, as choosing an item does even
@@ -238,7 +234,7 @@ export function Dropdown({
       {open && (
         <div
           className={cn(
-            "pop-in absolute top-full z-50 mt-1 flex flex-col gap-0.5 rounded-lg border bg-popover p-1 text-sm shadow-pop",
+            "popup pop-in absolute top-full z-50 mt-1 flex flex-col gap-0.5 p-1 text-sm",
             align === "start" ? "left-0 origin-top-left" : "right-0 origin-top-right",
             className,
           )}
@@ -321,7 +317,7 @@ export function Drawer({
               if (leaving && e.target === e.currentTarget) dialog.current?.close();
             }}
             className={cn(
-              "absolute inset-y-0 right-0 z-1 flex w-72 max-w-[85vw] flex-col bg-card shadow-xl",
+              "absolute inset-y-0 right-0 z-1 flex w-72 max-w-[85vw] flex-col rounded-l-2xl bg-card shadow-pop",
               leaving ? "slide-out" : "slide-in",
             )}
           >

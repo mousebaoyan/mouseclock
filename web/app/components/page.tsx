@@ -95,13 +95,7 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section
-      id={id}
-      className={cn(
-        "scroll-mt-20 overflow-hidden rounded-xl border bg-card shadow-card",
-        className,
-      )}
-    >
+    <section id={id} className={cn("card scroll-mt-20 overflow-hidden", className)}>
       {title && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3.5 sm:px-5">
           <div className="min-w-0">
@@ -131,7 +125,7 @@ export function Facts({
   return (
     <dl
       className={cn(
-        "grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border shadow-card sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]",
+        "card grid grid-cols-2 gap-px overflow-hidden bg-border sm:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]",
         className,
       )}
     >
@@ -148,12 +142,7 @@ export function Facts({
 // What a list says when it has nothing to show.
 export function Empty({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div
-      className={cn(
-        "rounded-xl border border-dashed bg-card px-6 py-14 text-center text-sm text-muted-foreground shadow-card",
-        className,
-      )}
-    >
+    <div className={cn("card px-6 py-14 text-center text-sm text-muted-foreground", className)}>
       {children}
     </div>
   );

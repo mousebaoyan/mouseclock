@@ -1,7 +1,17 @@
 import { isRouteErrorResponse, Link, NavLink, useLocation, useRouteError } from "react-router";
 import { cn } from "~/cn";
 import { Drawer, Dropdown, menuItem } from "~/components/disclosure";
-import { Bell, ChevronDown, LogOut, Menu as MenuIcon, User } from "~/components/icons";
+import {
+  Bell,
+  CalendarClock,
+  ChevronDown,
+  LogIn,
+  LogOut,
+  Menu as MenuIcon,
+  School,
+  User,
+  type LucideIcon,
+} from "~/components/icons";
 import { LogoMark } from "~/components/logo";
 import { ThemeToggle } from "~/components/theme-toggle";
 import { buttonVariants } from "~/components/ui/button";
@@ -18,11 +28,14 @@ type Me = {
   can: { edit: boolean; admin: boolean; owner: boolean };
 };
 
-// The pages a member can open, in the order the nav shows them.
+// The pages a member can open, in the order the nav shows them. On phones the `first` and `mine`
+// are along the bottom, and the rest under 更多.
 function pagesFor(me: Me | null) {
-  const main = [
-    { to: "/", label: "项目总表" },
-    { to: "/colleges", label: "院校清单" },
+  const first = [
+    { to: "/", label: "项目总表", short: "项目", icon: CalendarClock },
+    { to: "/colleges", label: "院校清单", short: "院校", icon: School },
+  ];
+  const rest = [
     ...(me && !me.frozen
       ? [
           { to: "/requests", label: "求收录" },
@@ -45,11 +58,11 @@ function pagesFor(me: Me | null) {
   ];
   // Reached from the account menu; on phones the drawer has it too (design §10.2).
   const mine = me && !me.frozen ? [{ to: "/me", label: "我的" }] : [];
-  return { main, admin, mine };
+  return { first, rest, admin, mine };
 }
 
 // Wide screens: the site's name on the left, the pages in the middle and the account on the
-// right. Phones keep the name and the account, and open the pages from a menu button.
+// right. Phones keep the name and the account, and have the pages in a bar along the bottom.
 export function SiteHeader({ me }: { me: Me | null }) {
   const { pathname, search } = useLocation();
   const error = useRouteError();
@@ -58,81 +71,80 @@ export function SiteHeader({ me }: { me: Me | null }) {
   useRememberLeft(error != null);
   const leftAt = useLeftAt(error != null);
   const inAdmin = pages.admin.some((page) => pathname.startsWith(page.to));
+  const login = `/login?next=${encodeURIComponent(loginNext)}`;
   return (
-    <header className="sticky top-0 z-40 border-b bg-card/90 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
-        <Link
-          to={leftAt("/")}
-          className="touch-target flex items-center gap-2 justify-self-start text-lg leading-none font-semibold tracking-tight"
-        >
-          <LogoMark className="size-6" />
-          {SITE_NAME}
-        </Link>
-        <nav aria-label="主导航" className="flex h-full items-stretch max-lg:hidden">
-          {pages.main.map((page) => (
-            <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={navLink}>
-              {page.label}
-            </NavLink>
-          ))}
-          {pages.admin.length > 0 && (
-            <div className="flex items-stretch">
-              <Dropdown
-                label="管理"
-                align="start"
-                className="min-w-40"
-                triggerClassName={cn(
-                  navLink({ isActive: inAdmin }),
-                  "gap-1 outline-none aria-expanded:text-foreground",
-                )}
-                trigger={
-                  <>
-                    管理
-                    <ChevronDown className="size-3.5" />
-                  </>
-                }
+    <>
+      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+          <Link
+            to={leftAt("/")}
+            className="touch-target flex items-center gap-2 justify-self-start text-lg leading-none font-semibold tracking-tight"
+          >
+            <LogoMark className="size-6" />
+            {SITE_NAME}
+          </Link>
+          <nav aria-label="主导航" className="flex items-center gap-1 max-lg:hidden">
+            {[...pages.first, ...pages.rest].map((page) => (
+              <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={navLink}>
+                {page.label}
+              </NavLink>
+            ))}
+            {pages.admin.length > 0 && (
+              <div className="flex">
+                <Dropdown
+                  label="管理"
+                  align="start"
+                  className="min-w-40"
+                  triggerClassName={cn(
+                    navLink({ isActive: inAdmin }),
+                    "gap-1 outline-none aria-expanded:text-foreground",
+                  )}
+                  trigger={
+                    <>
+                      管理
+                      <ChevronDown className="size-3.5" />
+                    </>
+                  }
+                >
+                  {pages.admin.map((page) => (
+                    <Link
+                      key={page.to}
+                      to={leftAt(page.to)}
+                      className={cn(menuItem, pathname.startsWith(page.to) && "selected")}
+                    >
+                      {page.label}
+                    </Link>
+                  ))}
+                </Dropdown>
+              </div>
+            )}
+          </nav>
+          <div className="flex items-center gap-1 justify-self-end">
+            <ThemeToggle />
+            {me && !me.frozen && <Messages unseen={me.unseen_messages} />}
+            {me ? (
+              <Account me={me} />
+            ) : (
+              // A page of the server, not of the router: it goes on to mousehole.
+              <a
+                href={login}
+                className={buttonVariants({ size: "sm", className: "max-lg:hidden" })}
               >
-                {pages.admin.map((page) => (
-                  <Link
-                    key={page.to}
-                    to={leftAt(page.to)}
-                    className={cn(
-                      menuItem,
-                      pathname.startsWith(page.to) && "font-medium text-primary",
-                    )}
-                  >
-                    {page.label}
-                  </Link>
-                ))}
-              </Dropdown>
-            </div>
-          )}
-        </nav>
-        <div className="flex items-center gap-1 justify-self-end">
-          <ThemeToggle />
-          {me && !me.frozen && <Messages unseen={me.unseen_messages} />}
-          {me ? (
-            <Account me={me} />
-          ) : (
-            // A page of the server, not of the router: it goes on to mousehole.
-            <a
-              href={`/login?next=${encodeURIComponent(loginNext)}`}
-              className={buttonVariants({ size: "sm" })}
-            >
-              登录
-            </a>
-          )}
-          <MobileNav pages={pages} leftAt={leftAt} />
+                登录
+              </a>
+            )}
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      <BottomBar pages={pages} leftAt={leftAt} login={me ? null : login} />
+    </>
   );
 }
 
 function navLink({ isActive }: { isActive: boolean }) {
   return cn(
-    "relative flex items-center px-3.5 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
-    isActive &&
-      "font-medium text-foreground after:absolute after:inset-x-3.5 after:bottom-0 after:h-0.5 after:rounded-t-full after:bg-primary",
+    "flex h-9 items-center rounded-full px-4 text-sm whitespace-nowrap",
+    isActive ? "selected" : "text-muted-foreground hover:bg-accent hover:text-foreground",
   );
 }
 
@@ -146,7 +158,7 @@ function Messages({ unseen }: { unseen: number }) {
         buttonVariants({
           variant: "ghost",
           size: "icon",
-          className: cn("relative", isActive && "text-primary"),
+          className: cn("relative", isActive && "selected"),
         })
       }
     >
@@ -200,48 +212,97 @@ function Account({ me }: { me: Me }) {
   );
 }
 
-function mobileLink({ isActive }: { isActive: boolean }) {
+function drawerLink({ isActive }: { isActive: boolean }) {
   return cn(
-    "flex h-11 items-center rounded-md px-3 text-[15px]",
-    isActive ? "bg-primary-soft font-medium text-primary" : "text-foreground hover:bg-accent",
+    "flex h-12 items-center rounded-full px-4 text-[15px]",
+    isActive ? "selected" : "text-foreground hover:bg-accent",
   );
 }
 
-function MobileNav({
+const BAR_ITEM = "flex flex-1 flex-col items-center justify-center gap-1 text-xs";
+
+// One of the bottom bar's places, its icon in a pill when it is the page shown.
+function BarItem({ icon: Icon, label, on }: { icon: LucideIcon; label: string; on: boolean }) {
+  return (
+    <>
+      <span
+        className={cn(
+          "flex h-8 w-14 items-center justify-center rounded-full",
+          on ? "selected" : "text-muted-foreground",
+        )}
+      >
+        <Icon className="size-5" />
+      </span>
+      <span className={on ? "font-medium text-foreground" : "text-muted-foreground"}>{label}</span>
+    </>
+  );
+}
+
+// Phones: the pages opened most within the thumb's reach, the rest in a panel under 更多. Guests
+// sign in from here.
+function BottomBar({
   pages,
   leftAt,
+  login,
 }: {
   pages: ReturnType<typeof pagesFor>;
   leftAt: (to: string) => string;
+  login: string | null;
 }) {
+  const { pathname } = useLocation();
+  const more = [...pages.rest, ...pages.admin];
   return (
-    <Drawer
-      label="导航"
-      triggerClassName={buttonVariants({ variant: "ghost", size: "icon", className: "lg:hidden" })}
-      trigger={<MenuIcon className="size-5" />}
+    <nav
+      aria-label="主导航"
+      className="fixed inset-x-0 bottom-0 z-40 flex h-16 border-t bg-card lg:hidden"
     >
-      <nav aria-label="主导航" className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-3">
-        {pages.main.map((page) => (
-          <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={mobileLink}>
-            {page.label}
-          </NavLink>
-        ))}
-        {pages.mine.map((page) => (
-          <NavLink key={page.to} to={page.to} className={mobileLink}>
-            {page.label}
-          </NavLink>
-        ))}
-        {pages.admin.length > 0 && (
-          <>
-            <p className="px-3 pt-4 pb-1 text-xs text-muted-foreground">管理</p>
-            {pages.admin.map((page) => (
-              <NavLink key={page.to} to={leftAt(page.to)} className={mobileLink}>
+      {pages.first.map((page) => (
+        <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={BAR_ITEM}>
+          {({ isActive }) => <BarItem icon={page.icon} label={page.short} on={isActive} />}
+        </NavLink>
+      ))}
+      {pages.mine.map((page) => (
+        <NavLink key={page.to} to={page.to} className={BAR_ITEM}>
+          {({ isActive }) => <BarItem icon={User} label={page.label} on={isActive} />}
+        </NavLink>
+      ))}
+      {login && (
+        // A page of the server, not of the router: it goes on to mousehole.
+        <a href={login} className={BAR_ITEM}>
+          <BarItem icon={LogIn} label="登录" on={false} />
+        </a>
+      )}
+      {more.length > 0 && (
+        <Drawer
+          label="更多"
+          triggerClassName={BAR_ITEM}
+          trigger={
+            <BarItem
+              icon={MenuIcon}
+              label="更多"
+              on={more.some((page) => pathname.startsWith(page.to))}
+            />
+          }
+        >
+          <div className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-3">
+            {pages.rest.map((page) => (
+              <NavLink key={page.to} to={leftAt(page.to)} className={drawerLink}>
                 {page.label}
               </NavLink>
             ))}
-          </>
-        )}
-      </nav>
-    </Drawer>
+            {pages.admin.length > 0 && (
+              <>
+                <p className="px-4 pt-4 pb-1 text-xs text-muted-foreground">管理</p>
+                {pages.admin.map((page) => (
+                  <NavLink key={page.to} to={leftAt(page.to)} className={drawerLink}>
+                    {page.label}
+                  </NavLink>
+                ))}
+              </>
+            )}
+          </div>
+        </Drawer>
+      )}
+    </nav>
   );
 }

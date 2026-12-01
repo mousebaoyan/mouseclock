@@ -6,4 +6,4 @@ export const TIERS = [
   { value: "211", label: "211", color: "blue" },
   { value: "double_first_class", label: "双一流", color: "teal" },
 ] as const;
-export const TIER_FILTERS = [...TIERS, { value: "other", label: "其他", color: "gray" }] as const;
+export const TIER_FILTERS = [...TIERS, { value: "other", label: "其他" }] as const;

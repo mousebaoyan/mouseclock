@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { cn } from "~/cn";
-import { Filter, Search } from "~/components/icons";
-import { Chip, type TagColor } from "~/components/tags";
+import { Filter } from "~/components/icons";
+import { Chip } from "~/components/tags";
 import { buttonVariants } from "~/components/ui/button";
+import { SearchField } from "~/components/ui/search-field";
 
 // Lists' filters live in the address, so a link shares them and the back button undoes them;
 // changing one goes back to the first page.
@@ -39,18 +40,14 @@ export function SearchBox({ value, placeholder }: { value: string; placeholder: 
   const [key, setKey] = useState(location.key);
   if (!typed && key !== location.key) setKey(location.key);
   return (
-    <label className="relative min-w-0 flex-[1_1_10rem]">
-      <span className="sr-only">搜索</span>
-      <Search className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-subtle-foreground" />
-      <input
-        key={key}
-        type="search"
-        defaultValue={value}
-        onChange={(e) => set("q", e.currentTarget.value.trim(), true)}
-        placeholder={placeholder}
-        className="field pl-9"
-      />
-    </label>
+    <SearchField
+      key={key}
+      label="搜索"
+      defaultValue={value}
+      onChange={(e) => set("q", e.currentTarget.value.trim(), true)}
+      placeholder={placeholder}
+      className="flex-[1_1_10rem]"
+    />
   );
 }
 
@@ -65,7 +62,7 @@ export function ChipGroup({
 }: {
   name: string;
   label: string;
-  choices: readonly { value: string; label: string; color: TagColor }[];
+  choices: readonly { value: string; label: string }[];
   picked: string[];
   counts?: Partial<Record<string, number>>;
 }) {
@@ -83,7 +80,6 @@ export function ChipGroup({
               : [...picked, choice.value],
           )}
           on={picked.includes(choice.value)}
-          color={choice.color}
           count={counts && (counts[choice.value] ?? 0)}
         >
           {choice.label}
@@ -112,7 +108,7 @@ export function FilterBar({
 }) {
   const [open, setOpen] = useState(active);
   return (
-    <section aria-label="筛选" className="rounded-xl border bg-card shadow-card">
+    <section aria-label="筛选" className="card">
       <div className="flex flex-wrap gap-2 p-3 sm:p-4">
         {search}
         <button
@@ -121,7 +117,7 @@ export function FilterBar({
           onClick={() => setOpen(!open)}
           className={buttonVariants({
             variant: "outline",
-            className: cn("sm:hidden", open && "border-primary/40 bg-primary-soft text-primary"),
+            className: cn("sm:hidden", open && "border-transparent bg-primary-soft"),
           })}
         >
           <Filter />

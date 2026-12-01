@@ -36,14 +36,14 @@ export function FormMessage({ error, saved }: { error?: string; saved?: string |
     return (
       <p
         role="alert"
-        className="rounded-lg border border-destructive/30 bg-[color-mix(in_oklab,var(--destructive)_6%,var(--card))] px-3.5 py-2.5 text-[13px] text-destructive"
+        className="rounded-xl bg-destructive/8 px-3.5 py-2.5 text-[13px] text-destructive"
       >
         {error}
       </p>
     );
   if (saved)
     return (
-      <output className="block rounded-lg border border-success/30 bg-[color-mix(in_oklab,var(--success)_6%,var(--card))] px-3.5 py-2.5 text-[13px] text-success">
+      <output className="block rounded-xl bg-success/8 px-3.5 py-2.5 text-[13px] text-success">
         {saved}
       </output>
     );

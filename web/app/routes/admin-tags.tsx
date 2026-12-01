@@ -84,7 +84,7 @@ export default function AdminTags({ loaderData, actionData }: Route.ComponentPro
             <FormMessage error={actionData?.error} saved={saved && "已保存"} />
           </div>
         )}
-        <List className="rounded-none border-0 shadow-none">
+        <List bare>
           {tags.map((tag, i) => (
             <Row
               key={tag.id}
@@ -138,7 +138,7 @@ export default function AdminTags({ loaderData, actionData }: Route.ComponentPro
                 <TagForm tag={tag} tags={tags} busy={busy} cancel="?" key={`edit-${tag.id}`} />
               )}
               {deleting === tag.id && (
-                <Form method="post" className="mt-3 space-y-3 rounded-md border bg-muted/50 p-3">
+                <Form method="post" className="mt-3 space-y-3 rounded-xl bg-muted/70 p-3">
                   <input type="hidden" name="intent" value="delete" />
                   <input type="hidden" name="id" value={tag.id} />
                   <p className="text-[13px]">

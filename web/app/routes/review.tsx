@@ -230,7 +230,7 @@ export default function Review({ loaderData }: Route.ComponentProps) {
         <div className="grid items-start gap-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
           <nav
             aria-label="待审核的类别"
-            className="flex flex-wrap gap-2 lg:sticky lg:top-20 lg:flex-col lg:gap-0.5 lg:rounded-xl lg:border lg:bg-card lg:p-1.5 lg:shadow-card"
+            className="flex flex-wrap gap-2 lg:sticky lg:top-20 lg:flex-col lg:gap-0.5 lg:rounded-2xl lg:bg-card lg:p-1.5 lg:shadow-card"
           >
             {waiting.map((kind) => {
               const on = kind.key === current.key;
@@ -240,10 +240,8 @@ export default function Review({ loaderData }: Route.ComponentProps) {
                   to={`?reason=${kind.key}`}
                   aria-current={on ? "page" : undefined}
                   className={cn(
-                    "flex h-9 items-center gap-2 rounded-md border px-3 text-[13px] whitespace-nowrap lg:border-transparent",
-                    on
-                      ? "border-primary/40 bg-primary-soft font-medium text-primary"
-                      : "bg-card text-foreground/85 hover:bg-accent lg:bg-transparent",
+                    "chip gap-2 lg:h-9 lg:rounded-full lg:border-transparent",
+                    on && "selected",
                   )}
                 >
                   <span
@@ -260,7 +258,7 @@ export default function Review({ loaderData }: Route.ComponentProps) {
             <Empty>「{current.label}」已全部处理</Empty>
           ) : (
             <section aria-label={current.label} className="min-w-0 space-y-3">
-              <p className="rounded-xl border border-primary/15 bg-primary-soft px-4 py-3 text-[13px] leading-relaxed text-pretty sm:px-5">
+              <p className="rounded-xl bg-primary-soft px-4 py-3 text-[13px] leading-relaxed text-pretty sm:px-5">
                 {current.guide}
               </p>
               <ol className="space-y-3">
@@ -304,7 +302,7 @@ function Card({ item, reason, thisYear }: { item: Item; reason: Reason; thisYear
   const { result, decision, decide, undo } = useDecision<typeof action>();
   const pending = decision !== null;
   return (
-    <article aria-busy={pending} className="rounded-xl border bg-card shadow-card">
+    <article aria-busy={pending} className="card">
       <header className="space-y-0.5 border-b px-4 py-3 sm:px-5">
         {item.program && (
           <Link
@@ -388,7 +386,7 @@ function FieldCheck({
       <div>
         <p className="text-[13px] text-muted-foreground">{fieldLabel(field.key)}</p>
         {conflict && now !== null ? (
-          <dl className="mt-1.5 grid divide-y overflow-hidden rounded-lg border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          <dl className="mt-1.5 grid divide-y overflow-hidden rounded-xl bg-muted/70 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
             <div className="px-3.5 py-2.5">
               <dt className="text-xs text-muted-foreground">现在（{source}）</dt>
               <dd className="mt-1">{now}</dd>
@@ -471,7 +469,7 @@ function Evidence({
   return (
     <ul className="space-y-2">
       {evidence.map(({ quote, attachment }) => (
-        <li key={quote} className="rounded-lg bg-muted/70 px-3.5 py-2.5">
+        <li key={quote} className="rounded-xl bg-muted/70 px-3.5 py-2.5">
           <blockquote className="text-[13px] leading-relaxed whitespace-pre-line text-pretty">
             {quote}
           </blockquote>
@@ -797,8 +795,8 @@ function Choice({
   return (
     <div
       className={cn(
-        "rounded-lg border transition-colors",
-        checked ? "border-primary/45 bg-primary-soft/60" : "hover:bg-accent/60",
+        "rounded-xl border transition-colors",
+        checked ? "border-transparent bg-primary-soft" : "hover:bg-accent/50",
       )}
     >
       <label className="flex cursor-pointer items-start gap-3 px-3.5 py-3">

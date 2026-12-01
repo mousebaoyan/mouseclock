@@ -58,7 +58,7 @@ export default function Users({ loaderData, actionData }: Route.ComponentProps) 
             没有被收回修改权限的用户
           </p>
         ) : (
-          <List className="rounded-none border-0 shadow-none">
+          <List bare>
             {users.map((user) => (
               <Row
                 key={user.id}

@@ -87,7 +87,7 @@ export function ProgramCard({
   notice?: string;
 }) {
   return (
-    <li className="flex flex-col rounded-xl border bg-card px-4 py-3.5 shadow-card sm:px-5 sm:py-4">
+    <li className="card flex flex-col px-4 py-4 sm:px-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">{place}</div>
         <div className="flex flex-wrap justify-end gap-1.5">
@@ -119,7 +119,7 @@ export function ProgramCard({
             rel="nofollow noopener"
             aria-label={`${program.name}的通知原文`}
             title="通知原文"
-            className="touch-target -my-1 -mr-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-primary"
+            className="touch-target -my-1 -mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-primary"
           >
             <ExternalLink />
           </a>
