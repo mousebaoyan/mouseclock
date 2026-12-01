@@ -11,6 +11,7 @@ from typing import Annotated, Self
 import httpx
 from pydantic import BaseModel, Field, JsonValue, ValidationError
 
+from crawler.crawl.contract import Usage
 from crawler.crawl.rounds import StepError
 
 API_URL = "https://chat.ecnu.edu.cn/open/api/v1/chat/completions"
@@ -53,7 +54,15 @@ class Choice(BaseModel):
 class Completion(BaseModel):
     model: str
     choices: list[Choice]
-    usage: CompletionUsage | None = None
+    # Every answer costs: one without its usage isn't taken as free.
+    usage: CompletionUsage
+
+    def spent(self) -> Usage:
+        return Usage(
+            model=self.model,
+            input_tokens=self.usage.prompt_tokens,
+            output_tokens=self.usage.completion_tokens,
+        )
 
     @property
     def finished(self) -> bool:
@@ -142,14 +151,14 @@ class Chat:
         except ValidationError as error:
             raise StepError("error", "模型调用失败: invalid_response") from error
         usage = result.usage
-        details = usage.prompt_tokens_details if usage else None
+        details = usage.prompt_tokens_details
         logger.info(
             "Model answered",
             extra={
                 "model": result.model,
                 "finish_reasons": [choice.finish_reason for choice in result.choices],
-                "input_tokens": usage.prompt_tokens if usage else None,
-                "output_tokens": usage.completion_tokens if usage else None,
+                "input_tokens": usage.prompt_tokens,
+                "output_tokens": usage.completion_tokens,
                 "cached_tokens": details.cached_tokens if details else None,
                 "elapsed": elapsed,
             },

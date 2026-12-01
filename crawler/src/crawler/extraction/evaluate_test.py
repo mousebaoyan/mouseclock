@@ -383,7 +383,5 @@ def test_unknown_usage_is_not_free_and_cached_input_uses_the_platform_rate() -> 
     result.response = Completion.model_validate(completion("{}"))
     assert cost_credits(result) == (12 * 600 + 7 * 2400) / 1e6
     assert cost_credits(result, off_peak=True) == (12 * 600 + 7 * 2400) / 2e6
-    assert result.response.usage is not None
     result.response.usage.prompt_tokens_details = None
     assert cost_credits(result) is None
-    assert cost_credits(result, cached=False) is not None

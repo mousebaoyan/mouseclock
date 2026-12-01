@@ -310,27 +310,3 @@ def test_an_unusable_answer_is_asked_again() -> None:
     [program] = asyncio.run(run())
     assert program.fields.apply is not None
     assert len(usage) == 2
-
-
-def test_missing_usage_is_not_reported_as_a_free_success() -> None:
-    async def run() -> None:
-        llm = Chat(
-            "local-test",
-            httpx.MockTransport(
-                lambda _: httpx.Response(
-                    200,
-                    json=completion('{"programs":[]}', usage=False),
-                )
-            ),
-        )
-        async with llm:
-            extract = Extract(llm)
-            with pytest.raises(StepError, match="missing_usage"):
-                await extract(
-                    "通知",
-                    NoticePage("", "无关材料。", hyperlinks=(), attachments=[]),
-                    context(),
-                    [],
-                )
-
-    asyncio.run(run())

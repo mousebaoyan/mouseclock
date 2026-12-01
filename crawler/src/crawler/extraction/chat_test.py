@@ -101,7 +101,6 @@ def test_answer_is_held_to_the_schema_and_keeps_cache_usage() -> None:
 
     result = asyncio.run(run())
     assert result.output_text() == '{"programs":[]}'
-    assert result.usage is not None
     assert result.usage.prompt_tokens_details is not None
     assert result.usage.prompt_tokens_details.cached_tokens == 80
 
@@ -113,17 +112,28 @@ def test_unfinished_answer_keeps_usage_but_cannot_be_used_as_extraction(
     result = Completion.model_validate(completion("{}", finish_reason=finish_reason))
     with pytest.raises(StepError, match=finish_reason):
         result.output_text()
-    assert result.usage is not None
     assert result.usage.completion_tokens == 10
     assert result.usage.prompt_tokens_details is None
 
 
 @pytest.mark.parametrize(
-    "body", [completion(None), completion(""), {"model": "deepseek-flash", "choices": []}]
+    "body", [completion(None), completion(""), {**completion(None), "choices": []}]
 )
 def test_empty_or_missing_output_is_not_an_irrelevant_notice(body: dict[str, JsonValue]) -> None:
     with pytest.raises(StepError):
         Completion.model_validate(body).output_text()
+
+
+def test_an_answer_without_its_usage_is_not_taken_as_free() -> None:
+    async def run() -> None:
+        answer = completion('{"programs":[]}', usage=False)
+        async with Chat(
+            "local-test", httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
+        ) as client:
+            with pytest.raises(StepError, match="invalid_response"):
+                await client.generate({})
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize(("status", "tries"), [(401, 1), (429, 3), (503, 3)])
