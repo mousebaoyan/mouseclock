@@ -6,13 +6,12 @@ import {
   Int,
   IntParam,
   Page,
-  PageParams,
   UnixSeconds,
 } from "../../platform/http.ts";
 import { IsoDate } from "../programs/schemas.ts";
 import { crawlDay } from "./dashboard.ts";
-import { RunSummary } from "../sources/schemas.ts";
-import { AttachmentFailure, NoticeFailure } from "./schemas.ts";
+import { PageQuery, RunSummary } from "../sources/schemas.ts";
+import { AttachmentFailure, CrawlSort, CrawlStatus, NoticeFailure } from "./schemas.ts";
 import { PURPOSES } from "./service.ts";
 
 // The crawl dashboard (design §7.5), for members.
@@ -62,8 +61,11 @@ const CrawlDay = Page(
     usage: z
       .array(Tokens.extend({ purpose: z.enum(PURPOSES), model: z.string(), calls: Int }))
       .openapi({ description: "这一天按用途和模型的总用量" }),
+    crawled: Int.openapi({ description: "这一天抓过的来源数；这几个数都按搜索算，不管 status" }),
     failing: Int.openapi({ description: "标红的来源数" }),
     stale: Int.openapi({ description: "标黄的来源数" }),
+    failed: Int.openapi({ description: "这一天有一轮没读到列表、或有通知和附件没抓成的来源数" }),
+    new: Int.openapi({ description: "这一天有新通知的来源数" }),
   })
   .openapi("CrawlDay");
 
@@ -73,11 +75,13 @@ export const dashboardRoutes = createRouter().openapi(
     path: "/crawl-runs",
     summary: "抓取看板",
     description:
-      "某天（北京时间，默认今天）抓过的来源和各轮的结果、用量，标红、标黄的在前（总体设计 §7.5）。",
+      "某天（北京时间，默认今天）抓过的来源和各轮的结果、用量，标红、标黄的在前；可以按学校、学院、栏目和网址搜索，按状态筛选，换排序（总体设计 §7.5）。",
     request: {
-      query: PageParams.extend({
+      query: PageQuery.extend({
         date: IsoDate.optional(),
         source_id: IntParam.optional(),
+        status: CrawlStatus.optional(),
+        sort: CrawlSort.optional(),
       }),
     },
     responses: {

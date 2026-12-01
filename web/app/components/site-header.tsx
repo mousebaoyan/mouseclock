@@ -1,3 +1,4 @@
+import { useState, type CSSProperties, type PointerEvent } from "react";
 import { isRouteErrorResponse, Link, NavLink, useLocation, useRouteError } from "react-router";
 import { cn } from "~/cn";
 import { Drawer, Dropdown, menuItem } from "~/components/disclosure";
@@ -72,7 +73,6 @@ export function SiteHeader({ me }: { me: Me | null }) {
   const pages = pagesFor(me);
   useRememberLeft(error != null);
   const leftAt = useLeftAt(error != null);
-  const inAdmin = pages.admin.some((page) => pathname.startsWith(page.to));
   return (
     <>
       <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md">
@@ -100,42 +100,7 @@ export function SiteHeader({ me }: { me: Me | null }) {
               <span className="max-xl:hidden">鼠群官网</span>
             </a>
           </div>
-          <nav aria-label="主导航" className="flex items-center gap-1 max-lg:hidden">
-            {[...pages.first, ...pages.rest].map((page) => (
-              <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={navLink}>
-                {page.label}
-              </NavLink>
-            ))}
-            {pages.admin.length > 0 && (
-              <div className="flex">
-                <Dropdown
-                  label="管理"
-                  align="start"
-                  className="min-w-40"
-                  triggerClassName={cn(
-                    navLink({ isActive: inAdmin }),
-                    "gap-1 outline-none aria-expanded:text-foreground",
-                  )}
-                  trigger={
-                    <>
-                      管理
-                      <ChevronDown className="size-3.5" />
-                    </>
-                  }
-                >
-                  {pages.admin.map((page) => (
-                    <Link
-                      key={page.to}
-                      to={leftAt(page.to)}
-                      className={cn(menuItem, pathname.startsWith(page.to) && "selected")}
-                    >
-                      {page.label}
-                    </Link>
-                  ))}
-                </Dropdown>
-              </div>
-            )}
-          </nav>
+          <MainNav pages={pages} leftAt={leftAt} pathname={pathname} />
           <div className="flex items-center gap-1 justify-self-end">
             <ThemeToggle />
             {me && !me.frozen && <Messages unseen={me.unseen_messages} />}
@@ -158,10 +123,93 @@ export function SiteHeader({ me }: { me: Me | null }) {
   );
 }
 
+// The wide screens' pages. One wash behind them slides to the one under the pointer and fades
+// once it leaves, rather than each page fading in and out on its own.
+function MainNav({
+  pages,
+  leftAt,
+  pathname,
+}: {
+  pages: ReturnType<typeof pagesFor>;
+  leftAt: (to: string) => string;
+  pathname: string;
+}) {
+  const [wash, setWash] = useState<{ box: CSSProperties; shown: boolean } | null>(null);
+  function washUnder({ currentTarget: page }: PointerEvent<HTMLElement>) {
+    setWash({
+      box: {
+        transform: `translate(${page.offsetLeft}px, ${page.offsetTop}px)`,
+        width: page.offsetWidth,
+        height: page.offsetHeight,
+      },
+      shown: true,
+    });
+  }
+  const inAdmin = pages.admin.some((page) => pathname.startsWith(page.to));
+  return (
+    <nav
+      aria-label="主导航"
+      onPointerLeave={() => setWash(wash && { ...wash, shown: false })}
+      className="relative flex items-center gap-1 max-lg:hidden"
+    >
+      {wash && (
+        <span
+          aria-hidden
+          style={wash.box}
+          className={cn(
+            "absolute top-0 left-0 rounded-full bg-accent transition-[transform,width,opacity] duration-200 ease-out starting:opacity-0",
+            !wash.shown && "opacity-0",
+          )}
+        />
+      )}
+      {[...pages.first, ...pages.rest].map((page) => (
+        <NavLink
+          key={page.to}
+          to={leftAt(page.to)}
+          end={page.to === "/"}
+          onPointerEnter={washUnder}
+          className={navLink}
+        >
+          {page.label}
+        </NavLink>
+      ))}
+      {pages.admin.length > 0 && (
+        <div onPointerEnter={washUnder} className="flex">
+          <Dropdown
+            label="管理"
+            align="start"
+            className="min-w-40"
+            triggerClassName={cn(
+              navLink({ isActive: inAdmin }),
+              "gap-1 outline-none aria-expanded:text-foreground",
+            )}
+            trigger={
+              <>
+                管理
+                <ChevronDown className="size-3.5" />
+              </>
+            }
+          >
+            {pages.admin.map((page) => (
+              <Link
+                key={page.to}
+                to={leftAt(page.to)}
+                className={cn(menuItem, pathname.startsWith(page.to) && "selected")}
+              >
+                {page.label}
+              </Link>
+            ))}
+          </Dropdown>
+        </div>
+      )}
+    </nav>
+  );
+}
+
 function navLink({ isActive }: { isActive: boolean }) {
   return cn(
-    "flex h-9 items-center rounded-full px-4 text-sm whitespace-nowrap",
-    isActive ? "selected" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+    "relative flex h-9 items-center rounded-full px-4 text-sm whitespace-nowrap",
+    isActive ? "selected" : "text-muted-foreground hover:text-foreground",
   );
 }
 

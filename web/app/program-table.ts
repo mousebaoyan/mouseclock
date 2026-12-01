@@ -90,8 +90,9 @@ export function tableView<P extends Program>(programs: P[], filters: Filters, no
     direction: filters.directions,
   };
   const rows = programs.map((program) => ({ program, status: statusOf(program, now) }));
-  // Not closed yet, unless all of the cohort has, as a past one: then all of it.
-  const allClosed = !rows.some((row) => statusMatches(null, row.status));
+  // Not closed yet, unless all of the cohort has, as a past one: then all of it. One with none yet
+  // is to come, not past.
+  const allClosed = rows.length > 0 && !rows.some((row) => statusMatches(null, row.status));
   const status = filters.status ?? (allClosed ? "all" : null);
   // Whether a program passes every filter but `skip`.
   const passes = (row: (typeof rows)[number], skip?: Facet | "status") =>

@@ -92,3 +92,14 @@ export const AttachmentFailure = z
   })
   .openapi("AttachmentFailure");
 export type AttachmentFailure = z.infer<typeof AttachmentFailure>;
+
+// The crawl dashboard's filters (design §7.5).
+export const CrawlStatus = z.enum(["failing", "stale", "failed", "new"]).openapi({
+  description:
+    "只看：failing 标红的，stale 标黄的，failed 这一天有一轮没读到列表、或有通知和附件没抓成的，new 这一天有新通知的",
+});
+export type CrawlStatus = z.infer<typeof CrawlStatus>;
+export const CrawlSort = z.enum(["new", "usage"]).openapi({
+  description: "new 这一天新通知多的在前，usage 这一天模型用量多的在前；不填是标红、标黄的在前",
+});
+export type CrawlSort = z.infer<typeof CrawlSort>;

@@ -1,18 +1,22 @@
 import type { InferResponseType } from "hono/client";
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { cn } from "~/cn";
 import { attachmentFailureText, failureText, RunResult } from "~/components/crawl";
+import { FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
 import { ChevronLeft, ChevronRight, ExternalLink } from "~/components/icons";
 import { List, Row } from "~/components/list";
-import { Empty, Facts, Page } from "~/components/page";
+import { Empty, Page } from "~/components/page";
 import { Pagination } from "~/components/pagination";
 import { Tag } from "~/components/tags";
 import { ClockTime } from "~/components/time";
 import { buttonVariants } from "~/components/ui/button";
 import { Reveal } from "~/components/ui/reveal";
+import { Segmented } from "~/components/ui/segmented";
+import { Select } from "~/components/ui/select";
 import { Table, Td, Tr } from "~/components/ui/table";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
+import type { CrawlSort, CrawlStatus } from "../../server/modules/ingest/schemas.ts";
 import { beijingDate } from "../time.ts";
 import type { Route } from "./+types/crawl.ts";
 
@@ -26,6 +30,18 @@ const CRAWLER_LATE_S = 10 * 60;
 
 const PURPOSES = { screening: "通知初筛", extraction: "信息抽取", probe: "试抓" };
 
+const STATUSES: { value: CrawlStatus; label: string }[] = [
+  { value: "failing", label: "连续失败" },
+  { value: "stale", label: "长期无更新" },
+  { value: "failed", label: "失败" },
+  { value: "new", label: "新通知" },
+];
+const SORTS: { value: CrawlSort | ""; label: string }[] = [
+  { value: "", label: "默认排序" },
+  { value: "new", label: "新通知多的在前" },
+  { value: "usage", label: "模型用量多的在前" },
+];
+
 export function meta() {
   return [{ title: "抓取看板 · 鼠钟" }];
 }
@@ -34,16 +50,16 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const params = new URL(request.url).searchParams;
   const day = await api["crawl-runs"]
-    .$get({
-      query: {
-        date: params.get("date") ?? undefined,
-        source_id: params.get("source_id") ?? undefined,
-        page: params.get("page") ?? undefined,
-        per_page: params.get("per_page") ?? undefined,
-      },
-    })
+    .$get({ query: Object.fromEntries(params) })
     .then((res) => readApi<Day>(res));
-  return { day, now: Math.floor(Date.now() / 1000), oneSource: params.has("source_id") };
+  return {
+    day,
+    now: Math.floor(Date.now() / 1000),
+    oneSource: params.has("source_id"),
+    q: params.get("q") ?? "",
+    status: params.get("status") ?? "",
+    sort: params.get("sort") ?? "",
+  };
 }
 
 function shift(date: string, days: number) {
@@ -53,7 +69,9 @@ function shift(date: string, days: number) {
 const number = new Intl.NumberFormat("zh-CN");
 
 export default function Crawl({ loaderData }: Route.ComponentProps) {
-  const { day, now, oneSource } = loaderData;
+  const { day, now, oneSource, q, status, sort } = loaderData;
+  const { search } = useLocation();
+  const { hrefWith, set } = useFilters();
   const today = beijingDate(now);
   const calls = day.usage.reduce((sum, row) => sum + row.calls, 0);
   return (
@@ -62,25 +80,38 @@ export default function Crawl({ loaderData }: Route.ComponentProps) {
         <DayNav date={day.date} today={today} />
         <CrawlerSeen seenAt={day.crawler_seen_at} now={now} />
       </div>
-      <Facts
-        items={[
-          { label: "抓取来源", value: `${day.total} 个` },
+      <FilterBar
+        search={<SearchBox value={q} placeholder="搜索学校、学院、栏目或网址" />}
+        selects={
+          <Select
+            aria-label="排序"
+            value={sort}
+            onValueChange={(value) => set("sort", value)}
+            options={SORTS}
+            className="sm:w-40"
+          />
+        }
+        rows={[
           {
-            label: "连续失败",
-            value: (
-              <span className={day.failing > 0 ? "text-destructive" : undefined}>
-                {day.failing} 个
-              </span>
+            label: "状态",
+            content: (
+              <Segmented
+                label="状态"
+                items={[
+                  { to: hrefWith("status", []), label: "全部", count: day.crawled, on: !status },
+                  ...STATUSES.map(({ value, label }) => ({
+                    to: hrefWith("status", [value]),
+                    label,
+                    count: day[value],
+                    on: status === value,
+                  })),
+                ]}
+              />
             ),
           },
-          {
-            label: "长期无更新",
-            value: (
-              <span className={day.stale > 0 ? "text-warning" : undefined}>{day.stale} 个</span>
-            ),
-          },
-          { label: "模型调用", value: `${number.format(calls)} 次` },
         ]}
+        active={Boolean(status || sort)}
+        clear={status || q ? keepOnly(search, ["date", "source_id", "sort", "per_page"]) : null}
       />
       <section aria-label="各来源" className="space-y-3">
         {oneSource && (
@@ -92,7 +123,7 @@ export default function Crawl({ loaderData }: Route.ComponentProps) {
           </Link>
         )}
         {day.items.length === 0 ? (
-          <Empty>当天没有抓取记录</Empty>
+          <Empty>{q || status ? "没有符合条件的来源" : "当天没有抓取记录"}</Empty>
         ) : (
           <>
             <Table
@@ -114,7 +145,14 @@ export default function Crawl({ loaderData }: Route.ComponentProps) {
         <Pagination total={day.total} page={day.page} perPage={day.per_page} />
       </section>
       <section aria-label="模型用量" className="space-y-3">
-        <h2 className="text-[15px] font-semibold">模型用量</h2>
+        <h2 className="text-[15px] font-semibold">
+          模型用量
+          {calls > 0 && (
+            <span className="ml-2 font-normal text-muted-foreground">
+              共调用 {number.format(calls)} 次
+            </span>
+          )}
+        </h2>
         {day.usage.length === 0 ? (
           <Empty className="py-8">当天没有调用模型</Empty>
         ) : (
@@ -159,7 +197,9 @@ function tokens(input: number, output: number) {
   return `输入 ${number.format(input)}，输出 ${number.format(output)}`;
 }
 
+// Another day keeps the search and filters, and the one source if just that is shown.
 function DayNav({ date, today }: { date: string; today: string }) {
+  const { hrefWith } = useFilters();
   const step =
     "inline-flex size-9 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground pointer-coarse:size-11";
   return (
@@ -167,7 +207,7 @@ function DayNav({ date, today }: { date: string; today: string }) {
       aria-label="日期"
       className="flex h-9 items-stretch overflow-hidden rounded-full border border-input pointer-coarse:h-11"
     >
-      <Link to={`?date=${shift(date, -1)}`} aria-label="前一天" className={step}>
+      <Link to={hrefWith("date", [shift(date, -1)])} aria-label="前一天" className={step}>
         <ChevronLeft />
       </Link>
       <span className="flex items-center border-x border-input px-3 text-sm font-medium tabular-nums">
@@ -175,7 +215,7 @@ function DayNav({ date, today }: { date: string; today: string }) {
         {date === today && <span className="ml-1.5 font-normal text-muted-foreground">今天</span>}
       </span>
       {date < today ? (
-        <Link to={`?date=${shift(date, 1)}`} aria-label="后一天" className={step}>
+        <Link to={hrefWith("date", [shift(date, 1)])} aria-label="后一天" className={step}>
           <ChevronRight />
         </Link>
       ) : (

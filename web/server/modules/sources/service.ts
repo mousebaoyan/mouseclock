@@ -407,16 +407,15 @@ export async function listSources({
   if (college_id !== undefined) query = query.where("college_id", "=", college_id);
   if (availability)
     query = query.where("unavailable_reason", availability === "available" ? "is" : "is not", null);
-  if (q)
-    query = query.where((eb) =>
-      eb.or([
-        eb("url", "ilike", `%${q}%`),
-        eb("section", "ilike", `%${q}%`),
-        eb("colleges.name", "ilike", `%${q}%`),
-        eb("schools.name", "ilike", `%${q}%`),
-      ]),
-    );
+  if (q) query = query.where(sourceNamed(q));
   return pageOf(query.orderBy("sources.id"), paging);
+}
+
+// Whether the source's address, section, college or school has `q` in it, from a query on
+// `sources` joined to its college and school.
+export function sourceNamed(q: string) {
+  const pattern = `%${q}%`;
+  return sql<boolean>`(sources.url ILIKE ${pattern} OR sources.section ILIKE ${pattern} OR colleges.name ILIKE ${pattern} OR ${schoolNamed(q)})`;
 }
 
 // Each source's latest round, for the sources page (design §7.5).
