@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type PointerEvent } from "react";
 import { isRouteErrorResponse, Link, NavLink, useLocation, useRouteError } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { Drawer, Dropdown, menuItem } from "~/components/disclosure";
 import {
   Bell,

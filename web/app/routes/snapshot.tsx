@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { attachmentFailureText } from "~/components/crawl";
 import { ExternalLink } from "~/components/icons";
 import { Page, Panel } from "~/components/page";

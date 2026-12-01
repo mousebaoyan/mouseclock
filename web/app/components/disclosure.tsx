@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { X } from "~/components/icons";
 import { SearchField } from "~/components/ui/search-field";
 

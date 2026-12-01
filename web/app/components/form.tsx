@@ -1,5 +1,5 @@
 import { cloneElement, useId, type ReactElement } from "react";
-import { cn } from "~/cn";
+import { cn } from "cn";
 
 // A labelled form control with an optional hint under it, tied to it for screen readers.
 export function Field({

@@ -1,7 +1,7 @@
 import type { InferResponseType } from "hono/client";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { attachmentFailureText, failureText, RunResult } from "~/components/crawl";
 import { FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
 import { ChevronLeft, ChevronRight, ExternalLink } from "~/components/icons";

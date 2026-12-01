@@ -23,7 +23,7 @@ import { Checkbox } from "~/components/ui/checkbox";
 import { Select } from "~/components/ui/select";
 import { List, Row } from "~/components/list";
 import { Table, Td, Tr } from "~/components/ui/table";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { beijingDate } from "~/time";
 import type { Route } from "./+types/admin-sources.ts";
 

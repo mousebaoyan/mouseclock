@@ -2,22 +2,13 @@ import { KINDS } from "../server/modules/programs/kinds.ts";
 import type { StoredValue, TimeValue } from "../server/modules/programs/schemas.ts";
 import type { ProgramEdit } from "../server/modules/review/schemas.ts";
 import { formText } from "./admin.server.ts";
-import { fieldLabel } from "./fields.ts";
+import { fieldLabel, LISTS } from "./fields.ts";
 import { parseTime, TIME_HINT } from "./time.ts";
 
 type Values = Omit<ProgramEdit, "reason" | "basis">;
 
 // What people typed that can't be sent as it is, said so they can fix it.
 export class FormError extends Error {}
-
-const LISTS = [
-  "majors",
-  "requirements",
-  "materials",
-  "assessment",
-  "benefits",
-  "contacts",
-] as const;
 
 // The values an edit form (components/program-edit.tsx) sets. A field left empty is cleared.
 export function editValues(field: string, form: FormData): Values {

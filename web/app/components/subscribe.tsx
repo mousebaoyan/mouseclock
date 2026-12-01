@@ -1,5 +1,5 @@
 import { Link, useFetcher, useRouteLoaderData } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { BellPlus, BellRing } from "./icons.tsx";
 import { MembersOnly } from "./members-only.tsx";
 import { buttonVariants } from "./ui/button.tsx";

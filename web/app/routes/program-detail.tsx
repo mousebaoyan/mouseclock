@@ -18,16 +18,17 @@ import { CollegeLink } from "~/components/college-link";
 import { SchoolLogo } from "~/components/school-logo";
 import { FeedbackForm, FeedbackLink, WaitingFeedback, type Feedback } from "~/components/feedback";
 import { MembersOnly } from "~/components/members-only";
-import { EditForm, EditHistory, EditLink, type EditField } from "~/components/program-edit";
+import { EditForm, EditLink, type EditField } from "~/components/program-edit";
+import { EditHistory } from "~/components/program-history";
 import { ApplyDeadline, ApplyStart, Missing, ProgramStatus } from "~/components/program";
 import { Subscribe } from "~/components/subscribe";
 import { KindTag, RoleTag, STAGES, Tag, TierTag } from "~/components/tags";
 import { DateTime } from "~/components/time";
 import { Button, buttonVariants } from "~/components/ui/button";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { formText } from "../admin.server.ts";
 import { apiContext, readApi, readIfMember, type createApi } from "../api.server.ts";
-import { DEGREES, fieldLabel, MODES } from "../fields.ts";
+import { DEGREES, fieldLabel, LISTS, MODES } from "../fields.ts";
 import { editValues, feedbackValue, FormError } from "../program-edit.server.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import { applicationsOf, subscribedTo } from "../table-cache.ts";
@@ -625,15 +626,6 @@ function List({ items }: { items: string[] }) {
     </ul>
   );
 }
-
-const LISTS = [
-  "majors",
-  "requirements",
-  "materials",
-  "assessment",
-  "benefits",
-  "contacts",
-] as const;
 
 // The fields in the order of design §8.2. Editors also get the ones not stated, to fill in.
 function rowsOf(fields: Fields, thisYear: number, editor: boolean) {

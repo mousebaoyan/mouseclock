@@ -1,5 +1,5 @@
 import type * as React from "react";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { Search } from "~/components/icons";
 
 // Every search box of the site, as Material 3's search bar: a pill with a magnifier in it.

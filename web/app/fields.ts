@@ -1,8 +1,18 @@
-import type { StoredValue } from "../server/modules/programs/schemas.ts";
+import type { FieldKey, StoredValue } from "../server/modules/programs/schemas.ts";
 import { PROGRAM_KINDS } from "./components/tags.tsx";
 import { formatTime, formatWindow } from "../server/modules/programs/time.ts";
 
 // The fields of design §8.2 and their keys in program_fields, as people say them.
+
+// The fields written one item a line.
+export const LISTS = [
+  "majors",
+  "requirements",
+  "materials",
+  "assessment",
+  "benefits",
+  "contacts",
+] as const satisfies readonly FieldKey[];
 
 export const MODES: Partial<Record<string, string>> = {
   online: "线上",

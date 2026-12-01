@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { Check, ChevronDown } from "~/components/icons";
 import { matching, moveFocus, Popup, PopupSearch, useDismiss } from "~/components/disclosure";
 

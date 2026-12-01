@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 
 // A filter that takes exactly one of a few choices, side by side in one outlined pill, each a link
 // to the address with it picked; a count beside a choice says how many it would show. On phones

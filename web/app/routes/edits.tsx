@@ -1,7 +1,7 @@
 import type { InferResponseType } from "hono/client";
 import { Empty, Page, Panel } from "~/components/page";
 import { Pagination } from "~/components/pagination";
-import { EditDetails } from "~/components/program-edit";
+import { EditDetails } from "~/components/program-history";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
 import { beijingYear } from "../../server/modules/programs/time.ts";
 import type { Route } from "./+types/edits.ts";

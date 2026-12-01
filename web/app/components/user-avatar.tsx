@@ -1,4 +1,4 @@
-import { cn } from "~/cn";
+import { cn } from "cn";
 
 const tints = [
   "bg-orange-100 text-orange-800 dark:bg-orange-400/20 dark:text-orange-200",

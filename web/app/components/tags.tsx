@@ -1,7 +1,7 @@
 import type { z } from "@hono/zod-openapi";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { cn } from "~/cn";
+import { cn } from "cn";
 import { Check } from "~/components/icons";
 import { KIND_LABELS } from "../../server/modules/programs/kinds.ts";
 import type { Kind, Role, Stage, ShownTags } from "../../server/modules/programs/schemas.ts";

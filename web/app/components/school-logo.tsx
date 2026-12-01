@@ -1,4 +1,4 @@
-import { cn } from "~/cn";
+import { cn } from "cn";
 
 // A school's emblem, which tells schools apart at a glance. Emblems come round, square and wide,
 // so each sits whole in a rounded square. A school without one yet gets the first character of
