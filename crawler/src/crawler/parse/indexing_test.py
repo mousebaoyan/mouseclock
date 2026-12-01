@@ -115,6 +115,17 @@ def test_a_name_going_on_past_the_domain_is_no_link(text: str) -> None:
     assert not index_documents([Document(text)], published_on=PUBLISHED).links
 
 
+def test_a_date_wrapped_onto_the_next_line_stays_in_one_sentence() -> None:
+    text = "视为自动放弃\uff08截止确认时间\uff1a2024 年 8 月 15\n日 14:00\uff09。\n二、活动安排"
+    index = index_documents([Document(text, attachment=0)], published_on=PUBLISHED)
+    assert [s.text for s in index.sentences.values()] == [
+        "视为自动放弃\uff08截止确认时间\uff1a2024 年 8 月 15\n日 14:00\uff09。",
+        "二、活动安排",
+    ]
+    assert index.dates["D1"].sentence_id == "S1"
+    assert index.dates["D1"].match.value == TimeToMinute(date=date(2024, 8, 15), time="14:00")
+
+
 def test_literal_link_is_not_duplicated_and_punctuation_outside_anchor_splits() -> None:
     text = "https://apply.example.org/?。下一句\uff01\uff1f末句。"
     end = text.index("。")

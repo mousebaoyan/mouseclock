@@ -11,7 +11,7 @@ from typing import Literal
 from urllib.parse import unquote, urlsplit
 
 from crawler.crawl.contract import Evidence
-from crawler.parse.dates import DateMatch, find_dates
+from crawler.parse.dates import DateMatch, find_dates, unwrap
 
 _EMAIL = r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}"
 _STOP = r"\s<>\"“”\u2018\u2019\uff0c。\uff01\uff1f\uff1b、\uff08\uff09【】《》\u4e00-\u9fff"
@@ -172,7 +172,8 @@ def index_documents(documents: Sequence[Document], *, published_on: date | None)
     for document in documents:
         references = _references(document)
         reference_position = 0
-        for start, end in _sentences(document.text, references):
+        # A date wrapped onto the next line stays in one sentence.
+        for start, end in _sentences(unwrap(document.text), references):
             sentence_id = f"S{len(index.sentences) + 1}"
             sentence = Sentence(
                 sentence_id, document.attachment, start, end, document.text[start:end]
