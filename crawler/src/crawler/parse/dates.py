@@ -19,7 +19,8 @@ _NUMBER = rf"(?:[0-9]{{1,2}}|{_CHINESE_NUMBER})"
 _YEAR = rf"(?:[0-9]{{4}}|[{_HAN_DIGITS}]{{4}})"
 _MARK = r"(?:[ \t]*(?:前后|左右|之前|前))?"
 _TIME = rf"(?:{_GAP}{_CLOCK}|[ \t]*止[ \t]*[\uff08(]{_CLOCK}[\uff09)])?"
-# Spaces are allowed between components, but a line break ends an expression.
+# Spaces are allowed between components, but a line break ends an expression unless it only wraps
+# a whole date (_WRAPPED).
 _DAY = rf"{_NUMBER}[ \t]*[日号]{_TIME}{_MARK}"
 _MONTH_START = rf"(?:{_YEAR}[ \t]*年[ \t]*)?{_NUMBER}[ \t]*月"
 _MONTH = (
@@ -56,6 +57,14 @@ _POINT = re.compile(
     r"(?:(?P<hour>[0-9]{1,2})[:\uff1a](?P<minute>[0-9]{2})|"
     r"(?P<clock_hour>[0-9]{1,2})[时点](?:(?P<clock_minute>[0-9]{1,2})分?)?)?"
     r"(?P<part>上旬|中旬|下旬|初|底)?(?P<mark>前后|左右|之前|前)?"
+)
+# PDFs wrap a line wherever the width runs out, inside a date too (2024 年 8 月 15⏎日): a line break
+# between the parts of a whole date is read as a space. Anywhere else a line break still ends an
+# expression, so that dates on two lines aren't taken for a range.
+_NEWLINE = r"[ \t]*(?:\r?\n[ \t]*)?"
+_WRAPPED = re.compile(
+    rf"(?<![0-9])(?:[0-9]{{4}}{_NEWLINE}年{_NEWLINE})?"
+    rf"[0-9]{{1,2}}{_NEWLINE}月{_NEWLINE}[0-9]{{1,2}}{_NEWLINE}[日号]"
 )
 _PARTS: dict[str, Literal["early", "mid", "late"]] = {
     "上旬": "early",
@@ -181,9 +190,16 @@ def _point(
     return TimeToMonth(month=f"{year:04}-{month:02}", part=part)
 
 
+def unwrap(text: str) -> str:
+    """The text with the line breaks inside dates made spaces, every character where it was."""
+    return _WRAPPED.sub(lambda match: re.sub(r"[\r\n]", " ", match[0]), text)
+
+
 def find_dates(text: str, published_on: date | None) -> list[DateMatch]:
+    """The dates in the text, each with the words it was read from as they are in the text."""
+    unwrapped = unwrap(text)
     matches: list[DateMatch] = []
-    for match in _EXPRESSION.finditer(text):
+    for match in _EXPRESSION.finditer(unwrapped):
         value: TimeValue | None = None
         end_value: TimeValue | None = None
         issue: Literal["missing_publication", "invalid_date"] | None = None
@@ -206,10 +222,10 @@ def find_dates(text: str, published_on: date | None) -> list[DateMatch]:
                     raise ValueError("Reversed date range")
             if re.match(
                 rf"[ \t]*{_SEPARATOR}[ \t]*(?:[0-9]|[{_HAN_DIGITS}十百千万]+[ \t]*[年月日号])",
-                text[match.end() :],
+                unwrapped[match.end() :],
             ):
                 issue = "invalid_date"
-            if re.match(r"[ \t]*[0-9]{1,2}[:\uff1a][0-9]", text[match.end() :]):
+            if re.match(r"[ \t]*[0-9]{1,2}[:\uff1a][0-9]", unwrapped[match.end() :]):
                 issue = "invalid_date"
         except ValueError:
             issue = "invalid_date"
@@ -217,7 +233,7 @@ def find_dates(text: str, published_on: date | None) -> list[DateMatch]:
         if issue is not None:
             value, end_value = None, None
         start, end = match.span()
-        while end > start and text[end - 1] in " \t":
+        while end > start and unwrapped[end - 1] in " \t":
             end -= 1
         matches.append(DateMatch(start, end, text[start:end], value, end_value, issue))
     return matches

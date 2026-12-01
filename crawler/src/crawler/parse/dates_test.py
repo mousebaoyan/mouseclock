@@ -358,6 +358,44 @@ def test_a_new_line_does_not_join_separate_dates_into_a_range() -> None:
     assert [item.text for item in found] == ["6月1日", "6月14日"]
 
 
+# PDF text wraps where the line is full, splitting a date between its parts.
+@pytest.mark.parametrize(
+    ("text", "expression", "value", "end_value"),
+    [
+        (
+            "截止确认时间\uff1a2024 年 8 月 15\n日 14:00\uff09",
+            "2024 年 8 月 15\n日 14:00",
+            TimeToMinute(date=date(2024, 8, 15), time="14:00"),
+            None,
+        ),
+        (
+            "申请时间\uff1a2024 年 9 月 28 日 9:00 至 2024 年 10\n月 20 日 12:00 前。",
+            "2024 年 9 月 28 日 9:00 至 2024 年 10\n月 20 日 12:00 前",
+            TimeToMinute(date=date(2024, 9, 28), time="09:00"),
+            TimeToMinute(date=date(2024, 10, 20), time="12:00"),
+        ),
+        (
+            "于2024\n年9月\n3日前提交",
+            "2024\n年9月\n3日前",
+            TimeToDay(date=date(2024, 9, 3), mark="before"),
+            None,
+        ),
+    ],
+)
+def test_a_date_wrapped_onto_the_next_line_is_one_date(
+    text: str, expression: str, value: TimeValue, end_value: TimeValue | None
+) -> None:
+    [found] = find_dates(text, date(2024, 8, 1))
+    assert found.text == expression
+    assert text[found.start : found.end] == expression
+    assert (found.value, found.end_value) == (value, end_value)
+
+
+@pytest.mark.parametrize("text", ["名额 15\n日后公布", "截至9月\n1、报名", "第3\n月份"])
+def test_a_line_break_outside_a_whole_date_still_ends_it(text: str) -> None:
+    assert all("\n" not in found.text for found in find_dates(text, date(2024, 8, 1)))
+
+
 @pytest.mark.parametrize(
     ("text", "clock"),
     [
