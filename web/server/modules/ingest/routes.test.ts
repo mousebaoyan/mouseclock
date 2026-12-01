@@ -3,7 +3,8 @@ import { beforeAll, expect, test } from "vitest";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import type { AttachmentFailureKind } from "../programs/schemas.ts";
-import { createCrawlerToken, takeWork } from "./service.ts";
+import { takeWork } from "./service.ts";
+import { createCrawlerToken } from "./tokens.ts";
 
 const api = testClient(app).api.v1.crawler;
 

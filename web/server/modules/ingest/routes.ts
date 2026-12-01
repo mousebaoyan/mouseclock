@@ -23,11 +23,10 @@ import {
   NoticeFailure,
   Usage,
 } from "./schemas.ts";
+import { recordExtraction } from "./extraction.ts";
 import {
-  crawlerTokenId,
   markRemoved,
   PURPOSES,
-  recordExtraction,
   recordListing,
   recordProbe,
   recordRun,
@@ -36,6 +35,7 @@ import {
   storeAttachmentFile,
   takeWork,
 } from "./service.ts";
+import { crawlerTokenId } from "./tokens.ts";
 
 // The crawler's side of api.md §6. Requests leave out what they don't have instead of sending
 // null, which is how the crawler's Pydantic models dump them; responses spell nulls out.

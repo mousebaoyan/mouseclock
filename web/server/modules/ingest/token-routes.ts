@@ -8,7 +8,7 @@ import {
   named,
   UnixSeconds,
 } from "../../platform/http.ts";
-import { createCrawlerToken, listCrawlerTokens, revokeCrawlerToken } from "./service.ts";
+import { createCrawlerToken, listCrawlerTokens, revokeCrawlerToken } from "./tokens.ts";
 
 // The owner's crawler tokens, in the system settings (design §6.2).
 
