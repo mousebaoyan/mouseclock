@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from crawler.crawl.contract import (
+    ExtractedProgram,
     ExtractionContext,
     ProgramCandidate,
     ReadAttachment,
@@ -16,6 +17,7 @@ from crawler.crawl.rounds import Attachment, NoticePage, StepError
 from crawler.extraction.chat import Chat
 from crawler.extraction.chat_test import completion
 from crawler.extraction.extract import (
+    TRIES,
     Extract,
     Kind,
     RoundSelection,
@@ -271,7 +273,9 @@ def answer(text: str) -> httpx.Response:
         (json.dumps({"programs": [selection() | {"college_id": 99}]}), "unknown_college"),
     ],
 )
-def test_invalid_selection_fails_the_entire_step_and_still_costs(text: str, code: str) -> None:
+def test_an_answer_unusable_every_time_fails_the_entire_step_and_still_costs(
+    text: str, code: str
+) -> None:
     usage: list[Usage] = []
 
     async def run() -> None:
@@ -286,7 +290,26 @@ def test_invalid_selection_fails_the_entire_step_and_still_costs(text: str, code
                 )
 
     asyncio.run(run())
-    assert [u.input_tokens for u in usage] == [100]
+    assert [u.input_tokens for u in usage] == [100] * TRIES
+
+
+def test_an_unusable_answer_is_asked_again() -> None:
+    answers = iter(["{}", json.dumps({"programs": [selection()]})])
+    usage: list[Usage] = []
+
+    async def run() -> list[ExtractedProgram]:
+        transport = httpx.MockTransport(lambda _: answer(next(answers)))
+        async with Chat("local-test", transport) as llm:
+            return await Extract(llm)(
+                "通知",
+                NoticePage("", "报名截止6月30日。", hyperlinks=(), attachments=[]),
+                context(),
+                usage,
+            )
+
+    [program] = asyncio.run(run())
+    assert program.fields.apply is not None
+    assert len(usage) == 2
 
 
 def test_missing_usage_is_not_reported_as_a_free_success() -> None:

@@ -87,6 +87,34 @@ def test_url_email_decimal_filename_and_list_punctuation() -> None:
     assert index.links["L1"].target == "https://apply.example.org/info_(camp)?a=1&b=2"
 
 
+def test_an_address_without_its_scheme_is_a_link() -> None:
+    text = (
+        "登录yz.whu.edu.cn报名\uff0c系统见yz.chsi.com.cn/tm。"
+        "邮箱office@cs.example.cn\uff0c附件报名表.docx。"
+    )
+    index = index_documents([Document(text)], published_on=PUBLISHED)
+    assert [link.target for link in index.links.values()] == [
+        "http://yz.whu.edu.cn",
+        "http://yz.chsi.com.cn/tm",
+    ]
+    assert index.emails["E1"].target == "office@cs.example.cn"
+
+
+def test_an_address_without_its_scheme_keeps_its_port_and_query() -> None:
+    text = "系统yz.example.edu.cn:8080/tm/login\uff0c或yz.example.edu.cn?school=123。"
+    index = index_documents([Document(text)], published_on=PUBLISHED)
+    assert [link.target for link in index.links.values()] == [
+        "http://yz.example.edu.cn:8080/tm/login",
+        "http://yz.example.edu.cn?school=123",
+    ]
+    assert len(index.sentences) == 1
+
+
+@pytest.mark.parametrize("text", ["报名入口apply.example.com.au。", "附件apply.example.cn.pdf。"])
+def test_a_name_going_on_past_the_domain_is_no_link(text: str) -> None:
+    assert not index_documents([Document(text)], published_on=PUBLISHED).links
+
+
 def test_literal_link_is_not_duplicated_and_punctuation_outside_anchor_splits() -> None:
     text = "https://apply.example.org/?。下一句\uff01\uff1f末句。"
     end = text.index("。")

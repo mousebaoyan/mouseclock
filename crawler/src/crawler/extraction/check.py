@@ -262,14 +262,11 @@ class Check:
     async def _extract_again(
         self, title: str, page: NoticePage, context: ExtractionContext, usage: list[Usage]
     ) -> list[ExtractedProgram]:
-        # The second model picks an unusable candidate now and then and gets it right when asked
-        # again (design §8.3).
-        for _ in range(2):
-            try:
-                return await self.extract(title, page, context, usage)
-            except StepError as error:
-                logger.warning("Extracting again failed: %s", error)
-        return []
+        try:
+            return await self.extract(title, page, context, usage)
+        except StepError as error:
+            logger.warning("Extracting again failed: %s", error)
+            return []
 
 
 def _key(program: ExtractedProgram | ProgramCandidate) -> tuple[int, int, str]:
