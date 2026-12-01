@@ -6,22 +6,25 @@ import { Select } from "~/components/ui/select";
 import { PER_PAGE } from "../../server/platform/paging.ts";
 
 // Pages of any list, as links that keep the rest of the address, so a page can be shared.
-// `prefix` tells apart two lists on one page, such as "school_".
+// `prefix` tells apart two lists on one page, such as "school_"; `sizes` are the page sizes to
+// pick from, the API's unless the list pages itself.
 export function Pagination({
   total,
   page,
   perPage,
   prefix = "",
+  sizes = PER_PAGE,
 }: {
   total: number;
   page: number;
   perPage: number;
   prefix?: string;
+  sizes?: readonly number[];
 }) {
   const [search] = useSearchParams();
   const navigate = useNavigate();
   // A short list needs no pages, unless the address asks for one past its end.
-  if (total <= PER_PAGE[0] && page === 1) return null;
+  if (total <= sizes[0] && page === 1) return null;
   const pages = Math.ceil(total / perPage);
   function href(to: { page: number; perPage?: number }) {
     const params = new URLSearchParams(search);
@@ -70,7 +73,7 @@ export function Pagination({
         aria-label="每页条数"
         value={String(perPage)}
         onValueChange={(value) => void navigate(href({ page: 1, perPage: Number(value) }))}
-        options={PER_PAGE.map((n) => ({ value: String(n), label: `每页 ${n} 条` }))}
+        options={sizes.map((n) => ({ value: String(n), label: `每页 ${n} 条` }))}
         className="h-8 w-auto text-[13px] pointer-coarse:h-10"
       />
     </nav>

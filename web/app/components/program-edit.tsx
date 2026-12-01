@@ -8,6 +8,7 @@ import { DEGREES, fieldLabel, formatValue, MODES } from "../fields.ts";
 import { TIME_HINT, timeText } from "../time.ts";
 import { Field, FormMessage } from "./form.tsx";
 import { PROGRAM_KINDS, Tag } from "./tags.tsx";
+import { ChevronDown } from "./icons.tsx";
 import { DateTime } from "./time.tsx";
 import { Button, buttonVariants } from "./ui/button.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
@@ -337,26 +338,23 @@ export function EditHistory({
           </div>
         </Form>
       )}
-      <ol className="relative space-y-4 border-l pl-5">
+      <ol className="relative space-y-1 border-l pl-5">
         {entries.map((entry) =>
           "review" in entry ? (
             <li key={`review-${entry.at}`} className="relative text-sm">
               <span
                 aria-hidden="true"
-                className="absolute top-1.5 -left-[24.5px] size-2 rounded-full border-2 border-card bg-tag-red ring-1 ring-tag-red"
+                className="absolute top-3 -left-[24.5px] size-2 rounded-full border-2 border-card bg-tag-red ring-1 ring-tag-red"
               />
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-medium">{entry.review.by.display_name}</span>
-                <span className="text-muted-foreground">
-                  复核了争议：{entry.review.result === "corrected" ? "已改正" : "确认没错"}
-                </span>
-                <span className="text-xs text-subtle-foreground">
-                  <DateTime value={entry.review.at} />
-                </span>
-              </p>
-              <p className="mt-1.5 text-[13px] text-muted-foreground wrap-anywhere">
-                说明：{entry.review.note}
-              </p>
+              <details className="group/entry">
+                <EntryLine at={entry.review.at}>
+                  <span className="font-medium">{entry.review.by.display_name}</span> 复核了争议：
+                  {entry.review.result === "corrected" ? "已改正" : "确认没错"}
+                </EntryLine>
+                <p className="pt-1 pb-2 text-[13px] text-muted-foreground wrap-anywhere">
+                  说明：{entry.review.note}
+                </p>
+              </details>
             </li>
           ) : (
             <EditEntry
@@ -396,59 +394,112 @@ function EditEntry({
     <li className="relative text-sm">
       <span
         aria-hidden="true"
-        className="absolute top-1.5 -left-[24.5px] size-2 rounded-full border-2 border-card bg-input ring-1 ring-input"
+        className="absolute top-3 -left-[24.5px] size-2 rounded-full border-2 border-card bg-input ring-1 ring-input"
       />
-      <EditSummary edit={edit} thisYear={thisYear} />
-      {(canEdit || canAdmin) && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {canEdit && !edit.reverted && (
-            <Form method="post" preventScrollReset>
-              <input type="hidden" name="intent" value="revert" />
-              <input type="hidden" name="edit_id" value={edit.id} />
-              <Button variant="ghost" size="xs" disabled={busy} className="-ml-2">
-                撤销此修改
-              </Button>
-            </Form>
-          )}
-          {/* Once a person, at their latest edit. */}
-          {canAdmin && latestOfUser && (
-            <Link
-              to={`?revoke=${edit.user.id}#edits`}
-              replace
-              preventScrollReset
-              className={buttonVariants({
-                variant: "ghost",
-                size: "xs",
-                className: "text-destructive hover:text-destructive",
-              })}
-            >
-              撤销此人的全部修改
-            </Link>
-          )}
-        </div>
-      )}
+      <EditDetails edit={edit} thisYear={thisYear}>
+        {(canEdit || canAdmin) && (
+          <div className="flex flex-wrap gap-1">
+            {canEdit && !edit.reverted && (
+              <Form method="post" preventScrollReset>
+                <input type="hidden" name="intent" value="revert" />
+                <input type="hidden" name="edit_id" value={edit.id} />
+                <Button variant="ghost" size="xs" disabled={busy} className="-ml-2">
+                  撤销此修改
+                </Button>
+              </Form>
+            )}
+            {/* Once a person, at their latest edit. */}
+            {canAdmin && latestOfUser && (
+              <Link
+                to={`?revoke=${edit.user.id}#edits`}
+                replace
+                preventScrollReset
+                className={buttonVariants({
+                  variant: "ghost",
+                  size: "xs",
+                  className: "text-destructive hover:text-destructive",
+                })}
+              >
+                撤销此人的全部修改
+              </Link>
+            )}
+          </div>
+        )}
+      </EditDetails>
     </li>
   );
 }
 
-// Who changed which field and when, what it was and became, and why: an edit as a program's
-// history and the site's list both show it.
-export function EditSummary({ edit, thisYear }: { edit: Edit; thisYear: number }) {
+// An edit as a program's history and the site's list show it: closed, one line of who changed
+// what and when; open, what it was and became, and why. The site's list names the program, with
+// a link to its history; `children` are what may be done to the edit.
+export function EditDetails({
+  edit,
+  thisYear,
+  program,
+  children,
+}: {
+  edit: Edit;
+  thisYear: number;
+  program?: { id: number; name: string; school: string; college: string };
+  children?: ReactNode;
+}) {
+  return (
+    <details className="group/entry">
+      <EntryLine at={edit.created_at}>
+        <span className="font-medium">{edit.user.display_name}</span>{" "}
+        {edit.reverts_id === null ? "修改了" : "撤销了"}
+        {program && (
+          <>
+            {" "}
+            <Link to={`/programs/${program.id}#edits`} className="link">
+              {program.name}
+            </Link>{" "}
+            的
+          </>
+        )}
+        {fieldLabel(edit.field)}
+        {edit.reverts_id !== null && "的修改"}
+        {edit.reverted && (
+          <Tag color="gray" className="ml-2">
+            已撤销
+          </Tag>
+        )}
+      </EntryLine>
+      <div className="space-y-1.5 pt-1 pb-2">
+        <p className="text-xs text-subtle-foreground">
+          {program && `${program.school} ${program.college}　`}#{edit.id}
+          {edit.reverts_id !== null && `　撤销的是 #${edit.reverts_id}`}
+          {edit.via === "agent" && "　通过 Agent"}
+        </p>
+        <EditChange edit={edit} thisYear={thisYear} />
+        {children}
+      </div>
+    </details>
+  );
+}
+
+// An entry of the history, closed: what happened, when, and a mark that it opens. A link in it
+// opens the link, not the entry. Phones put when beneath, leaving the line its width.
+function EntryLine({ at, children }: { at: number; children: ReactNode }) {
+  return (
+    <summary className="-mx-2 flex cursor-pointer list-none flex-wrap items-start gap-x-3 gap-y-0.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent/60 focus-visible:ring-3 focus-visible:ring-ring/25 [&::-webkit-details-marker]:hidden">
+      <span className="min-w-0 flex-1 text-pretty text-muted-foreground [&>.font-medium]:text-foreground">
+        {children}
+      </span>
+      <span className="shrink-0 text-xs leading-5 text-subtle-foreground tabular-nums max-sm:order-last max-sm:basis-full">
+        <DateTime value={at} />
+      </span>
+      <ChevronDown className="mt-0.5 size-4 shrink-0 text-subtle-foreground transition-transform duration-200 group-open/entry:rotate-180" />
+    </summary>
+  );
+}
+
+// What an edit changed, and why.
+function EditChange({ edit, thisYear }: { edit: Edit; thisYear: number }) {
   return (
     <>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-medium">{edit.user.display_name}</span>
-        <span className="text-muted-foreground">
-          {edit.reverts_id === null ? "修改了" : `撤销了 #${edit.reverts_id} 的`}
-          {fieldLabel(edit.field)}
-        </span>
-        {edit.reverted && <Tag color="gray">已撤销</Tag>}
-        <span className="text-xs text-subtle-foreground">
-          #{edit.id}　<DateTime value={edit.created_at} />
-          {edit.via === "agent" && "　通过 Agent"}
-        </span>
-      </p>
-      <div className="mt-1.5 grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-xl bg-muted/70 px-3 py-2 text-[13px] leading-relaxed">
+      <div className="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2 gap-y-1 rounded-xl bg-muted/70 px-3 py-2 text-[13px] leading-relaxed">
         <span className="text-muted-foreground">修改前</span>
         <span
           className={cn(
@@ -462,7 +513,7 @@ export function EditSummary({ edit, thisYear }: { edit: Edit; thisYear: number }
         <span className="wrap-anywhere">{formatValue(edit.field, edit.new_value, thisYear)}</span>
       </div>
       {edit.reason !== null && (
-        <p className="mt-1.5 text-[13px] text-muted-foreground wrap-anywhere">
+        <p className="text-[13px] text-muted-foreground wrap-anywhere">
           {edit.feedback_id !== null && (
             <>
               照

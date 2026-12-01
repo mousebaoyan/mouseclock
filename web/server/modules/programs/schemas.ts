@@ -195,7 +195,10 @@ export const ExpectedNotice = z
     college: z.object({
       id: Int,
       name: z.string(),
-      school: z.object({ name: z.string() }),
+      school: z.object({
+        name: z.string(),
+        logo: z.string().nullable().openapi({ description: "校徽的地址，没有为空" }),
+      }),
     }),
     kind: Kind,
     published: MonthValue.openapi({ description: "预计发通知的旬" }),

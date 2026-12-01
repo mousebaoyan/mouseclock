@@ -1,8 +1,7 @@
 import type { InferResponseType } from "hono/client";
-import { Link } from "react-router";
 import { Empty, Page, Panel } from "~/components/page";
 import { Pagination } from "~/components/pagination";
-import { EditSummary } from "~/components/program-edit";
+import { EditDetails } from "~/components/program-edit";
 import { apiContext, readApi, type createApi } from "../api.server.ts";
 import { beijingYear } from "../../server/modules/programs/time.ts";
 import type { Route } from "./+types/edits.ts";
@@ -37,16 +36,8 @@ export default function RecentEdits({ loaderData }: Route.ComponentProps) {
         <Panel flush>
           <ol className="divide-y">
             {edits.items.map((edit) => (
-              <li key={edit.id} className="px-4 py-4 text-sm sm:px-5">
-                <p className="mb-2 text-pretty">
-                  <Link to={`/programs/${edit.program.id}#edits`} className="link">
-                    <span className="text-muted-foreground">
-                      {edit.program.school} {edit.program.college}
-                    </span>
-                    <span className="ml-2 font-medium">{edit.program.name}</span>
-                  </Link>
-                </p>
-                <EditSummary edit={edit} thisYear={thisYear} />
+              <li key={edit.id} className="px-4 py-1.5 text-sm sm:px-5">
+                <EditDetails edit={edit} thisYear={thisYear} program={edit.program} />
               </li>
             ))}
           </ol>

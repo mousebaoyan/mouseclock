@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import { db } from "../../platform/db.ts";
 import type { Kind, TimeValue } from "./schemas.ts";
+import { logoOf } from "./service.ts";
 import { beijingDay, deadlineDay } from "./time.ts";
 
 // The table lists this many, the earliest from a week ago on (design §9.5).
@@ -83,6 +84,7 @@ export async function expectedNotices(cohort: number, college: number | undefine
       "c.id as college_id",
       "c.name as college_name",
       "s.name as school_name",
+      logoOf("s.id").as("school_logo"),
     ])
     .orderBy("e.published_on")
     .orderBy("e.id");
@@ -96,7 +98,7 @@ export async function expectedNotices(cohort: number, college: number | undefine
     college: {
       id: row.college_id,
       name: row.college_name,
-      school: { name: row.school_name },
+      school: { name: row.school_name, logo: row.school_logo },
     },
     kind: row.kind,
     published: aYearOn(row.published_on),

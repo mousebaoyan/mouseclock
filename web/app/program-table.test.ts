@@ -173,16 +173,20 @@ test("sorting by subscribers puts the most first, and those with as many by dead
   expect(ids("sort=subscribers", programs)).toEqual([1, 3, 2]);
 });
 
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
 test("pages hold the chosen number of rows, and a page past the end shows the last", () => {
   const programs = Array.from({ length: 45 }, (_, i) => program(i + 1));
   const view = (params: string) =>
     tableView(programs, readFilters(new URLSearchParams(params)), NOW);
-  expect(view("").programs).toHaveLength(20);
-  expect(view("page=3")).toMatchObject({ total: 45, page: 3 });
-  expect(view("page=3").programs.map((p) => p.id)).toEqual([41, 42, 43, 44, 45]);
-  expect(view("page=9").page).toBe(3);
-  expect(view("per_page=50").programs).toHaveLength(45);
-  expect(view("per_page=7").programs).toHaveLength(20);
+  expect(view("").programs).toHaveLength(24);
+  expect(view("page=2")).toMatchObject({ total: 45, page: 2 });
+  expect(view("page=2").programs.map((p) => p.id)).toEqual(range(25, 45));
+  expect(view("page=9").page).toBe(2);
+  expect(view("per_page=48").programs).toHaveLength(45);
+  // The API's sizes leave a gap in the last row of cards.
+  expect(view("per_page=20").programs).toHaveLength(24);
 });
 
 test("the region and direction choices come from the whole cohort, not just what matched", () => {

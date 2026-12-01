@@ -14,6 +14,7 @@ import { Dropdown, menuItem } from "~/components/disclosure";
 import { Field, FormMessage } from "~/components/form";
 import { Ellipsis, ExternalLink } from "~/components/icons";
 import { Facts, Page, Panel } from "~/components/page";
+import { CollegeLink } from "~/components/college-link";
 import { SchoolLogo } from "~/components/school-logo";
 import { FeedbackForm, FeedbackLink, WaitingFeedback, type Feedback } from "~/components/feedback";
 import { MembersOnly } from "~/components/members-only";
@@ -189,12 +190,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
       logo={<SchoolLogo school={school} size="lg" />}
       meta={
         <>
-          <Link
-            to={`/colleges/${college.id}`}
-            className="touch-target link break-keep wrap-anywhere"
-          >
-            {school.name} {college.name}
-          </Link>
+          <CollegeLink school={school} college={college} />
           <TierTag tier={school.tier} />
           <span>{program.cohort} 届</span>
           <KindTag kind={program.kind} />

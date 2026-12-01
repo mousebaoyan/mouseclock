@@ -2,8 +2,10 @@ import type { z } from "@hono/zod-openapi";
 import { Link } from "react-router";
 import type { ExpectedNotice } from "../../server/modules/programs/schemas.ts";
 import { formatTime } from "../../server/modules/programs/time.ts";
+import { CollegeLink } from "./college-link.tsx";
 import { Panel } from "./page.tsx";
 import { Missing } from "./program.tsx";
+import { SchoolLogo } from "./school-logo.tsx";
 import { KindTag } from "./tags.tsx";
 import { Table, Td, Tr } from "./ui/table.tsx";
 
@@ -33,8 +35,8 @@ export function ExpectedNotices({
         {expected.map((item) => (
           <Tr key={key(item)}>
             {withCollege && (
-              <Td>
-                <CollegeLink college={item.college} />
+              <Td className="text-left">
+                <College college={item.college} />
               </Td>
             )}
             <Td>
@@ -52,7 +54,7 @@ export function ExpectedNotices({
         {expected.map((item) => (
           <li key={key(item)} className="px-4 py-3 text-sm sm:px-5">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              {withCollege && <CollegeLink college={item.college} />}
+              {withCollege && <College college={item.college} />}
               <KindTag kind={item.kind} />
             </div>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
@@ -72,11 +74,12 @@ export function ExpectedNotices({
   );
 }
 
-function CollegeLink({ college }: { college: Expected["college"] }) {
+function College({ college }: { college: Expected["college"] }) {
   return (
-    <Link to={`/colleges/${college.id}`} className="link font-medium">
-      {college.school.name} {college.name}
-    </Link>
+    <span className="flex items-center gap-2.5">
+      <SchoolLogo school={college.school} size="sm" />
+      <CollegeLink school={college.school} college={college} className="font-medium" />
+    </span>
   );
 }
 
