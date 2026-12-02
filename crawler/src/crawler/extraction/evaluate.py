@@ -15,11 +15,10 @@ from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 from crawler.crawl.contract import ExtractionContext
 from crawler.crawl.fetch import Fetcher, FetchError
 from crawler.crawl.rounds import NoticePage, StepError
-from crawler.extraction.chat import MODEL, Chat, Completion
+from crawler.extraction.chat import API_URL, MODEL, Chat, Completion
 from crawler.extraction.diagnostics import date_coverage
-from crawler.extraction.extract import RoundSelection, prepare, resolve_programs
+from crawler.extraction.extract import Extract
 from crawler.extraction.metrics import Evaluation
-from crawler.extraction.numbered import SelectionError
 from crawler.extraction.pages import Page, PageError, read_page
 from crawler.extraction.schema import Extraction, Notice, Program
 from crawler.parse.indexing import Document
@@ -27,16 +26,78 @@ from crawler.parse.indexing import Document
 CONCURRENCY = 3
 
 
-class Result(BaseModel):
-    response: Completion | None = None
+class Answer(BaseModel):
+    notice: str
+    url: str
+    request: dict[str, JsonValue]
+    response: Completion
     elapsed_seconds: float
     observed_at: datetime
-    error: str | None = None
 
 
-class CachedCall(BaseModel):
-    call: dict[str, JsonValue]
-    result: Result
+def _identity(notice: str, url: str, request: dict[str, JsonValue]) -> str:
+    return json.dumps([notice, url, request], ensure_ascii=False, sort_keys=True)
+
+
+class Calls:
+    """A run's calls to the model, the answers kept in a file by the notice and the request they
+    answered: two notices can send the same request, a notice posted in two columns."""
+
+    def __init__(self, llm: Chat, path: Path, *, reuse_only: bool) -> None:
+        self.llm = llm
+        self.path = path
+        self.reuse_only = reuse_only
+        self.kept: dict[str, list[Answer]] = {}
+        if path.exists():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                answer = Answer.model_validate_json(line)
+                key = _identity(answer.notice, answer.url, answer.request)
+                self.kept.setdefault(key, []).append(answer)
+        self.answers: list[Answer] = []
+        # Calls that got no answer may still have cost, and took their time all the same.
+        self.unanswered_seconds: list[float] = []
+
+
+class Replay:
+    """One notice's calls: asked the same again, as extraction is after an unusable answer, it
+    gives the next answer kept for the notice."""
+
+    def __init__(self, calls: Calls, notice: str) -> None:
+        self.calls = calls
+        self.notice = notice
+        self.asked = Counter[str]()
+
+    async def generate(self, payload: dict[str, JsonValue]) -> Completion:
+        calls = self.calls
+        request = calls.llm.body(payload)
+        key = _identity(self.notice, API_URL, request)
+        n = self.asked[key]
+        self.asked[key] += 1
+        kept = calls.kept.get(key, [])
+        if n < len(kept):
+            answer = kept[n]
+        elif calls.reuse_only:
+            raise ValueError("response_cache_missing")
+        else:
+            observed_at = datetime.now(UTC)
+            start = perf_counter()
+            try:
+                response = await calls.llm.generate(payload)
+            except StepError:
+                calls.unanswered_seconds.append(perf_counter() - start)
+                raise
+            answer = Answer(
+                notice=self.notice,
+                url=API_URL,
+                request=request,
+                response=response,
+                elapsed_seconds=perf_counter() - start,
+                observed_at=observed_at,
+            )
+            with calls.path.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write(answer.model_dump_json() + "\n")
+        calls.answers.append(answer)
+        return answer.response
 
 
 class Options(BaseModel):
@@ -71,10 +132,8 @@ def colleges_by_school(path: Path) -> dict[str, list[dict[str, JsonValue]]]:
     return schools
 
 
-def cost_credits(result: Result, *, off_peak: bool = False) -> float | None:
-    if result.response is None:
-        return None
-    usage = result.response.usage
+def cost_credits(response: Completion, *, off_peak: bool = False) -> float | None:
+    usage = response.usage
     hit = usage.prompt_tokens_details.cached_tokens if usage.prompt_tokens_details else None
     if hit is None:
         return None
@@ -88,34 +147,36 @@ def cost_credits(result: Result, *, off_peak: bool = False) -> float | None:
 
 
 def summarize(
-    results: list[Result], evaluation: Evaluation, off_peak: bool
+    calls: Calls, failures: list[str], evaluation: Evaluation, off_peak: bool
 ) -> dict[str, JsonValue]:
     report = evaluation.report()
-    usages = [r.response.usage for r in results if r.response]
+    usages = [a.response.usage for a in calls.answers]
     hits = [
         u.prompt_tokens_details.cached_tokens if u.prompt_tokens_details else None for u in usages
     ]
     inputs = sum(u.prompt_tokens for u in usages)
     known_hits = sum(n for n in hits if n is not None)
-    costs = [cost_credits(r, off_peak=off_peak) for r in results]
+    costs = [cost_credits(a.response, off_peak=off_peak) for a in calls.answers]
+    unknown_costs = sum(c is None for c in costs) + len(calls.unanswered_seconds)
+    seconds = [a.elapsed_seconds for a in calls.answers] + calls.unanswered_seconds
     report.update(
         {
-            "calls": len(results),
-            "failures": sum(r.error is not None for r in results),
-            "failure_types": dict[str, JsonValue](Counter(r.error for r in results if r.error)),
+            "calls": len(seconds),
+            "failures": len(failures),
+            "failure_types": dict[str, JsonValue](Counter(failures)),
             "known_usage_calls": len(usages),
             "input_tokens": inputs,
             "output_tokens": sum(u.completion_tokens for u in usages),
             "cache_hit_tokens": known_hits,
             "cache_hit_rate": known_hits / inputs
-            if inputs and len(usages) == len(results) and all(n is not None for n in hits)
+            if inputs and not calls.unanswered_seconds and all(n is not None for n in hits)
             else None,
             "estimated_total_credits": sum(c for c in costs if c is not None)
-            if all(c is not None for c in costs)
+            if unknown_costs == 0
             else None,
             "known_estimated_credits": sum(c for c in costs if c is not None),
-            "unknown_cost_calls": sum(c is None for c in costs),
-            "mean_seconds": mean(r.elapsed_seconds for r in results) if results else None,
+            "unknown_cost_calls": unknown_costs,
+            "mean_seconds": mean(seconds) if seconds else None,
         }
     )
     return report
@@ -181,23 +242,16 @@ async def evaluate(options: Options) -> int:
     print(f"pages_ready={len(pages)}/{len(selected)} failures={len(errors)}", flush=True)
     if options.prepare_only or errors:
         return int(bool(errors))
-    records_path = options.output / "calls.jsonl"
-    cache: dict[str, Result] = {}
-    if records_path.exists():
-        for line in records_path.read_text(encoding="utf-8").splitlines():
-            entry = CachedCall.model_validate_json(line)
-            if (
-                entry.result.response is not None
-                and entry.result.response.finished
-                and entry.result.error is None
-            ):
-                cache[json.dumps(entry.call, sort_keys=True)] = entry.result
     evaluation = Evaluation()
-    results: list[Result] = []
+    failures: list[str] = []
+    done = 0
+    # No more notices at a time than the client has calls in flight, so a call's time is its own.
     semaphore = asyncio.Semaphore(CONCURRENCY)
-    async with Chat(key or "") as llm:
+    async with Chat(key or "", concurrency=CONCURRENCY) as chat:
+        calls = Calls(chat, options.output / "answers.jsonl", reuse_only=options.reuse_only)
 
         async def run(notice: Notice) -> None:
+            nonlocal done
             context = ExtractionContext.model_validate(
                 {
                     "published_on": notice.published_on,
@@ -206,43 +260,20 @@ async def evaluate(options: Options) -> int:
                 }
             )
             page = pages[notice.url]
-            call, index = prepare(
-                notice.title,
-                NoticePage("", page.text, hyperlinks=page.hyperlinks, attachments=[]),
-                context,
-            )
-            identity = json.dumps(call, sort_keys=True)
-            result = cache.get(identity)
-            if result is None:
-                if options.reuse_only:
-                    raise ValueError("response_cache_missing")
-                async with semaphore:
-                    start = perf_counter()
-                    result = Result(elapsed_seconds=0, observed_at=datetime.now(UTC))
-                    try:
-                        result.response = await llm.generate(call)
-                    except StepError as error:
-                        result.error = error.detail
-                    result.elapsed_seconds = perf_counter() - start
-                if (
-                    result.error is None
-                    and result.response is not None
-                    and result.response.finished
-                ):
-                    with records_path.open("a", encoding="utf-8", newline="\n") as stream:
-                        stream.write(CachedCall(call=call, result=result).model_dump_json() + "\n")
-            # Only provider results are cached; selection restoration always runs again.
-            result = result.model_copy()
             prediction: Extraction | None = None
-            if result.error is None and result.response is not None:
+            error: str | None = None
+            async with semaphore:
                 try:
-                    programs = resolve_programs(
-                        RoundSelection.model_validate_json(
-                            result.response.output_text(), strict=True
-                        ),
-                        index,
+                    programs = await Extract(Replay(calls, notice.url))(
+                        notice.title,
+                        NoticePage("", page.text, hyperlinks=page.hyperlinks, attachments=[]),
                         context,
+                        [],
                     )
+                except StepError as failure:
+                    error = failure.detail or failure.failure
+                    failures.append(error)
+                else:
                     names = {c.id: c.name for c in context.colleges}
                     prediction = Extraction(
                         programs=[
@@ -257,13 +288,9 @@ async def evaluate(options: Options) -> int:
                             for p in programs
                         ]
                     )
-                except (SelectionError, ValidationError) as error:
-                    result.error = type(error).__name__
-                except StepError as error:
-                    result.error = error.detail
             evaluation.add(notice, prediction, page.text)
-            results.append(result)
-            print(f"done={len(results)}/{len(selected)} error={result.error or 'none'}", flush=True)
+            done += 1
+            print(f"done={done}/{len(selected)} error={error or 'none'}", flush=True)
 
         await asyncio.gather(*(run(n) for n in selected))
     report: dict[str, JsonValue] = {
@@ -272,11 +299,11 @@ async def evaluate(options: Options) -> int:
         "date_coverage": coverage,
         "scope": "First ingestion; colleges from sources.csv; no existing projects or attachments",
         "billing_period": "off_peak" if options.off_peak else "peak",
-        "experiments": {MODEL: summarize(results, evaluation, options.off_peak)},
+        "experiments": {MODEL: summarize(calls, failures, evaluation, options.off_peak)},
     }
     write_json(options.output / "report.json", report)
     (options.output / "report.md").write_text(markdown(report), encoding="utf-8", newline="\n")
-    return int(any(r.error for r in results))
+    return int(bool(failures))
 
 
 def main() -> None:

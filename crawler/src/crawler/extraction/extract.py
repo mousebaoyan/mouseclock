@@ -1,6 +1,6 @@
 import logging
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, ValidationError
 
@@ -13,7 +13,7 @@ from crawler.crawl.contract import (
     Usage,
 )
 from crawler.crawl.rounds import NoticePage, StepError
-from crawler.extraction.chat import Chat, make_request
+from crawler.extraction.chat import Completion, make_request
 from crawler.extraction.numbered import (
     SelectedFields,
     SelectionError,
@@ -172,8 +172,14 @@ def resolve_programs(
     return programs
 
 
+class Model(Protocol):
+    """The platform's client, or the evaluation's replay in front of it."""
+
+    async def generate(self, payload: dict[str, JsonValue]) -> Completion: ...
+
+
 class Extract:
-    def __init__(self, llm: Chat) -> None:
+    def __init__(self, llm: Model) -> None:
         self.llm = llm
 
     async def __call__(
