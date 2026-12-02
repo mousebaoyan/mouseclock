@@ -1,32 +1,26 @@
 import { hc, type InferResponseType } from "hono/client";
-import { data } from "react-router";
 import type { ApiType } from "../server/app.ts";
+import { readApi, readIfMember } from "./api.ts";
 
 type Api = ReturnType<typeof hc<ApiType>>;
 type TableData = InferResponseType<Api["programs"]["$get"], 200>;
+type Subscriptions = InferResponseType<Api["me"]["subscriptions"]["$get"], 200>;
+type Applications = InferResponseType<Api["me"]["applications"]["$get"], 200>;
+type Expected = InferResponseType<Api["programs"]["expected"]["$get"], 200>;
 
 // The programs one subscribes to, for 已订阅 on their cards; none for guests and frozen accounts.
 export async function subscribedTo(api: Api) {
-  const res = await api.me.subscriptions.$get();
-  if (res.status === 200) return (await res.json()).programs.map((p) => p.id);
-  const { error } = await res.json();
-  if (error.code === "login_required" || error.code === "member_frozen") return [];
-  throw data(error.message, { status: res.status });
+  const subscriptions = await readIfMember<Subscriptions>(await api.me.subscriptions.$get());
+  return subscriptions?.programs.map((p) => p.id) ?? [];
 }
 
 // One's records of applying, by program, for its page to change it and the note; none for guests
 // and frozen accounts.
 export async function applicationsOf(api: Api) {
-  const res = await api.me.applications.$get({ query: {} });
-  if (res.status === 200) {
-    const { applications } = await res.json();
-    return Object.fromEntries(
-      applications.map(({ program, stage, note }) => [program.id, { stage, note }]),
-    );
-  }
-  const { error } = await res.json();
-  if (error.code === "login_required" || error.code === "member_frozen") return {};
-  throw data(error.message, { status: res.status });
+  const mine = await readIfMember<Applications>(await api.me.applications.$get({ query: {} }));
+  return Object.fromEntries(
+    (mine?.applications ?? []).map(({ program, stage, note }) => [program.id, { stage, note }]),
+  );
 }
 
 // The cards show only how far each went, not the notes.
@@ -38,9 +32,8 @@ export async function stagesOf(api: Api) {
 
 // What the cohort may put out next, for the table without filters (design §9.5).
 export async function expectedIn(api: Api, cohort: string) {
-  const res = await api.programs.expected.$get({ query: { cohort } });
-  if (res.status !== 200) throw data((await res.json()).error.message, { status: res.status });
-  return (await res.json()).expected;
+  return (await readApi<Expected>(await api.programs.expected.$get({ query: { cohort } })))
+    .expected;
 }
 
 // The browser keeps the whole cohort and filters, sorts and pages it itself (design §14). It asks
@@ -59,9 +52,7 @@ const KEEP_MS = 5 * 60_000;
 export async function keptTable(cohort: string, now: number) {
   if (kept?.cohort !== cohort || now - kept.at > KEEP_MS) {
     const api = hc<ApiType>("/api/v1");
-    const res = await api.programs.$get({ query: { cohort } });
-    if (res.status !== 200) throw data((await res.json()).error.message, { status: res.status });
-    const table = await res.json();
+    const table = await readApi<TableData>(await api.programs.$get({ query: { cohort } }));
     const [subscribed, stages, expected] = await Promise.all([
       subscribedTo(api),
       stagesOf(api),

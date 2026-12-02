@@ -1,7 +1,8 @@
 import type { InferResponseType } from "hono/client";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
 import { formText } from "../admin.server.ts";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import { Field, FormMessage } from "../components/form.tsx";
 import { Page, Panel } from "../components/page.tsx";
 import { DateTime } from "../components/time.tsx";

@@ -6,7 +6,8 @@ import { Pagination } from "~/components/pagination";
 import { Tag } from "~/components/tags";
 import { DateTime } from "~/components/time";
 import { formText } from "../admin.server.ts";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import type { Route } from "./+types/messages.ts";
 
 type Messages = InferResponseType<ReturnType<typeof createApi>["messages"]["$get"], 200>;

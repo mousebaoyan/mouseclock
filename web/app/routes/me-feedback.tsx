@@ -9,7 +9,8 @@ import { DateTime } from "~/components/time";
 import { Button } from "~/components/ui/button";
 import { beijingYear } from "../../server/modules/programs/time.ts";
 import { formText } from "../admin.server.ts";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import type { Route } from "./+types/me-feedback.ts";
 
 type Page = InferResponseType<ReturnType<typeof createApi>["me"]["feedback"]["$get"], 200>;

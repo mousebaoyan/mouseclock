@@ -5,7 +5,8 @@ import { Page } from "~/components/page";
 import { Tag } from "~/components/tags";
 import { DateTime } from "~/components/time";
 import { beijingYear } from "../../server/modules/programs/time.ts";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import type { Route } from "./+types/feedback.ts";
 
 type Feedback = InferResponseType<ReturnType<typeof createApi>["feedback"][":id"]["$get"], 200>;

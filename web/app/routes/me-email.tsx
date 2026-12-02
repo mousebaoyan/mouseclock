@@ -4,7 +4,8 @@ import { FormMessage } from "~/components/form";
 import { Panel } from "~/components/page";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import type { Route } from "./+types/me-email.ts";
 
 type Api = ReturnType<typeof createApi>;

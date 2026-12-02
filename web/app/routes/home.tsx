@@ -11,7 +11,8 @@ import { TIER_FILTERS } from "~/tiers";
 import { Segmented } from "~/components/ui/segmented";
 import { MultiSelect, Select } from "~/components/ui/select";
 import { SITE_DESCRIPTION, SITE_NAME } from "../../server/platform/site.ts";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import {
   cohortOf,
   type Filters as TableFilters,

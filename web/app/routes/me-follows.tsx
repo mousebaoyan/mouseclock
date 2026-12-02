@@ -5,7 +5,8 @@ import { Group, List, Row } from "~/components/list";
 import { Empty } from "~/components/page";
 import { SchoolLogo } from "~/components/school-logo";
 import { REQUEST_STATUSES, Tag } from "~/components/tags";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import { currentCohort } from "../time.ts";
 import type { Route } from "./+types/me-follows.ts";
 
