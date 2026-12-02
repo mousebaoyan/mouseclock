@@ -165,10 +165,13 @@ class Chat:
         )
         return result
 
+    def body(self, payload: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        return {**payload, "model": self.model}
+
     async def _post(self, payload: dict[str, JsonValue]) -> tuple[httpx.Response, float]:
         started = time.monotonic()
         try:
-            response = await self.client.post(API_URL, json={**payload, "model": self.model})
+            response = await self.client.post(API_URL, json=self.body(payload))
         except httpx.HTTPError as error:
             raise StepError("error", f"模型调用失败: {type(error).__name__}") from error
         return response, time.monotonic() - started

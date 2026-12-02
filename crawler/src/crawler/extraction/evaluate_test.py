@@ -1,6 +1,8 @@
 import asyncio
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
+from itertools import count
 from pathlib import Path
 
 import httpx
@@ -9,11 +11,10 @@ from pydantic import JsonValue, TypeAdapter
 
 from crawler.crawl.contract import Contacts, Evidence, ExtractedProgram, ExtractionContext
 from crawler.crawl.fetch import Fetcher
-from crawler.crawl.rounds import NoticePage
-from crawler.extraction.chat import MODEL, Chat, Completion, CompletionUsage, PromptDetails
+from crawler.extraction.chat import MODEL, Chat, Completion
 from crawler.extraction.chat_test import completion as answer
-from crawler.extraction.evaluate import CachedCall, Options, Result, cost_credits, evaluate
-from crawler.extraction.extract import RoundSelection, prepare
+from crawler.extraction.evaluate import Answer, Calls, Options, Replay, cost_credits, evaluate
+from crawler.extraction.extract import TRIES, RoundSelection
 from crawler.extraction.metrics import Evaluation, pair_programs
 from crawler.extraction.numbered import SelectedFields
 from crawler.extraction.pages import Page, read_page, save_page
@@ -25,17 +26,6 @@ def sources(path: Path) -> Path:
     result = path / "sources.csv"
     result.write_text("school,college\nExample University,Computer Science\n", encoding="utf-8")
     return result
-
-
-def make_call(item: Notice, text: str) -> dict[str, JsonValue]:
-    context = ExtractionContext.model_validate(
-        {
-            "published_on": item.published_on,
-            "colleges": [{"id": 1, "name": "Computer Science"}],
-            "programs": [],
-        }
-    )
-    return prepare(item.title, NoticePage("", text, hyperlinks=(), attachments=[]), context)[0]
 
 
 def completion(content: str) -> dict[str, JsonValue]:
@@ -184,46 +174,7 @@ def test_evidence_only_ignores_whitespace() -> None:
     assert (metric.quotes, metric.missing_quotes) == (4, 2)
 
 
-def test_reuse_only_uses_cached_body_and_response_without_network(tmp_path: Path) -> None:
-    item = notice()
-    dataset = tmp_path / "labels.json"
-    dataset.write_text(TypeAdapter(list[Notice]).dump_json([item]).decode(), encoding="utf-8")
-    text = "报名截止6月30日24时。"
-    save_page(
-        Page(
-            url=item.url, final_url=item.url, text=text, fetched_at=datetime(2026, 5, 1, tzinfo=UTC)
-        ),
-        tmp_path / "pages.json",
-    )
-    entry = CachedCall(
-        call=make_call(item, text),
-        result=Result(
-            response=Completion.model_validate(completion(selected_extraction().model_dump_json())),
-            elapsed_seconds=1,
-            observed_at=datetime(2026, 5, 1, tzinfo=UTC),
-        ),
-    )
-    (tmp_path / "calls.jsonl").write_text(entry.model_dump_json() + "\n", encoding="utf-8")
-    status = asyncio.run(
-        evaluate(
-            Options(
-                dataset=dataset,
-                output=tmp_path,
-                sources=sources(tmp_path),
-                reuse_only=True,
-                prepare_only=False,
-            )
-        )
-    )
-    assert status == 0
-    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
-    assert report["experiments"][MODEL]["exact_notices"] == 1
-    assert report["experiments"][MODEL]["estimated_total_credits"] is not None
-
-
-def test_invalid_selection_replays_raw_response_after_resolver_fix(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def labelled(tmp_path: Path) -> Options:
     item = notice()
     dataset = tmp_path / "labels.json"
     dataset.write_bytes(TypeAdapter(list[Notice]).dump_json([item]))
@@ -236,6 +187,60 @@ def test_invalid_selection_replays_raw_response_after_resolver_fix(
         ),
         tmp_path / "pages.json",
     )
+    return Options(
+        dataset=dataset,
+        output=tmp_path,
+        sources=sources(tmp_path),
+        reuse_only=False,
+        prepare_only=False,
+    )
+
+
+def answering(
+    monkeypatch: pytest.MonkeyPatch, respond: Callable[[httpx.Request], httpx.Response]
+) -> None:
+    def local_llm(key: str, concurrency: int) -> Chat:
+        return Chat(key, httpx.MockTransport(respond), concurrency)
+
+    monkeypatch.setenv("LLM_API_KEY", "local-test-credential")
+    monkeypatch.setattr("crawler.extraction.evaluate.Chat", local_llm)
+
+
+def offline(_: httpx.Request) -> httpx.Response:
+    pytest.fail("the network was asked")
+
+
+def summary(tmp_path: Path) -> dict[str, JsonValue]:
+    return json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))["experiments"][MODEL]
+
+
+def test_an_unusable_answer_is_asked_again_and_replayed_in_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = [completion("{}"), completion(selected_extraction().model_dump_json())]
+    requests: list[JsonValue] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json=answers[len(requests) - 1])
+
+    answering(monkeypatch, respond)
+    options = labelled(tmp_path)
+    assert asyncio.run(evaluate(options)) == 0
+    assert len(requests) == 2
+    assert requests[0] == requests[1]
+    online = summary(tmp_path)
+    assert (online["calls"], online["input_tokens"], online["exact_notices"]) == (2, 24, 1)
+
+    answering(monkeypatch, offline)
+    replay = options.model_copy(update={"reuse_only": True})
+    assert asyncio.run(evaluate(replay)) == 0
+    assert summary(tmp_path) == online
+
+
+def test_answers_unusable_every_time_replay_into_a_result_after_a_resolver_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     calls = 0
 
     def respond(_: httpx.Request) -> httpx.Response:
@@ -244,29 +249,12 @@ def test_invalid_selection_replays_raw_response_after_resolver_fix(
         content = selected_extraction().model_dump_json().replace("D1", "D999")
         return httpx.Response(200, json=completion(content))
 
-    def local_llm(key: str) -> Chat:
-        return Chat(key, httpx.MockTransport(respond))
-
-    monkeypatch.setenv("LLM_API_KEY", "local-test-credential")
-    monkeypatch.setattr("crawler.extraction.evaluate.Chat", local_llm)
-    options = Options(
-        dataset=dataset,
-        output=tmp_path,
-        sources=sources(tmp_path),
-        reuse_only=False,
-        prepare_only=False,
-    )
+    answering(monkeypatch, respond)
+    options = labelled(tmp_path)
     assert asyncio.run(evaluate(options)) == 1
-    entry = CachedCall.model_validate_json(
-        (tmp_path / "calls.jsonl").read_text(encoding="utf-8").strip()
-    )
-    assert entry.result.error is None
-    assert entry.result.response is not None
-    assert entry.result.response.usage == CompletionUsage(
-        prompt_tokens=12, completion_tokens=7, prompt_tokens_details=PromptDetails(cached_tokens=0)
-    )
+    assert calls == TRIES
     assert asyncio.run(evaluate(options)) == 1
-    assert calls == 1
+    assert calls == TRIES
     from crawler.extraction.extract import resolve_programs as original_resolve
 
     def fixed_resolve(
@@ -278,11 +266,79 @@ def test_invalid_selection_replays_raw_response_after_resolver_fix(
             context,
         )
 
-    monkeypatch.setattr("crawler.extraction.evaluate.resolve_programs", fixed_resolve)
+    monkeypatch.setattr("crawler.extraction.extract.resolve_programs", fixed_resolve)
     assert asyncio.run(evaluate(options)) == 0
-    assert calls == 1
-    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
-    assert report["experiments"][MODEL]["exact_notices"] == 1
+    assert calls == TRIES
+    assert summary(tmp_path)["exact_notices"] == 1
+
+
+@pytest.mark.parametrize("asked", ["url", "model"])
+def test_an_answer_is_replayed_only_to_the_endpoint_and_model_it_came_from(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str
+) -> None:
+    answering(
+        monkeypatch,
+        lambda _: httpx.Response(200, json=completion(selected_extraction().model_dump_json())),
+    )
+    options = labelled(tmp_path)
+    assert asyncio.run(evaluate(options)) == 0
+    path = tmp_path / "answers.jsonl"
+    answer = Answer.model_validate_json(path.read_text(encoding="utf-8"))
+    if asked == "url":
+        answer.url = "https://elsewhere.example/v1/chat/completions"
+    else:
+        answer.request["model"] = "another-model"
+    path.write_text(answer.model_dump_json() + "\n", encoding="utf-8")
+    answering(monkeypatch, offline)
+    replay = options.model_copy(update={"reuse_only": True})
+    with pytest.raises(ValueError, match="response_cache_missing"):
+        asyncio.run(evaluate(replay))
+
+
+def test_notices_sending_the_same_request_each_replay_their_own_answers(tmp_path: Path) -> None:
+    path = tmp_path / "answers.jsonl"
+    request: dict[str, JsonValue] = {"messages": []}
+
+    async def ask(calls: Calls, order: str) -> list[str]:
+        notices = {name: Replay(calls, name) for name in "ab"}
+        return [(await notices[name].generate(request)).output_text() for name in order]
+
+    async def run() -> None:
+        texts = iter(["a1", "b1", "a2"])
+        online = httpx.MockTransport(lambda _: httpx.Response(200, json=completion(next(texts))))
+        async with Chat("local-test", online) as chat:
+            assert await ask(Calls(chat, path, reuse_only=False), "aba") == ["a1", "b1", "a2"]
+        async with Chat("local-test", httpx.MockTransport(offline)) as chat:
+            assert await ask(Calls(chat, path, reuse_only=True), "baa") == ["b1", "a1", "a2"]
+
+    asyncio.run(run())
+
+
+def test_a_call_without_an_answer_is_not_kept_and_not_taken_as_free(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = 0
+
+    def respond(_: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return (
+            httpx.Response(400)
+            if calls == 1
+            else httpx.Response(200, json=completion(selected_extraction().model_dump_json()))
+        )
+
+    answering(monkeypatch, respond)
+    # Each call takes 30 seconds.
+    monkeypatch.setattr("crawler.extraction.evaluate.perf_counter", count(0.0, 30.0).__next__)
+    options = labelled(tmp_path)
+    assert asyncio.run(evaluate(options)) == 1
+    assert not (tmp_path / "answers.jsonl").exists()
+    failed = summary(tmp_path)
+    assert (failed["calls"], failed["unknown_cost_calls"], failed["mean_seconds"]) == (1, 1, 30)
+    assert failed["estimated_total_credits"] is None
+    assert asyncio.run(evaluate(options)) == 0
+    assert calls == 2
 
 
 def test_cache_cannot_be_used_for_another_url(tmp_path: Path) -> None:
@@ -319,51 +375,6 @@ def test_fixed_denominator_separates_wrong_missing_and_extra() -> None:
     assert (report["correct"], report["wrong"], report["missing"], report["extra"]) == (1, 1, 1, 1)
 
 
-def test_failed_requests_are_not_cached_and_retry_on_next_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    item = notice()
-    dataset = tmp_path / "labels.json"
-    dataset.write_bytes(TypeAdapter(list[Notice]).dump_json([item]))
-    save_page(
-        Page(
-            url=item.url,
-            final_url=item.url,
-            text="报名截止6月30日24时。",
-            fetched_at=datetime(2026, 5, 1, tzinfo=UTC),
-        ),
-        tmp_path / "pages.json",
-    )
-    calls = 0
-
-    def respond(_: httpx.Request) -> httpx.Response:
-        nonlocal calls
-        calls += 1
-        return (
-            httpx.Response(400)
-            if calls == 1
-            else httpx.Response(200, json=completion(selected_extraction().model_dump_json()))
-        )
-
-    monkeypatch.setenv("LLM_API_KEY", "local-test-credential")
-
-    def local_llm(key: str) -> Chat:
-        return Chat(key, httpx.MockTransport(respond))
-
-    monkeypatch.setattr("crawler.extraction.evaluate.Chat", local_llm)
-    options = Options(
-        dataset=dataset,
-        output=tmp_path,
-        sources=sources(tmp_path),
-        reuse_only=False,
-        prepare_only=False,
-    )
-    assert asyncio.run(evaluate(options)) == 1
-    assert not (tmp_path / "calls.jsonl").exists()
-    assert asyncio.run(evaluate(options)) == 0
-    assert calls == 2
-
-
 def test_page_reader_honors_declared_gbk_encoding(tmp_path: Path) -> None:
     async def run() -> Page:
         body = '<meta charset="gbk"><div class="v_news_content">自编通知正文。</div>'.encode("gbk")
@@ -378,10 +389,8 @@ def test_page_reader_honors_declared_gbk_encoding(tmp_path: Path) -> None:
 
 
 def test_unknown_usage_is_not_free_and_cached_input_uses_the_platform_rate() -> None:
-    result = Result(elapsed_seconds=1, observed_at=datetime(2026, 11, 9, tzinfo=UTC))
-    assert cost_credits(result) is None
-    result.response = Completion.model_validate(completion("{}"))
-    assert cost_credits(result) == (12 * 600 + 7 * 2400) / 1e6
-    assert cost_credits(result, off_peak=True) == (12 * 600 + 7 * 2400) / 2e6
-    result.response.usage.prompt_tokens_details = None
-    assert cost_credits(result) is None
+    response = Completion.model_validate(completion("{}"))
+    assert cost_credits(response) == (12 * 600 + 7 * 2400) / 1e6
+    assert cost_credits(response, off_peak=True) == (12 * 600 + 7 * 2400) / 2e6
+    response.usage.prompt_tokens_details = None
+    assert cost_credits(response) is None

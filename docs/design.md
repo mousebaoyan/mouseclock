@@ -399,7 +399,7 @@ CPU 不是问题，要省的是带宽，做法见第 14 节。
 
 抽取采用 V4.1 Flash 编号方案，现在走华东师大开放平台的 `ecnu-max`（就是 DeepSeek V4.1 Flash）。初始比较在硅基流动上完成，之后在 DeepSeek 官方的 Responses API 和华东师大平台上各复验一次，见下表；平台的 Responses 接口不按 JSON Schema 输出，所以走它的 Chat Completions（`response_format: json_schema`）。选择依据：比直接写值的截止准确率高、原文证据稳定且费用和耗时较低。V4 Flash 的截止仅多对 1 项，却多抽更多截止；50 条中只有 28 项标注截止，一两项不构成稳定优势，准确率难分时按费用和速度选择。结果来自同一标注集，无独立测试集；扩充后须重跑，当前结果不足以直接自动入库。直接写值的实验代码已移除，仅保留对照结果。
 
-评估使用正式抽取路径、同校学院清单和固定标注分母。在 `crawler/` 下设置本地 `LLM_API_KEY`，运行 `uv run python -m crawler.extraction.evaluate --output extraction-results`；平台低谷时段调用加 `--off-peak`，按[平台单价](https://developer.ecnu.edu.cn/vitepress/llm/model.html)和实际缓存命中量估算 credits。正文按网址缓存，响应只缓存成功调用的原始返回，还原每次重算；请求失败不缓存。完整缓存用 `--reuse-only` 离线复算；只统计日期候选覆盖率用 `--prepare-only --reuse-only`。正文和响应不提交。
+评估直接跑正式的抽取（回答不能用时照样重问），用同校学院清单和固定标注分母。在 `crawler/` 下设置本地 `LLM_API_KEY`，运行 `uv run python -m crawler.extraction.evaluate --output extraction-results`；平台低谷时段调用加 `--off-peak`，按[平台单价](https://developer.ecnu.edu.cn/vitepress/llm/model.html)和实际缓存命中量估算 credits。正文按网址缓存；模型的回答按通知和实际的请求（接口地址、模型和请求体）依次缓存，同一条通知再问同一个请求时取下一条，还原每次重算；没得到回答的调用不缓存，费用记为未知，耗时照算。完整缓存用 `--reuse-only` 离线复算；只统计日期候选覆盖率用 `--prepare-only --reuse-only`。正文和响应不提交。
 
 #### 接入版抽取复验
 
