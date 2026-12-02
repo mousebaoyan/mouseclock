@@ -2,13 +2,13 @@ import type { z } from "@hono/zod-openapi";
 import type { ShownTags } from "../server/modules/programs/schemas.ts";
 import { TAG_THRESHOLD } from "../server/modules/programs/tag-rules.ts";
 import { allOf, anyOf, choices, tally } from "./facets.ts";
+import { TIERS } from "./tiers.ts";
 
-// The whole directory is small; search and filters work locally, without splitting schools
-// across pages. The loader supplies initials so the pinyin dictionary stays on the server.
+// 院校清单's search, filters and sorting (design §10), read from the address. The whole list is
+// small, so the page works them out from all of it without splitting schools across pages.
 
 type School = {
   name: string;
-  initial: string;
   short_names: string[];
   tier: string | null;
   colleges: {
@@ -24,11 +24,27 @@ function counted(college: School["colleges"][number]) {
   return college.tags.filter((tag) => tag.count >= TAG_THRESHOLD).map((tag) => tag.name);
 }
 
+export const SORTS = [
+  { value: "", label: "按学校名称" },
+  { value: "tier", label: "按院校层次" },
+  { value: "region", label: "按所在地区" },
+];
+
 const collator = new Intl.Collator("zh-CN");
+
+// A school's place among the tiers, highest first; schools with none come last.
+function rank(school: Pick<School, "tier">) {
+  const at = TIERS.findIndex((tier) => tier.value === school.tier);
+  return at === -1 ? TIERS.length : at;
+}
 
 // Where a school's colleges are, in pinyin order: a campus or institute can be elsewhere.
 export function regionsOf(school: Pick<School, "colleges">) {
   return choices(school.colleges.map((college) => college.region));
+}
+
+export function expandsColleges(filters: { q: string; directions: string[]; tags: string[] }) {
+  return filters.q !== "" || filters.directions.length > 0 || filters.tags.length > 0;
 }
 
 export function collegeView<S extends School>(schools: S[], params: URLSearchParams) {
@@ -37,6 +53,7 @@ export function collegeView<S extends School>(schools: S[], params: URLSearchPar
   const regions = params.getAll("region");
   const directions = params.getAll("direction");
   const tags = params.getAll("tag");
+  const sort = SORTS.find((item) => item.value === params.get("sort"))?.value ?? "";
   // The schools, each with its colleges, that every filter but `skip` lets through. The short
   // names are only for search, and stay here.
   const narrowed = (skip?: "tier" | "region" | "direction") =>
@@ -58,27 +75,16 @@ export function collegeView<S extends School>(schools: S[], params: URLSearchPar
   const matched = narrowed();
   matched.sort(
     (a, b) =>
-      (a.initial === b.initial
-        ? 0
-        : a.initial === "#"
-          ? 1
-          : b.initial === "#"
-            ? -1
-            : a.initial.localeCompare(b.initial)) || collator.compare(a.name, b.name),
+      (sort === "tier" ? rank(a) - rank(b) : 0) ||
+      (sort === "region" ? collator.compare(regionsOf(a)[0], regionsOf(b)[0]) : 0) ||
+      collator.compare(a.name, b.name),
   );
-  const groups: { initial: string; schools: typeof matched }[] = [];
-  for (const school of matched) {
-    const last = groups.at(-1);
-    if (last?.initial === school.initial) last.schools.push(school);
-    else groups.push({ initial: school.initial, schools: [school] });
-  }
   const all = schools.flatMap((school) => school.colleges);
   return {
     schools: matched,
-    groups,
     total: matched.length,
     colleges: matched.reduce((sum, school) => sum + school.colleges.length, 0),
-    filters: { q: params.get("q") ?? "", tiers, regions, directions, tags },
+    filters: { q: params.get("q") ?? "", tiers, regions, directions, tags, sort },
     // A tier counts schools, a region or direction colleges: what each belongs to.
     counts: {
       tier: tally(narrowed("tier").map((school) => school.tier ?? "other")),
