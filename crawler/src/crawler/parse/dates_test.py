@@ -225,6 +225,8 @@ def test_abbreviated_day_and_same_day_clock_ranges(
         ("7月底", TimeToMonth(month="2027-07", part="late")),
         ("7月", TimeToMonth(month="2027-07")),
         ("即日起", TimeToDay(date=date(2027, 5, 20))),
+        ("公布之日起", TimeToDay(date=date(2027, 5, 20))),
+        ("发布之日起", TimeToDay(date=date(2027, 5, 20))),
     ],
 )
 def test_date_precision_and_exact_source(text: str, expected: TimeValue) -> None:
@@ -263,6 +265,12 @@ def test_date_precision_and_exact_source(text: str, expected: TimeValue) -> None
             date(2027, 6, 1),
             TimeToDay(date=date(2027, 6, 1)),
             TimeToMinute(date=date(2027, 6, 18), time="17:00"),
+        ),
+        (
+            "公布之日起至2026年6月28日17:00前",
+            date(2026, 6, 12),
+            TimeToDay(date=date(2026, 6, 12)),
+            TimeToMinute(date=date(2026, 6, 28), time="17:00"),
         ),
         (
             "6月30日23:00至7月1日01:00",
@@ -358,7 +366,7 @@ def test_month_precision_uses_its_first_possible_day_only_for_year_inference(
     assert found.issue is None
 
 
-@pytest.mark.parametrize("text", ["6月1日", "即日起", "7月上旬", "6月1日至14日"])
+@pytest.mark.parametrize("text", ["6月1日", "即日起", "公布之日起", "7月上旬", "6月1日至14日"])
 def test_missing_publication_retains_the_expression_without_guessing(text: str) -> None:
     [found] = find_dates(text, None)
     assert found.text == text
@@ -668,3 +676,10 @@ def test_numbered_lists_can_start_with_a_complete_numeric_date(text: str, expres
     assert text[found.start : found.end] == expression
     assert found.value == TimeToDay(date=date(2027, 6, 30))
     assert found.issue is None
+
+
+@pytest.mark.parametrize("gap", ["", " ", "\t", "  "])
+def test_a_list_published_later_is_no_date(gap: str) -> None:
+    assert find_dates(f"营员须在入营名单{gap}公布之日起3日内确认。", date(2027, 5, 20)) == []
+    found = find_dates(f"拟录取名单{gap}发布之日起至7月1日前确认。", date(2027, 5, 20))
+    assert [match.text for match in found] == ["7月1日前"]
