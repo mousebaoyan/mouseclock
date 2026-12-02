@@ -127,7 +127,7 @@ export function FilterBar({
         </button>
         <div
           className={cn(
-            "grid flex-[1_1_100%] grid-cols-2 gap-2 sm:flex sm:flex-none",
+            "grid flex-[1_1_100%] grid-cols-2 gap-2 sm:flex sm:flex-initial sm:flex-wrap",
             open ? "max-sm:drop-in" : "max-sm:hidden",
           )}
         >
