@@ -5,7 +5,8 @@ import { ExternalLink } from "~/components/icons";
 import { Page, Panel } from "~/components/page";
 import { DateTime } from "~/components/time";
 import { buttonVariants } from "~/components/ui/button";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import type { Route } from "./+types/snapshot.ts";
 
 type Snapshot = InferResponseType<ReturnType<typeof createApi>["snapshots"][":id"]["$get"], 200>;

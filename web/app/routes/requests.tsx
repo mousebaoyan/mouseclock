@@ -27,7 +27,8 @@ import {
   RequestStatus,
 } from "../../server/modules/sources/schemas.ts";
 import { formText } from "../admin.server.ts";
-import { apiContext, readApi, type createApi } from "../api.server.ts";
+import { apiContext, type createApi } from "../api.server.ts";
+import { readApi } from "../api.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import type { Route } from "./+types/requests.ts";
 

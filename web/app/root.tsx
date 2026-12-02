@@ -12,7 +12,9 @@ import {
   useRouteLoaderData,
 } from "react-router";
 import type { Route } from "./+types/root.ts";
-import { apiContext } from "./api.server.ts";
+import type { InferResponseType } from "hono/client";
+import { readIfMember } from "./api.ts";
+import { apiContext, type createApi } from "./api.server.ts";
 import { useLeftAt } from "./left-at.ts";
 import { SiteHeader } from "~/components/site-header";
 import { buttonVariants } from "~/components/ui/button";
@@ -23,9 +25,12 @@ import "./app.css";
 // the main site. Storage can be refused, as with blocked site data; the system's choice holds then.
 const themeScript = `let t;try{t=localStorage.getItem("theme")}catch{}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")`;
 
+type Me = InferResponseType<ReturnType<typeof createApi>["me"]["$get"], 200>;
+
+// Only guests go without; a frozen account has its profile, and a failure shows as one rather
+// than as being logged out.
 export async function loader({ context }: Route.LoaderArgs) {
-  const res = await context.get(apiContext).me.$get();
-  return { me: res.status === 200 ? await res.json() : null };
+  return { me: await readIfMember<Me>(await context.get(apiContext).me.$get()) };
 }
 
 // Changing only the address's query, such as the table's filters and pages, doesn't ask for /me
