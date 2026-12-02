@@ -24,6 +24,7 @@ function college(
 const SCHOOLS = [
   {
     name: "北辰大学",
+    initial: "B",
     short_names: ["北辰", "BCU"],
     tier: "985",
     colleges: [
@@ -33,6 +34,7 @@ const SCHOOLS = [
   },
   {
     name: "安和大学",
+    initial: "A",
     short_names: [],
     tier: null,
     colleges: [college("计算机学院", "福建", ["计算机", "软件"]), college("数学学院", "福建")],
@@ -80,22 +82,35 @@ test("each choice counts what it would show under the other filters", () => {
   expect(counts.direction).toEqual({});
 });
 
-test("by region, a school sorts by the first of its regions in pinyin order", () => {
-  expect(names("sort=region").map(([name]) => name)).toEqual(["北辰大学", "安和大学"]);
-});
-
-test("a page that is not a whole number goes to the first", () => {
+test("all matching schools remain in initial order, ignoring old paging and sorting parameters", () => {
   const schools = Array.from({ length: 21 }, (_, i) => ({
     name: `学校${i}`,
+    initial: "X",
     short_names: [],
     tier: null,
     colleges: [college("计算机学院", "北京")],
   }));
-  const shown = (params: string) => {
-    const { page, schools: listed } = collegeView(schools, new URLSearchParams(params));
-    return [page, listed.length];
-  };
-  expect(shown("page=1.5")).toEqual([1, 20]);
-  expect(shown("page=2")).toEqual([2, 1]);
-  expect(shown("page=9")).toEqual([2, 1]);
+  const result = collegeView(schools, new URLSearchParams("page=2&per_page=20&sort=region"));
+  expect(result.schools).toHaveLength(21);
+  expect(result.groups).toEqual([{ initial: "X", schools: result.schools }]);
+  expect(names("sort=tier").map(([name]) => name)).toEqual(["安和大学", "北辰大学"]);
+});
+
+test("initial sections contain only matches and put nonalphabetic names after Z", () => {
+  const schools = [
+    { ...SCHOOLS[0], name: "北方大学" },
+    { ...SCHOOLS[1], name: "123 学校", initial: "#" },
+    ...SCHOOLS,
+  ];
+  const groups = collegeView(schools, new URLSearchParams()).groups;
+  expect(
+    groups.map((group) => [group.initial, group.schools.map((school) => school.name)]),
+  ).toEqual([
+    ["A", ["安和大学"]],
+    ["B", ["北辰大学", "北方大学"]],
+    ["#", ["123 学校"]],
+  ]);
+  expect(
+    collegeView(schools, new URLSearchParams("q=数学")).groups.map((group) => group.initial),
+  ).toEqual(["A", "#"]);
 });

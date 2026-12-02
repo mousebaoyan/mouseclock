@@ -33,6 +33,7 @@
     "lucide": "^1.61.0",
     "nodemailer": "^10.6.0",
     "pg": "^8.23.1",
+    "pinyin-pro": "^3.29.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.0",
