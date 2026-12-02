@@ -37,13 +37,17 @@ _PAREN_DATE = (
     rf"(?:\([ \t]*{_DATED}[ \t]*\)|\uff08[ \t]*{_DATED}[ \t]*\uff09)"
     rf"{_GAP}{_CLOCK}{_MARK}"
 )
-_ATOM = rf"(?:即日起|{_PAREN_DATE}|{_NUMERIC}|{_MONTH})"
+# The day the notice came out.
+_PUBLISHED = r"(?:即日起|(?:公布|发布)之日起)"
+_ATOM = rf"(?:{_PUBLISHED}|{_PAREN_DATE}|{_NUMERIC}|{_MONTH})"
 _SEPARATOR = r"(?:至|到|—+|\u2013|\uff0d|\uff5e|~|-)"
 _HAN_BOUNDARY = (
     rf"(?:(?<![{_HAN_DIGITS}十])|(?=[^{_HAN_DIGITS}十])"
     r"|(?<=周[一二三四五六日天])|(?<=星期[一二三四五六日天]))"
 )
 _EXPRESSION = re.compile(
+    # 「名单公布之日起」 counts from a list published later, not from the notice: read to be passed over.
+    r"(?P<list_day>名单[ \t]*(?:公布|发布)之日起)|"
     rf"(?<![0-9年月]){_HAN_BOUNDARY}"
     rf"(?P<first>(?P<bare>{_MONTH_START}[ \t]*{_NUMBER})"
     rf"(?=[ \t]*(?:{_SEPARATOR}|、)[ \t]*(?:{_ATOM}|{_DAY}))|{_ATOM})"
@@ -143,7 +147,7 @@ def _point(
     compact = re.sub(rf"[{_HAN_DIGITS}十]+(?=[年月日号])", _chinese_number, compact)
     compact = re.sub(rf"^[\uff08(]([^\uff09)]+)[\uff09)](?={_PERIOD}|[0-9])", r"\1", compact)
     compact = compact.replace("号", "日")
-    if compact == "即日起":
+    if re.fullmatch(_PUBLISHED, compact):
         return TimeToDay(date=published_on) if published_on is not None else None
     match = _POINT.fullmatch(compact)
     if match is None:
@@ -205,6 +209,8 @@ def find_dates(text: str, published_on: date | None) -> list[DateMatch]:
     unwrapped = unwrap(text)
     matches: list[DateMatch] = []
     for match in _EXPRESSION.finditer(unwrapped):
+        if match["list_day"]:
+            continue
         value: TimeValue | None = None
         end_value: TimeValue | None = None
         issue: Literal["missing_publication", "invalid_date"] | None = None
