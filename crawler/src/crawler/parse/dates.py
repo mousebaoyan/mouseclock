@@ -46,7 +46,8 @@ _HAN_BOUNDARY = (
     r"|(?<=周[一二三四五六日天])|(?<=星期[一二三四五六日天]))"
 )
 _EXPRESSION = re.compile(
-    # 「名单公布之日起」 counts from a list published later, not from the notice: read to be passed over.
+    # 「名单公布之日起」 counts from a list published later, not from the notice: read to be
+    # passed over.
     r"(?P<list_day>名单[ \t]*(?:公布|发布)之日起)|"
     rf"(?<![0-9年月]){_HAN_BOUNDARY}"
     rf"(?P<first>(?P<bare>{_MONTH_START}[ \t]*{_NUMBER})"
