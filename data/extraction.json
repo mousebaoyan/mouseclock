@@ -279,41 +279,6 @@
     ]
   },
   {
-    "url": "http://ia.cas.cn/yjsjy/zs/sszs/202609/t20260914_8281252.html",
-    "title": "中国科学院自动化研究所2026年推免面试（第三批）通知",
-    "published_on": "2026-09-14",
-    "school": "中国科学院大学",
-    "programs": [
-      {
-        "college": "自动化研究所",
-        "cohort": 2027,
-        "kind": "september_round",
-        "role": "call",
-        "fields": {
-          "apply": {
-            "end": {
-              "date": "2026-09-16",
-              "time": "12:00"
-            }
-          },
-          "apply_url": "https://f.wps.cn/g/TP5ggTOo",
-          "event": {
-            "start": {
-              "date": "2026-09-19"
-            },
-            "end": {
-              "date": "2026-09-20"
-            }
-          },
-          "degrees": [
-            "master",
-            "direct_phd"
-          ]
-        }
-      }
-    ]
-  },
-  {
     "url": "http://ia.cas.cn/yjsjy/zs/sszs/202610/t20261013_8291794.html",
     "title": "中国科学院自动化研究所2027年硕士研究生招生章程",
     "published_on": "2026-10-13",
@@ -1085,41 +1050,6 @@
             "end": {
               "month": "2024-08"
             }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "url": "https://www.ict.ac.cn/xwgg/tzgg/202506/t20250630_7876973.html",
-    "title": "计算所2025年“计算未来”全国大学生计算技术暑期研修班招生简章",
-    "published_on": "2025-06-30",
-    "school": "中国科学院大学",
-    "programs": [
-      {
-        "college": "计算技术研究所",
-        "cohort": 2026,
-        "kind": "summer_camp",
-        "role": "call",
-        "fields": {
-          "apply": {
-            "start": {
-              "date": "2025-06-30"
-            },
-            "end": {
-              "date": "2025-07-09",
-              "time": "15:00"
-            }
-          },
-          "apply_url": "http://zxsq.ucas.ac.cn/login/index/cs",
-          "event": {
-            "start": {
-              "date": "2025-08-11"
-            },
-            "end": {
-              "date": "2025-08-15"
-            },
-            "mode": "hybrid"
           }
         }
       }
