@@ -1,4 +1,5 @@
 import type { InferResponseType } from "hono/client";
+import { useState, type ReactNode } from "react";
 import {
   Link,
   useLocation,
@@ -7,18 +8,18 @@ import {
 } from "react-router";
 import { Follow } from "~/components/follow";
 import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
-import { Group, List, Row } from "~/components/list";
+import { List, Row } from "~/components/list";
 import { Empty, Page } from "~/components/page";
-import { Pagination } from "~/components/pagination";
 import { SchoolLogo } from "~/components/school-logo";
 import { Missing } from "~/components/program";
 import { COLLEGE_KINDS, CollegeTags, TierTag } from "~/components/tags";
+import { ChevronDown } from "~/components/icons";
 import { TIER_FILTERS } from "~/tiers";
 import { MultiSelect, Select } from "~/components/ui/select";
 import { Table, Td, Tr } from "~/components/ui/table";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi, readIfMember } from "../api.ts";
-import { collegeView, regionsOf, SORTS } from "../college-list.ts";
+import { collegeView, expandsColleges, regionsOf, SORTS } from "../college-list.ts";
 import { currentCohort } from "../time.ts";
 import type { Route } from "./+types/colleges.ts";
 
@@ -32,8 +33,8 @@ export function meta() {
   return [{ title: "院校清单 · 鼠钟" }, { name: "description", content: "鼠钟收录的学校与学院" }];
 }
 
-// Every school, a few kilobytes compressed, and the colleges one follows. The page filters,
-// searches and pages them itself (college-list.ts), at once, as the table does (design §14).
+// Every school, a few kilobytes compressed, and the colleges one follows. The page filters and
+// searches them itself (college-list.ts), at once, as the table does (design §14).
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const query = { cohort: String(currentCohort(new Date())) };
@@ -60,10 +61,12 @@ export function shouldRevalidate({
 }
 
 export default function Colleges({ loaderData }: Route.ComponentProps) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { followed } = loaderData;
-  const { schools, total, colleges, page, perPage, filters, counts, regions, directions, tags } =
-    collegeView(loaderData.schools, params);
+  const { schools, total, colleges, filters, counts, regions, directions, tags } = collegeView(
+    loaderData.schools,
+    params,
+  );
   const { search } = useLocation();
   const { set } = useFilters();
   const active =
@@ -131,7 +134,7 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
           },
         ]}
         active={active}
-        clear={filtered ? keepOnly(search, ["sort", "per_page"]) : null}
+        clear={filtered ? keepOnly(search, ["sort"]) : null}
       />
       {schools.length === 0 ? (
         <Empty>
@@ -145,9 +148,25 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
           <p className="mb-4 text-[13px] text-muted-foreground">
             共 {total} 所学校、{colleges} 个学院
           </p>
-          <SchoolTable schools={schools} followed={followed} />
-          <Schools schools={schools} followed={followed} />
-          <Pagination total={total} page={page} perPage={perPage} />
+          <SchoolTable schools={schools} followed={followed} search={search} />
+          <Schools
+            schools={schools}
+            followed={followed}
+            expandAll={expandsColleges(filters)}
+            openSchools={params.getAll("open").map(Number)}
+            filterKey={`${filters.q}|${filters.tiers.join(",")}|${filters.regions.join(",")}|${filters.directions.join(",")}|${filters.tags.join(",")}`}
+            search={search}
+            onOpenChange={(schoolId, open) => {
+              if (expandsColleges(filters)) return;
+              const next = new URLSearchParams(params);
+              const openSchools = new Set(next.getAll("open"));
+              if (open) openSchools.add(String(schoolId));
+              else openSchools.delete(String(schoolId));
+              next.delete("open");
+              for (const id of openSchools) next.append("open", id);
+              setParams(next, { replace: true, preventScrollReset: true });
+            }}
+          />
         </div>
       )}
     </Page>
@@ -170,7 +189,15 @@ function SchoolLabel({ school }: { school: School }) {
 }
 
 // Wide screens: each school once, with its tier, beside the rows of its colleges.
-function SchoolTable({ schools, followed }: { schools: School[]; followed: number[] }) {
+function SchoolTable({
+  schools,
+  followed,
+  search,
+}: {
+  schools: School[];
+  followed: number[];
+  search: string;
+}) {
   return (
     <Table
       className="max-lg:hidden"
@@ -192,7 +219,7 @@ function SchoolTable({ schools, followed }: { schools: School[]; followed: numbe
             <Td>
               <span className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
                 <span>
-                  <Link to={`/colleges/${college.id}`} className="link">
+                  <Link to={`/colleges/${college.id}${search}`} className="link">
                     {college.name}
                   </Link>
                 </span>
@@ -215,19 +242,41 @@ function SchoolTable({ schools, followed }: { schools: School[]; followed: numbe
 }
 
 // Phones: each school with its colleges beneath it, each name opening its college.
-function Schools({ schools, followed }: { schools: School[]; followed: number[] }) {
+function Schools({
+  schools,
+  followed,
+  expandAll,
+  openSchools,
+  filterKey,
+  onOpenChange,
+  search,
+}: {
+  schools: School[];
+  followed: number[];
+  expandAll: boolean;
+  openSchools: number[];
+  filterKey: string;
+  onOpenChange: (schoolId: number, open: boolean) => void;
+  search: string;
+}) {
   return (
     <div className="space-y-6 lg:hidden">
-      {schools.map((school) => (
-        <Group key={school.id} label={<SchoolLabel school={school} />}>
-          <List>
+      {schools.map((school) => {
+        const initiallyOpen = expandAll || openSchools.includes(school.id);
+        return (
+          <SchoolDisclosure
+            key={`${school.id}-${filterKey}-${initiallyOpen}`}
+            school={school}
+            initiallyOpen={initiallyOpen}
+            onOpenChange={(open) => onOpenChange(school.id, open)}
+          >
             {school.colleges.map((college) => (
               <Row
                 key={college.id}
                 title={
                   <>
                     <span className="text-[15px] font-medium">
-                      <Link to={`/colleges/${college.id}`} className="link">
+                      <Link to={`/colleges/${college.id}${search}`} className="link">
                         {college.name}
                       </Link>
                     </span>
@@ -253,9 +302,44 @@ function Schools({ schools, followed }: { schools: School[]; followed: number[] 
                 side={<Follow college={college.id} following={followed.includes(college.id)} />}
               />
             ))}
-          </List>
-        </Group>
-      ))}
+          </SchoolDisclosure>
+        );
+      })}
     </div>
+  );
+}
+
+function SchoolDisclosure({
+  school,
+  initiallyOpen,
+  onOpenChange,
+  children,
+}: {
+  school: School;
+  initiallyOpen: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <details
+      className="group/school card overflow-hidden"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        setOpen(next);
+        onOpenChange(next);
+      }}
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0 flex-1">
+          <SchoolLabel school={school} />
+        </div>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open/school:rotate-180" />
+      </summary>
+      <div className="border-t group-open/school:drop-in">
+        <List bare>{children}</List>
+      </div>
+    </details>
   );
 }

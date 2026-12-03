@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { collegeView } from "./college-list.ts";
+import { collegeView, expandsColleges } from "./college-list.ts";
 
 // Tags as how many put each on.
 function college(
@@ -84,18 +84,19 @@ test("by region, a school sorts by the first of its regions in pinyin order", ()
   expect(names("sort=region").map(([name]) => name)).toEqual(["北辰大学", "安和大学"]);
 });
 
-test("a page that is not a whole number goes to the first", () => {
+test("the whole matching list stays together without pagination", () => {
   const schools = Array.from({ length: 21 }, (_, i) => ({
     name: `学校${i}`,
     short_names: [],
     tier: null,
     colleges: [college("计算机学院", "北京")],
   }));
-  const shown = (params: string) => {
-    const { page, schools: listed } = collegeView(schools, new URLSearchParams(params));
-    return [page, listed.length];
-  };
-  expect(shown("page=1.5")).toEqual([1, 20]);
-  expect(shown("page=2")).toEqual([2, 1]);
-  expect(shown("page=9")).toEqual([2, 1]);
+  expect(collegeView(schools, new URLSearchParams()).schools).toHaveLength(21);
+});
+
+test("college filters expand the mobile school panels", () => {
+  expect(expandsColleges({ q: "人工智能", directions: [], tags: [] })).toBe(true);
+  expect(expandsColleges({ q: "", directions: ["计算机"], tags: [] })).toBe(true);
+  expect(expandsColleges({ q: "", directions: [], tags: ["对双非友好"] })).toBe(true);
+  expect(expandsColleges({ q: "", directions: [], tags: [] })).toBe(false);
 });
