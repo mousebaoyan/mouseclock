@@ -1,24 +1,20 @@
 import type { InferResponseType } from "hono/client";
-import {
-  Link,
-  useLocation,
-  useSearchParams,
-  type ShouldRevalidateFunctionArgs,
-} from "react-router";
+import type { ReactNode } from "react";
+import { Link, useSearchParams, type ShouldRevalidateFunctionArgs } from "react-router";
 import { Follow } from "~/components/follow";
 import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
-import { Group, List, Row } from "~/components/list";
+import { List, Row } from "~/components/list";
 import { Empty, Page } from "~/components/page";
-import { Pagination } from "~/components/pagination";
 import { SchoolLogo } from "~/components/school-logo";
 import { Missing } from "~/components/program";
 import { COLLEGE_KINDS, CollegeTags, TierTag } from "~/components/tags";
+import { ChevronDown } from "~/components/icons";
 import { TIER_FILTERS } from "~/tiers";
 import { MultiSelect, Select } from "~/components/ui/select";
 import { Table, Td, Tr } from "~/components/ui/table";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi, readIfMember } from "../api.ts";
-import { collegeView, regionsOf, SORTS } from "../college-list.ts";
+import { collegeView, regionsOf, SORTS, withSchoolOpen } from "../college-list.ts";
 import { currentCohort } from "../time.ts";
 import type { Route } from "./+types/colleges.ts";
 
@@ -32,8 +28,8 @@ export function meta() {
   return [{ title: "院校清单 · 鼠钟" }, { name: "description", content: "鼠钟收录的学校与学院" }];
 }
 
-// Every school, a few kilobytes compressed, and the colleges one follows. The page filters,
-// searches and pages them itself (college-list.ts), at once, as the table does (design §14).
+// Every school, a few kilobytes compressed, and the colleges one follows. The page filters and
+// searches them itself (college-list.ts), at once, as the table does (design §14).
 export async function loader({ context }: Route.LoaderArgs) {
   const api = context.get(apiContext);
   const query = { cohort: String(currentCohort(new Date())) };
@@ -60,11 +56,20 @@ export function shouldRevalidate({
 }
 
 export default function Colleges({ loaderData }: Route.ComponentProps) {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const { followed } = loaderData;
-  const { schools, total, colleges, page, perPage, filters, counts, regions, directions, tags } =
-    collegeView(loaderData.schools, params);
-  const { search } = useLocation();
+  const {
+    schools,
+    total,
+    colleges,
+    filters,
+    counts,
+    regions,
+    directions,
+    tags,
+    expandAll,
+    openSchools,
+  } = collegeView(loaderData.schools, params);
   const { set } = useFilters();
   const active =
     filters.tiers.length +
@@ -131,7 +136,7 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
           },
         ]}
         active={active}
-        clear={filtered ? keepOnly(search, ["sort", "per_page"]) : null}
+        clear={filtered ? keepOnly(params.toString(), ["sort"]) : null}
       />
       {schools.length === 0 ? (
         <Empty>
@@ -146,8 +151,19 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
             共 {total} 所学校、{colleges} 个学院
           </p>
           <SchoolTable schools={schools} followed={followed} />
-          <Schools schools={schools} followed={followed} />
-          <Pagination total={total} page={page} perPage={perPage} />
+          <Schools
+            schools={schools}
+            followed={followed}
+            expandAll={expandAll}
+            openSchools={openSchools}
+            onOpenChange={(schoolId, open) => {
+              if (expandAll) return;
+              setParams(withSchoolOpen(params, schoolId, open), {
+                replace: true,
+                preventScrollReset: true,
+              });
+            }}
+          />
         </div>
       )}
     </Page>
@@ -215,47 +231,96 @@ function SchoolTable({ schools, followed }: { schools: School[]; followed: numbe
 }
 
 // Phones: each school with its colleges beneath it, each name opening its college.
-function Schools({ schools, followed }: { schools: School[]; followed: number[] }) {
+function Schools({
+  schools,
+  followed,
+  expandAll,
+  openSchools,
+  onOpenChange,
+}: {
+  schools: School[];
+  followed: number[];
+  expandAll: boolean;
+  openSchools: ReadonlySet<string>;
+  onOpenChange: (schoolId: number, open: boolean) => void;
+}) {
   return (
-    <div className="space-y-6 lg:hidden">
+    <div className="space-y-3 lg:hidden">
       {schools.map((school) => (
-        <Group key={school.id} label={<SchoolLabel school={school} />}>
-          <List>
-            {school.colleges.map((college) => (
-              <Row
-                key={college.id}
-                title={
+        <SchoolDisclosure
+          key={school.id}
+          school={school}
+          open={expandAll || openSchools.has(String(school.id))}
+          onOpenChange={(open) => onOpenChange(school.id, open)}
+        >
+          {school.colleges.map((college) => (
+            <Row
+              key={college.id}
+              title={
+                <>
+                  <span className="text-[15px] font-medium">
+                    <Link to={`/colleges/${college.id}`} className="link">
+                      {college.name}
+                    </Link>
+                  </span>
+                  <CollegeTags tags={college.tags} />
+                </>
+              }
+              meta={
+                // Only what sets a college apart: most are colleges, in their school's one city.
+                (college.kind !== "college" ||
+                  regionsOf(school).length > 1 ||
+                  college.directions.length > 0) && (
                   <>
-                    <span className="text-[15px] font-medium">
-                      <Link to={`/colleges/${college.id}`} className="link">
-                        {college.name}
-                      </Link>
-                    </span>
-                    <CollegeTags tags={college.tags} />
+                    {college.kind !== "college" && (
+                      <span>{COLLEGE_KINDS[college.kind] ?? college.kind}</span>
+                    )}
+                    {regionsOf(school).length > 1 && <span>{college.region}</span>}
+                    {college.directions.length > 0 && (
+                      <span>招生方向：{college.directions.join("、")}</span>
+                    )}
                   </>
-                }
-                meta={
-                  // Only what sets a college apart: most are colleges, in their school's one city.
-                  (college.kind !== "college" ||
-                    regionsOf(school).length > 1 ||
-                    college.directions.length > 0) && (
-                    <>
-                      {college.kind !== "college" && (
-                        <span>{COLLEGE_KINDS[college.kind] ?? college.kind}</span>
-                      )}
-                      {regionsOf(school).length > 1 && <span>{college.region}</span>}
-                      {college.directions.length > 0 && (
-                        <span>招生方向：{college.directions.join("、")}</span>
-                      )}
-                    </>
-                  )
-                }
-                side={<Follow college={college.id} following={followed.includes(college.id)} />}
-              />
-            ))}
-          </List>
-        </Group>
+                )
+              }
+              side={<Follow college={college.id} following={followed.includes(college.id)} />}
+            />
+          ))}
+        </SchoolDisclosure>
       ))}
     </div>
+  );
+}
+
+function SchoolDisclosure({
+  school,
+  open,
+  onOpenChange,
+  children,
+}: {
+  school: School;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <details
+      className="group/school card overflow-hidden"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        // Restoring the URL state also fires toggle; only write back a native user change.
+        if (next !== open) onOpenChange(next);
+      }}
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+        <div className="min-w-0 flex-1">
+          <SchoolLabel school={school} />
+        </div>
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open/school:rotate-180" />
+      </summary>
+      <div className="border-t group-open/school:drop-in">
+        <List bare>{children}</List>
+      </div>
+    </details>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { collegeView } from "./college-list.ts";
+import { collegeView, withSchoolOpen } from "./college-list.ts";
 
 // Tags as how many put each on.
 function college(
@@ -84,18 +84,41 @@ test("by region, a school sorts by the first of its regions in pinyin order", ()
   expect(names("sort=region").map(([name]) => name)).toEqual(["北辰大学", "安和大学"]);
 });
 
-test("a page that is not a whole number goes to the first", () => {
+test("the whole matching list stays together without pagination", () => {
   const schools = Array.from({ length: 21 }, (_, i) => ({
     name: `学校${i}`,
     short_names: [],
     tier: null,
     colleges: [college("计算机学院", "北京")],
   }));
-  const shown = (params: string) => {
-    const { page, schools: listed } = collegeView(schools, new URLSearchParams(params));
-    return [page, listed.length];
-  };
-  expect(shown("page=1.5")).toEqual([1, 20]);
-  expect(shown("page=2")).toEqual([2, 1]);
-  expect(shown("page=9")).toEqual([2, 1]);
+  expect(collegeView(schools, new URLSearchParams()).schools).toHaveLength(21);
+});
+
+test("only a search or college filters expand all mobile school panels", () => {
+  expect(view("q=人工智能").expandAll).toBe(true);
+  expect(view("direction=计算机").expandAll).toBe(true);
+  expect(view("tag=对双非友好").expandAll).toBe(true);
+  expect(view("tier=985&region=北京&sort=tier").expandAll).toBe(false);
+  expect(view("q=%20").expandAll).toBe(false);
+});
+
+test("repeated open parameters restore individual schools without changing the filters", () => {
+  const restored = view("region=北京&open=12&open=5&open=12");
+  expect(restored.expandAll).toBe(false);
+  expect(restored.openSchools).toEqual(new Set(["12", "5"]));
+  expect(restored.schools).toEqual(view("region=北京").schools);
+  expect(view("").openSchools.size).toBe(0);
+});
+
+test("opening or closing one school preserves other open schools and filters", () => {
+  const params = new URLSearchParams("tier=985&open=12&region=北京&open=5&open=12");
+  const closed = withSchoolOpen(params, 12, false);
+  expect([...closed]).toEqual([
+    ["tier", "985"],
+    ["region", "北京"],
+    ["open", "5"],
+  ]);
+  const opened = withSchoolOpen(closed, 12, true);
+  expect(opened.getAll("open")).toEqual(["5", "12"]);
+  expect(params.getAll("open")).toEqual(["12", "5", "12"]);
 });
