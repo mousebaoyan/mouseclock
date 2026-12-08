@@ -1,11 +1,6 @@
 import type { InferResponseType } from "hono/client";
-import { useState, type ReactNode } from "react";
-import {
-  Link,
-  useLocation,
-  useSearchParams,
-  type ShouldRevalidateFunctionArgs,
-} from "react-router";
+import type { ReactNode } from "react";
+import { Link, useSearchParams, type ShouldRevalidateFunctionArgs } from "react-router";
 import { Follow } from "~/components/follow";
 import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
 import { List, Row } from "~/components/list";
@@ -19,7 +14,7 @@ import { MultiSelect, Select } from "~/components/ui/select";
 import { Table, Td, Tr } from "~/components/ui/table";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi, readIfMember } from "../api.ts";
-import { collegeView, expandsColleges, regionsOf, SORTS } from "../college-list.ts";
+import { collegeView, regionsOf, SORTS, withSchoolOpen } from "../college-list.ts";
 import { currentCohort } from "../time.ts";
 import type { Route } from "./+types/colleges.ts";
 
@@ -63,11 +58,18 @@ export function shouldRevalidate({
 export default function Colleges({ loaderData }: Route.ComponentProps) {
   const [params, setParams] = useSearchParams();
   const { followed } = loaderData;
-  const { schools, total, colleges, filters, counts, regions, directions, tags } = collegeView(
-    loaderData.schools,
-    params,
-  );
-  const { search } = useLocation();
+  const {
+    schools,
+    total,
+    colleges,
+    filters,
+    counts,
+    regions,
+    directions,
+    tags,
+    expandAll,
+    openSchools,
+  } = collegeView(loaderData.schools, params);
   const { set } = useFilters();
   const active =
     filters.tiers.length +
@@ -134,7 +136,7 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
           },
         ]}
         active={active}
-        clear={filtered ? keepOnly(search, ["sort"]) : null}
+        clear={filtered ? keepOnly(params.toString(), ["sort"]) : null}
       />
       {schools.length === 0 ? (
         <Empty>
@@ -148,23 +150,18 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
           <p className="mb-4 text-[13px] text-muted-foreground">
             共 {total} 所学校、{colleges} 个学院
           </p>
-          <SchoolTable schools={schools} followed={followed} search={search} />
+          <SchoolTable schools={schools} followed={followed} />
           <Schools
             schools={schools}
             followed={followed}
-            expandAll={expandsColleges(filters)}
-            openSchools={params.getAll("open").map(Number)}
-            filterKey={`${filters.q}|${filters.tiers.join(",")}|${filters.regions.join(",")}|${filters.directions.join(",")}|${filters.tags.join(",")}`}
-            search={search}
+            expandAll={expandAll}
+            openSchools={openSchools}
             onOpenChange={(schoolId, open) => {
-              if (expandsColleges(filters)) return;
-              const next = new URLSearchParams(params);
-              const openSchools = new Set(next.getAll("open"));
-              if (open) openSchools.add(String(schoolId));
-              else openSchools.delete(String(schoolId));
-              next.delete("open");
-              for (const id of openSchools) next.append("open", id);
-              setParams(next, { replace: true, preventScrollReset: true });
+              if (expandAll) return;
+              setParams(withSchoolOpen(params, schoolId, open), {
+                replace: true,
+                preventScrollReset: true,
+              });
             }}
           />
         </div>
@@ -189,15 +186,7 @@ function SchoolLabel({ school }: { school: School }) {
 }
 
 // Wide screens: each school once, with its tier, beside the rows of its colleges.
-function SchoolTable({
-  schools,
-  followed,
-  search,
-}: {
-  schools: School[];
-  followed: number[];
-  search: string;
-}) {
+function SchoolTable({ schools, followed }: { schools: School[]; followed: number[] }) {
   return (
     <Table
       className="max-lg:hidden"
@@ -219,7 +208,7 @@ function SchoolTable({
             <Td>
               <span className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
                 <span>
-                  <Link to={`/colleges/${college.id}${search}`} className="link">
+                  <Link to={`/colleges/${college.id}`} className="link">
                     {college.name}
                   </Link>
                 </span>
@@ -247,88 +236,80 @@ function Schools({
   followed,
   expandAll,
   openSchools,
-  filterKey,
   onOpenChange,
-  search,
 }: {
   schools: School[];
   followed: number[];
   expandAll: boolean;
-  openSchools: number[];
-  filterKey: string;
+  openSchools: ReadonlySet<string>;
   onOpenChange: (schoolId: number, open: boolean) => void;
-  search: string;
 }) {
   return (
-    <div className="space-y-6 lg:hidden">
-      {schools.map((school) => {
-        const initiallyOpen = expandAll || openSchools.includes(school.id);
-        return (
-          <SchoolDisclosure
-            key={`${school.id}-${filterKey}-${initiallyOpen}`}
-            school={school}
-            initiallyOpen={initiallyOpen}
-            onOpenChange={(open) => onOpenChange(school.id, open)}
-          >
-            {school.colleges.map((college) => (
-              <Row
-                key={college.id}
-                title={
+    <div className="space-y-3 lg:hidden">
+      {schools.map((school) => (
+        <SchoolDisclosure
+          key={school.id}
+          school={school}
+          open={expandAll || openSchools.has(String(school.id))}
+          onOpenChange={(open) => onOpenChange(school.id, open)}
+        >
+          {school.colleges.map((college) => (
+            <Row
+              key={college.id}
+              title={
+                <>
+                  <span className="text-[15px] font-medium">
+                    <Link to={`/colleges/${college.id}`} className="link">
+                      {college.name}
+                    </Link>
+                  </span>
+                  <CollegeTags tags={college.tags} />
+                </>
+              }
+              meta={
+                // Only what sets a college apart: most are colleges, in their school's one city.
+                (college.kind !== "college" ||
+                  regionsOf(school).length > 1 ||
+                  college.directions.length > 0) && (
                   <>
-                    <span className="text-[15px] font-medium">
-                      <Link to={`/colleges/${college.id}${search}`} className="link">
-                        {college.name}
-                      </Link>
-                    </span>
-                    <CollegeTags tags={college.tags} />
+                    {college.kind !== "college" && (
+                      <span>{COLLEGE_KINDS[college.kind] ?? college.kind}</span>
+                    )}
+                    {regionsOf(school).length > 1 && <span>{college.region}</span>}
+                    {college.directions.length > 0 && (
+                      <span>招生方向：{college.directions.join("、")}</span>
+                    )}
                   </>
-                }
-                meta={
-                  // Only what sets a college apart: most are colleges, in their school's one city.
-                  (college.kind !== "college" ||
-                    regionsOf(school).length > 1 ||
-                    college.directions.length > 0) && (
-                    <>
-                      {college.kind !== "college" && (
-                        <span>{COLLEGE_KINDS[college.kind] ?? college.kind}</span>
-                      )}
-                      {regionsOf(school).length > 1 && <span>{college.region}</span>}
-                      {college.directions.length > 0 && (
-                        <span>招生方向：{college.directions.join("、")}</span>
-                      )}
-                    </>
-                  )
-                }
-                side={<Follow college={college.id} following={followed.includes(college.id)} />}
-              />
-            ))}
-          </SchoolDisclosure>
-        );
-      })}
+                )
+              }
+              side={<Follow college={college.id} following={followed.includes(college.id)} />}
+            />
+          ))}
+        </SchoolDisclosure>
+      ))}
     </div>
   );
 }
 
 function SchoolDisclosure({
   school,
-  initiallyOpen,
+  open,
   onOpenChange,
   children,
 }: {
   school: School;
-  initiallyOpen: boolean;
+  open: boolean;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(initiallyOpen);
   return (
     <details
       className="group/school card overflow-hidden"
       open={open}
       onToggle={(event) => {
         const next = event.currentTarget.open;
-        setOpen(next);
-        onOpenChange(next);
+        // Restoring the URL state also fires toggle; only write back a native user change.
+        if (next !== open) onOpenChange(next);
       }}
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 [&::-webkit-details-marker]:hidden">

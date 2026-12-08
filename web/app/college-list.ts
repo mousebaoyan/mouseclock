@@ -43,8 +43,14 @@ export function regionsOf(school: Pick<School, "colleges">) {
   return choices(school.colleges.map((college) => college.region));
 }
 
-export function expandsColleges(filters: { q: string; directions: string[]; tags: string[] }) {
-  return filters.q !== "" || filters.directions.length > 0 || filters.tags.length > 0;
+// Replace just this school's open parameter, including on older QQ browser engines.
+export function withSchoolOpen(params: URLSearchParams, schoolId: number, open: boolean) {
+  const id = String(schoolId);
+  const next = new URLSearchParams(
+    [...params].filter(([key, value]) => key !== "open" || value !== id),
+  );
+  if (open) next.append("open", id);
+  return next;
 }
 
 export function collegeView<S extends School>(schools: S[], params: URLSearchParams) {
@@ -85,6 +91,8 @@ export function collegeView<S extends School>(schools: S[], params: URLSearchPar
     total: matched.length,
     colleges: matched.reduce((sum, school) => sum + school.colleges.length, 0),
     filters: { q: params.get("q") ?? "", tiers, regions, directions, tags, sort },
+    expandAll: q !== "" || directions.length > 0 || tags.length > 0,
+    openSchools: new Set(params.getAll("open")),
     // A tier counts schools, a region or direction colleges: what each belongs to.
     counts: {
       tier: tally(narrowed("tier").map((school) => school.tier ?? "other")),

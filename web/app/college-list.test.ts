@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { collegeView, expandsColleges } from "./college-list.ts";
+import { collegeView, withSchoolOpen } from "./college-list.ts";
 
 // Tags as how many put each on.
 function college(
@@ -94,9 +94,31 @@ test("the whole matching list stays together without pagination", () => {
   expect(collegeView(schools, new URLSearchParams()).schools).toHaveLength(21);
 });
 
-test("college filters expand the mobile school panels", () => {
-  expect(expandsColleges({ q: "人工智能", directions: [], tags: [] })).toBe(true);
-  expect(expandsColleges({ q: "", directions: ["计算机"], tags: [] })).toBe(true);
-  expect(expandsColleges({ q: "", directions: [], tags: ["对双非友好"] })).toBe(true);
-  expect(expandsColleges({ q: "", directions: [], tags: [] })).toBe(false);
+test("only a search or college filters expand all mobile school panels", () => {
+  expect(view("q=人工智能").expandAll).toBe(true);
+  expect(view("direction=计算机").expandAll).toBe(true);
+  expect(view("tag=对双非友好").expandAll).toBe(true);
+  expect(view("tier=985&region=北京&sort=tier").expandAll).toBe(false);
+  expect(view("q=%20").expandAll).toBe(false);
+});
+
+test("repeated open parameters restore individual schools without changing the filters", () => {
+  const restored = view("region=北京&open=12&open=5&open=12");
+  expect(restored.expandAll).toBe(false);
+  expect(restored.openSchools).toEqual(new Set(["12", "5"]));
+  expect(restored.schools).toEqual(view("region=北京").schools);
+  expect(view("").openSchools.size).toBe(0);
+});
+
+test("opening or closing one school preserves other open schools and filters", () => {
+  const params = new URLSearchParams("tier=985&open=12&region=北京&open=5&open=12");
+  const closed = withSchoolOpen(params, 12, false);
+  expect([...closed]).toEqual([
+    ["tier", "985"],
+    ["region", "北京"],
+    ["open", "5"],
+  ]);
+  const opened = withSchoolOpen(closed, 12, true);
+  expect(opened.getAll("open")).toEqual(["5", "12"]);
+  expect(params.getAll("open")).toEqual(["12", "5", "12"]);
 });
