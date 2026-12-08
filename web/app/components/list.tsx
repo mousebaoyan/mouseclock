@@ -29,7 +29,8 @@ export function List({
 
 // One item: what it is on the first line and about it on the second, with its state on the
 // right; anything more goes beneath. The state takes at most half the width and wraps past it,
-// so a long one, such as why a crawl failed, leaves the name its room on a phone.
+// so a long one, such as why a crawl failed, leaves the name its room on a phone. Alone, such as a
+// button, it stands centered beside the item; with a line under it, the two pair with the item's.
 export function Row({
   title,
   meta,
@@ -47,7 +48,7 @@ export function Row({
 }) {
   return (
     <li className={cn("px-4 py-3.5 sm:px-5", selected && "bg-primary-soft")}>
-      <div className="flex items-start justify-between gap-4">
+      <div className={cn("flex justify-between gap-4", sideMeta ? "items-start" : "items-center")}>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">{title}</div>
           {meta && (

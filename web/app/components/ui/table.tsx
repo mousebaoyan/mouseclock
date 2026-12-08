@@ -74,30 +74,23 @@ export function Tr({
 }
 
 // Every cell centered, so the even gaps show; `nowrap` keeps dates, counts and tags on one line
-// with their figures lined up. A cell spanning rows, such as a school beside its colleges,
-// keeps still while the row under the pointer lights up, and the pointer on it lights none: it is
-// in its first row only as a table has it.
+// with their figures lined up.
 export function Td({
   nowrap,
-  rowSpan,
   colSpan,
   className,
   ...props
 }: ComponentProps<"td"> & { nowrap?: boolean }) {
   return (
     <td
-      rowSpan={rowSpan}
       colSpan={colSpan}
       style={{
-        gridRow: rowSpan ? `span ${rowSpan}` : undefined,
         gridColumn: colSpan ? `span ${colSpan}` : undefined,
       }}
       className={cn(
         "content-center border-t px-3 py-3 text-center xl:px-4",
         nowrap && "whitespace-nowrap tabular-nums",
-        rowSpan
-          ? "group-data-selected/row:bg-primary-soft"
-          : "transition-colors group-has-[td:not([rowspan]):hover]/row:bg-accent/50 group-data-selected/row:bg-primary-soft [tr:has(+tr[data-under]>td:hover)>&]:bg-accent/50 [tr:has(>td:not([rowspan]):hover)+tr[data-under]>&]:bg-accent/50",
+        "transition-colors group-has-[td:hover]/row:bg-accent/50 group-data-selected/row:bg-primary-soft [tr:has(+tr[data-under]>td:hover)>&]:bg-accent/50 [tr:has(>td:hover)+tr[data-under]>&]:bg-accent/50",
         className,
       )}
       {...props}

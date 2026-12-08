@@ -6,12 +6,10 @@ import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/compone
 import { List, Row } from "~/components/list";
 import { Empty, Page } from "~/components/page";
 import { SchoolLogo } from "~/components/school-logo";
-import { Missing } from "~/components/program";
 import { COLLEGE_KINDS, CollegeTags, TierTag } from "~/components/tags";
 import { ChevronDown } from "~/components/icons";
 import { TIER_FILTERS } from "~/tiers";
 import { MultiSelect, Select } from "~/components/ui/select";
-import { Table, Td, Tr } from "~/components/ui/table";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi, readIfMember } from "../api.ts";
 import { collegeView, regionsOf, SORTS, withSchoolOpen } from "../college-list.ts";
@@ -150,7 +148,6 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
           <p className="mb-4 text-[13px] text-muted-foreground">
             共 {total} 所学校、{colleges} 个学院
           </p>
-          <SchoolTable schools={schools} followed={followed} />
           <Schools
             schools={schools}
             followed={followed}
@@ -185,52 +182,8 @@ function SchoolLabel({ school }: { school: School }) {
   );
 }
 
-// Wide screens: each school once, with its tier, beside the rows of its colleges.
-function SchoolTable({ schools, followed }: { schools: School[]; followed: number[] }) {
-  return (
-    <Table
-      className="max-lg:hidden"
-      head={["学校", "学院", "类型", "所在地", "招生方向"]}
-      actions="关注"
-    >
-      {schools.map((school) =>
-        school.colleges.map((college, i) => (
-          <Tr key={college.id}>
-            {i === 0 && (
-              <Td rowSpan={school.colleges.length} className="border-r">
-                <span className="inline-flex items-center gap-2.5 font-medium whitespace-nowrap">
-                  <SchoolLogo school={school} size="sm" />
-                  {school.name}
-                  <TierTag tier={school.tier} />
-                </span>
-              </Td>
-            )}
-            <Td>
-              <span className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-                <span>
-                  <Link to={`/colleges/${college.id}`} className="link">
-                    {college.name}
-                  </Link>
-                </span>
-                <CollegeTags tags={college.tags} />
-              </span>
-            </Td>
-            <Td nowrap>{COLLEGE_KINDS[college.kind] ?? college.kind}</Td>
-            <Td nowrap>{college.region}</Td>
-            <Td className="text-muted-foreground">
-              {college.directions.join("、") || <Missing />}
-            </Td>
-            <Td nowrap>
-              <Follow college={college.id} following={followed.includes(college.id)} />
-            </Td>
-          </Tr>
-        )),
-      )}
-    </Table>
-  );
-}
-
-// Phones: each school with its colleges beneath it, each name opening its college.
+// Each school folded, its colleges beneath it once opened, each name opening its college; wide
+// screens put two or three abreast, as the table does its programs.
 function Schools({
   schools,
   followed,
@@ -245,7 +198,7 @@ function Schools({
   onOpenChange: (schoolId: number, open: boolean) => void;
 }) {
   return (
-    <div className="space-y-3 lg:hidden">
+    <div className="grid items-start gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
       {schools.map((school) => (
         <SchoolDisclosure
           key={school.id}
