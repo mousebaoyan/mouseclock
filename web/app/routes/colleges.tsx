@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useSearchParams, type ShouldRevalidateFunctionArgs } from "react-router";
 import { Follow } from "~/components/follow";
 import { ChipGroup, FilterBar, keepOnly, SearchBox, useFilters } from "~/components/filters";
-import { List, Row } from "~/components/list";
+import { Row } from "~/components/list";
 import { Empty, Page } from "~/components/page";
 import { SchoolLogo } from "~/components/school-logo";
 import { COLLEGE_KINDS, CollegeTags, TierTag } from "~/components/tags";
@@ -182,8 +182,8 @@ function SchoolLabel({ school }: { school: School }) {
   );
 }
 
-// Each school folded, its colleges beneath it once opened, each name opening its college; wide
-// screens put two or three abreast, as the table does its programs.
+// One school to a row, folded, its colleges beneath it once opened, each name opening its college.
+// Wide screens lay the colleges two or three abreast, so opening a school moves nothing sideways.
 function Schools({
   schools,
   followed,
@@ -198,7 +198,7 @@ function Schools({
   onOpenChange: (schoolId: number, open: boolean) => void;
 }) {
   return (
-    <div className="grid items-start gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className="space-y-3 sm:space-y-4">
       {schools.map((school) => (
         <SchoolDisclosure
           key={school.id}
@@ -269,10 +269,14 @@ function SchoolDisclosure({
         <div className="min-w-0 flex-1">
           <SchoolLabel school={school} />
         </div>
+        <span className="shrink-0 text-[13px] text-muted-foreground">
+          {school.colleges.length} 个学院
+        </span>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open/school:rotate-180" />
       </summary>
-      <div className="border-t group-open/school:drop-in">
-        <List bare>{children}</List>
+      <div className="overflow-hidden border-t group-open/school:drop-in">
+        {/* A rule under each college, so only full rows are ruled; the last row's is cut off. */}
+        <ul className="-mb-px grid md:grid-cols-2 xl:grid-cols-3 [&>li]:border-b">{children}</ul>
       </div>
     </details>
   );
