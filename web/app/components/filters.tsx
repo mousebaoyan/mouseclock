@@ -5,6 +5,7 @@ import { Filter } from "~/components/icons";
 import { Chip, type TagColor } from "~/components/tags";
 import { buttonVariants } from "~/components/ui/button";
 import { SearchField } from "~/components/ui/search-field";
+import { useSlide } from "~/components/ui/slide";
 
 // Lists' filters live in the address, so a link shares them and the back button undoes them;
 // changing one goes back to the first page.
@@ -107,15 +108,15 @@ export function FilterBar({
   active: boolean;
   clear: string | null;
 }) {
-  const [open, setOpen] = useState(active);
+  const { open, toggle, box } = useSlide<HTMLElement>(active);
   return (
-    <section aria-label="筛选" className="card">
+    <section ref={box} aria-label="筛选" className="card">
       <div className="flex flex-wrap gap-2 p-3 sm:p-4">
         {search}
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen(!open)}
+          onClick={toggle}
           className={buttonVariants({
             variant: "outline",
             className: cn("sm:hidden", open && "border-transparent bg-primary-soft"),
@@ -128,7 +129,7 @@ export function FilterBar({
         <div
           className={cn(
             "grid flex-[1_1_100%] grid-cols-2 gap-2 sm:flex sm:flex-initial sm:flex-wrap",
-            open ? "max-sm:drop-in" : "max-sm:hidden",
+            !open && "max-sm:hidden",
           )}
         >
           {selects}
@@ -138,7 +139,7 @@ export function FilterBar({
         <div
           className={cn(
             "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 border-t p-3 sm:p-4",
-            open ? "max-sm:drop-in" : "max-sm:hidden",
+            !open && "max-sm:hidden",
           )}
         >
           {rows.map((row, i) => (

@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { cn } from "cn";
 import { attachmentFailureText, failureText, RunResult } from "~/components/crawl";
@@ -14,6 +14,7 @@ import { buttonVariants } from "~/components/ui/button";
 import { Reveal } from "~/components/ui/reveal";
 import { Segmented } from "~/components/ui/segmented";
 import { Select } from "~/components/ui/select";
+import { useSlide } from "~/components/ui/slide";
 import { Table, Td, Tr } from "~/components/ui/table";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi } from "../api.ts";
@@ -327,7 +328,8 @@ function total(source: Source, count: "new_count" | "useful_count") {
 
 // Wide screens: a source's day in a row, its rounds in one more beneath when opened.
 function SourceRows({ source }: { source: Source }) {
-  const [open, setOpen] = useState(false);
+  const { open, opened, toggle, box } = useSlide<HTMLTableCellElement>(false);
+  const id = useId();
   const latest = source.runs.at(-1);
   return (
     <>
@@ -345,20 +347,23 @@ function SourceRows({ source }: { source: Source }) {
           <button
             type="button"
             aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            aria-controls={id}
+            onClick={toggle}
             className={buttonVariants({ variant: "ghost", size: "xs" })}
           >
             {open ? "收起" : "详情"}
           </button>
         </Td>
       </Tr>
-      {open && (
-        <Tr under>
-          <Td colSpan={6} className="border-t-0 pt-0 text-left">
-            <Rounds source={source} />
-          </Td>
-        </Tr>
-      )}
+      <Tr under hidden={!open}>
+        <Td ref={box} id={id} colSpan={6} className="border-t-0 py-0 text-left">
+          {opened && (
+            <div className="pb-3">
+              <Rounds source={source} />
+            </div>
+          )}
+        </Td>
+      </Tr>
     </>
   );
 }
