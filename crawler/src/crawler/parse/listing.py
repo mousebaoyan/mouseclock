@@ -56,6 +56,15 @@ _MONTHS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十",
 _GROUP_TITLE = re.compile(
     rf"(?:(?:\d{{1,2}}|{_MONTH_NAME})月[,\uff0c]?)?((?:19|20)\d\d)年?(?:[-./]?\d{{1,2}}月?)?"
 )
+# A configured link that opens its notice by script, onclick="window.location.href='/a.htm'" or
+# "javascript:window.open('/a.htm')": the address is the quoted one if written out whole, read and
+# never run. Only where a configuration points: beside a plain link such script is a print button.
+_SCRIPTED = re.compile(
+    r"""(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\(|window\.open\()"""
+    r"""\s*(['"])([^'"]+)\1\s*(?:[;),]|$)"""
+)
+# Quotes and angle brackets left in a link are code or markup, not an address.
+_NOT_ADDRESS = re.compile(r"""['"<>]""")
 
 
 @dataclass(frozen=True)
@@ -149,8 +158,13 @@ def _group_year(row: HtmlElement) -> int | None:
     return None
 
 
+def _configured_url(base: str, value: str) -> str | None:
+    scripted = _SCRIPTED.search(value)
+    return _url(base, scripted.group(2) if scripted else value)
+
+
 def _url(base: str, href: str) -> str | None:
-    if not href or href.startswith("#"):
+    if not href or href.startswith("#") or _NOT_ADDRESS.search(href):
         return None
     absolute = absolute_url(base, href)
     if absolute is None:
@@ -205,7 +219,7 @@ def parse_listing(
             items: dict[str, ListedItem] = {}
             for row in _elements(root, selectors.items):
                 title = _value(row, selectors.title)
-                target = _url(url, _value(row, selectors.link, href=True))
+                target = _configured_url(url, _value(row, selectors.link, href=True))
                 if title and target:
                     shown = _value(row, selectors.date)
                     items.setdefault(
@@ -217,7 +231,7 @@ def parse_listing(
                         ),
                     )
             return ListPage(
-                list(items.values()), _url(url, _value(root, selectors.next, href=True))
+                list(items.values()), _configured_url(url, _value(root, selectors.next, href=True))
             )
     except etree.XPathError as error:
         raise ParseError("XPath 无法计算") from error

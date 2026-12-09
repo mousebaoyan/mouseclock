@@ -21,6 +21,7 @@
 | `plain-span.html` | 日期在无 class 的 `span` 内 | [西电研究生院](https://gr.xidian.edu.cn/yjsy/yjszs.htm) |
 | `empty-link.html` | 通知链接前有一个空链接 | [西电网信学院](https://ce.xidian.edu.cn/sy/tzgg.htm) |
 | `right-span.html` | 日期在 `right` 元素内 | [沈自](https://sia.cas.cn/zpjy/yjsjy/zs/zsgg/) |
+| `onclick-rows.html` | 整行可点，通知网址只写在行的 `onclick="window.location.href='…'"` 里，没有链接；作为需要配置的页面测试，2026-12-09 截取 | [南开计算机学院研究生招生](https://cc.nankai.edu.cn/13297/list.htm) |
 
 Drupal 样例用于补充不同系统的解析覆盖，不改动 `data/sources.csv`。分页边界、未知日期、重复置顶、重定向、HTTP、非法配置和失败场景使用测试里自编的页面及 `MockTransport`，不访问外网。
 
