@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from lxml import etree
 from lxml.html import HtmlElement
+from lxml.html.defs import block_tags, list_tags
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from crawler.crawl.contract import ListedItem
@@ -295,38 +296,91 @@ def _row_date(
     return None
 
 
+# Elements that start a block of their own; ins and del mark words inside a line.
+_BLOCKS = (block_tags | list_tags) - {"ins", "del"}
+_BRACKETS = {"[": "]", "【": "】", "(": ")", "\uff08": "\uff09"}
+# What a date or a row number shows, never what a notice is called.
+_NUMBERS = re.compile(r"[\d\s./:\-年月日]*")
+_ROW_NUMBER = re.compile(r"\d{1,3}")
+_MARKED_TITLES = (
+    ".//h1 | .//h2 | .//h3 | .//h4 | .//h5 | .//h6 | "
+    ".//*[contains(concat(' ',normalize-space(@class),' '),' title ')]",
+    ".//*[contains(concat(' ',normalize-space(@class),' '),' text ')]",
+)
+
+
 def _title(
     anchor: HtmlElement,
     row_text: str,
     ranges: dict[HtmlElement, tuple[int, int]],
     published: Publication | None,
 ) -> str:
-    text = anchor.get("title", "").strip()
-    if not text:
-        title_node = anchor
-        for expression in (
-            ".//h1 | .//h2 | .//h3 | "
-            ".//*[contains(concat(' ',normalize-space(@class),' '),' title ')]",
-            ".//*[contains(concat(' ',normalize-space(@class),' '),' text ')]",
-            "./p[1]",
-        ):
-            candidates = _elements(anchor, expression)
-            if candidates:
-                title_node = candidates[0]
-                break
-        start, end = ranges[title_node]
-        text = row_text[start:end]
-        if published and start <= published.start < published.end <= end:
-            first, last = published.start - start, published.end - start
-            left, right = text[:first].rstrip(), text[last:].lstrip()
-            if (
-                left
-                and right
-                and {"[": "]", "【": "】", "(": ")", "\uff08": "\uff09"}.get(left[-1]) == right[0]
-            ):
-                first, last = len(left) - 1, len(text) - len(right) + 1
-            text = text[:first] + text[last:]
-    return " ".join(text.split())
+    if text := " ".join(anchor.get("title", "").split()):
+        return text
+    start, end = ranges[anchor]
+    cuts: list[tuple[int, int]] = []
+    if published and start <= published.start < published.end <= end:
+        first, last = published.start, published.end
+        left, right = row_text[start:first].rstrip(), row_text[last:end].lstrip()
+        if left and right and _BRACKETS.get(left[-1]) == right[0]:
+            first, last = start + len(left) - 1, end - len(right) + 1
+        cuts.append((first, last))
+    cuts += [
+        ranges[block]
+        for block in anchor.iterdescendants()
+        if block.tag in _BLOCKS and _NUMBERS.fullmatch(_without(row_text, *ranges[block], cuts))
+    ]
+    # A paragraph after other words may be the summary under them rather than the title.
+    paragraphs = [
+        paragraph
+        for paragraph in _elements(anchor, ".//p")
+        if _NUMBERS.fullmatch(_without(row_text, start, ranges[paragraph][0], cuts))
+    ]
+    marked = [node for expression in _MARKED_TITLES for node in _elements(anchor, expression)]
+    for node in [*marked, *paragraphs]:
+        node_start, node_end = ranges[node]
+        node_cuts = cuts + _row_number(node, row_text, ranges)
+        opening = next(
+            (
+                i
+                for i in range(node_start, node_end)
+                if not row_text[i].isspace() and not any(a <= i < b for a, b in node_cuts)
+            ),
+            node_end,
+        )
+        # Blocks nested in a title after its first words are another part of the row, a summary.
+        after = [
+            ranges[block]
+            for block in node.iterdescendants()
+            if block.tag in _BLOCKS and ranges[block][0] > opening
+        ]
+        if not _NUMBERS.fullmatch(text := _without(row_text, *ranges[node], node_cuts + after)):
+            return text
+    text = _without(row_text, start, end, cuts + _row_number(anchor, row_text, ranges))
+    return "" if _NUMBERS.fullmatch(text) else text
+
+
+def _row_number(
+    node: HtmlElement, row_text: str, ranges: dict[HtmlElement, tuple[int, int]]
+) -> list[tuple[int, int]]:
+    # A number alone in the first element, before any words, numbers the rows of the list.
+    lead = next(node.iterchildren(), None)
+    if (
+        lead is not None
+        and not (node.text or "").strip()
+        and _ROW_NUMBER.fullmatch(row_text[slice(*ranges[lead])].strip())
+    ):
+        return [ranges[lead]]
+    return []
+
+
+def _without(text: str, start: int, end: int, cuts: list[tuple[int, int]]) -> str:
+    kept: list[str] = []
+    for first, last in sorted(cuts):
+        kept.append(text[start : max(start, min(first, end))])
+        start = max(start, last)
+    kept.append(text[start:end])
+    return " ".join("".join(kept).split())
 
 
 def _generic_items(root: HtmlElement, url: str) -> list[ListedItem]:

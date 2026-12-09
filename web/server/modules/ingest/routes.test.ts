@@ -276,6 +276,45 @@ test("listing again finds nothing new and hands back what is unfinished", async 
   });
 });
 
+test("a renamed notice takes the new name, screened again if screening kept it out", async () => {
+  const source = await newSource("rename.edu.cn");
+  const items = [
+    { url: "https://rename.edu.cn/1.htm", title: "27" },
+    { url: "https://rename.edu.cn/2.htm", title: "推免生报名通知 摘要" },
+  ];
+  const [out, kept] = (await list(source.id, items)).pending;
+  const screening = await api.sources[":id"].screening.$post(
+    {
+      param: { id: String(source.id) },
+      json: {
+        results: [
+          { notice_id: out.id, score: 0.1, screened_in: false },
+          { notice_id: kept.id, score: 0.9, screened_in: true },
+        ],
+        usage: [],
+      },
+    },
+    crawler,
+  );
+  expect(screening.status).toBe(204);
+  expect(await list(source.id, items)).toEqual({
+    new_count: 0,
+    pending: [{ ...kept, step: "fetch" }],
+  });
+
+  const renamed = [
+    { ...items[0], title: "2027年推免生考核及录取办法" },
+    { ...items[1], title: "推免生报名通知" },
+  ];
+  expect(await list(source.id, renamed)).toEqual({
+    new_count: 0,
+    pending: [
+      { ...out, title: renamed[0].title, step: "screen" },
+      { ...kept, title: renamed[1].title, step: "fetch" },
+    ],
+  });
+});
+
 test("a listing hands back the earliest published first, though a page shows the latest first", async () => {
   const source = await newSource("order.edu.cn");
   const items = [
