@@ -25,8 +25,12 @@ STRIPS_PER_CALL = 2
 
 
 class ReadPicture:
-    def __init__(self, llm: Chat) -> None:
+    """A picture without words, such as a photo, reads as nothing; one `quoted`, that evidence
+    was quoted from, has words, and an answer with none is no reading of it."""
+
+    def __init__(self, llm: Chat, *, quoted: bool = False) -> None:
         self.llm = llm
+        self.quoted = quoted
 
     async def __call__(self, picture: Picture, usage: list[Usage]) -> str:
         return "\n".join(
@@ -58,4 +62,4 @@ class ReadPicture:
             }
         )
         usage.append(response.spent())
-        return without_nul(response.output_text())
+        return without_nul(response.output_text() if self.quoted else response.answer())

@@ -69,12 +69,16 @@ class Completion(BaseModel):
         """One answer the model ended itself, not cut off at the token limit or filtered."""
         return [choice.finish_reason for choice in self.choices] == ["stop"]
 
-    def output_text(self) -> str:
+    def answer(self) -> str:
+        """What the model said, which can be nothing: a photo without words reads as nothing."""
         if not self.finished:
             reasons = ",".join(str(choice.finish_reason) for choice in self.choices)
             raise StepError("error", f"模型调用失败: {reasons or 'no_choice'}")
-        text = self.choices[0].message.content
-        if not text:
+        return self.choices[0].message.content or ""
+
+    def output_text(self) -> str:
+        """An answer that has to say something, such as the JSON an extraction asks for."""
+        if not (text := self.answer()):
             raise StepError("error", "模型调用失败: empty_output")
         return text
 

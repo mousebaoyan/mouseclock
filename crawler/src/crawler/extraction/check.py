@@ -87,7 +87,7 @@ class Check:
         self.first = first
         self.second = second
         self.extract = Extract(second)
-        self.read = ReadPicture(second)
+        self.read = ReadPicture(second, quoted=True)
 
     async def __call__(
         self,
