@@ -170,6 +170,24 @@ def test_numbers_read_from_a_picture_are_borne_out_only_as_written(
     assert marks(checked) == {"requirements": borne_out}
 
 
+def test_a_second_reading_with_no_words_bears_out_nothing_quoted_from_the_picture() -> None:
+    words = "须有推免资格"
+    page = NoticePage("", "详见海报。", hyperlinks=(), attachments=[poster(words)])
+    fields = {
+        "requirements": {
+            "value": [words],
+            "evidence": [{"quote": words, "attachment": 0}],
+            "confidence": 0.9,
+        }
+    }
+
+    [checked], _ = run_check(
+        lambda _asked, _payload: "", page, context({"id": 100}), [program(fields=fields)]
+    )
+
+    assert marks(checked) == {"requirements": None}
+
+
 def selection(fields: dict[str, object], **changes: object) -> str:
     """A second extraction of one program."""
     selected = dict.fromkeys(SelectedFields.model_fields) | fields

@@ -493,3 +493,25 @@ def test_a_picture_the_llm_cant_read_fails_the_notice_and_the_ones_read_still_co
     with pytest.raises(StepError, match="http_400"):
         FakeSites(pages).run(use)
     assert [u.input_tokens for u in usage] == [1000]
+
+
+@pytest.mark.parametrize("answer", [None, ""])
+def test_a_photo_without_words_reads_as_nothing(readings: Readings, answer: str | None) -> None:
+    body = '<div class="v_news_content"><p>自编的活动回顾。</p><p><img src="photo.png"></p></div>'
+    pages = {
+        PAGE: httpx.Response(200, html=body),
+        "https://example.edu.cn/info/1001/photo.png": httpx.Response(
+            200, content=png_file("white")
+        ),
+    }
+
+    async def use(fetcher: Fetcher) -> NoticePage | None:
+        model = httpx.MockTransport(lambda _: httpx.Response(200, json=completion(answer)))
+        async with Chat("local-test", model) as llm:
+            read_notice = ReadNotice(ReadPicture(llm), readings)
+            return await read_notice(PageSession(fetcher, None), SOURCE, pending(), [])
+
+    page = FakeSites(pages).run(use)
+
+    assert page is not None
+    assert words(page) == ("", True)
