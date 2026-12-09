@@ -90,6 +90,9 @@ export function Td({
       className={cn(
         "content-center border-t px-3 py-3 text-center xl:px-4",
         nowrap && "whitespace-nowrap tabular-nums",
+        // A cell across the columns, such as a row's details, fills the row but sizes no column:
+        // as wide as its words, it would share them out and move every column over.
+        colSpan && "w-0 min-w-full",
         "transition-colors group-has-[td:hover]/row:bg-accent/50 group-data-selected/row:bg-primary-soft [tr:has(+tr[data-under]>td:hover)>&]:bg-accent/50 [tr:has(>td:hover)+tr[data-under]>&]:bg-accent/50",
         className,
       )}

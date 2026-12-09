@@ -293,7 +293,7 @@ function SourceName({ source }: { source: Source }) {
 // fetch, a few of each until asked for the rest; and what the source cost in tokens.
 function Rounds({ source }: { source: Source }) {
   return (
-    <div className="overflow-hidden rounded-xl bg-muted/70 text-[13px]">
+    <div className="overflow-hidden rounded-xl bg-muted/70 text-[13px] wrap-anywhere">
       <ol className="divide-y">
         {source.runs.toReversed().map((run) => (
           <li key={run.id} className="space-y-2 px-3 py-2.5 sm:px-4">
