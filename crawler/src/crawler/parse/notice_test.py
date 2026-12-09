@@ -186,6 +186,12 @@ def test_site_system_templates_keep_the_body_and_its_attachments_in_order(
             '<div class="content">正文</div></div></div></div>',
             "正文",
         ),
+        (
+            '<div class="xw-cont"><div class="l"><div class="tit">标题</div>'
+            '<div class="jj">2026-09-10</div><div class="txt">正文</div></div>'
+            '<div class="r"><div class="txt">侧栏</div></div></div>',
+            "正文",
+        ),
     ],
 )
 def test_where_systems_mark_their_bodies_decides_between_marks(page: str, text: str) -> None:
