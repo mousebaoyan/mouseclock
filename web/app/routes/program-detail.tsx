@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import {
   data,
   Form,
@@ -25,6 +25,7 @@ import { Subscribe } from "~/components/subscribe";
 import { KindTag, RoleTag, STAGES, Tag, TierTag } from "~/components/tags";
 import { DateTime } from "~/components/time";
 import { Button, buttonVariants } from "~/components/ui/button";
+import { useSlide } from "~/components/ui/slide";
 import { cn } from "cn";
 import { formText } from "../admin.server.ts";
 import { apiContext, type createApi } from "../api.server.ts";
@@ -510,7 +511,7 @@ function FieldValue({
   versions: Version[];
   actions: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const { open, opened, toggle, box } = useSlide<HTMLDivElement>(false);
   const id = useId();
   return (
     <>
@@ -522,9 +523,9 @@ function FieldValue({
             <button
               type="button"
               aria-expanded={open}
-              aria-controls={open ? id : undefined}
+              aria-controls={id}
               aria-label="原文证据"
-              onClick={() => setOpen(!open)}
+              onClick={toggle}
               className={buttonVariants({
                 variant: "ghost",
                 size: "xs",
@@ -537,22 +538,17 @@ function FieldValue({
           {actions}
         </div>
       </div>
-      {open && <Evidence id={id} parts={row.parts} versions={versions} />}
+      {/* flow-root keeps the panel's margin inside the box, so the gap above it slides too. */}
+      <div ref={box} id={id} hidden={!open} className="flow-root">
+        {opened && <Evidence parts={row.parts} versions={versions} />}
+      </div>
     </>
   );
 }
 
 // Each part's sentences from the notice, and which version they came from. Parts that rest on the
 // same sentences of the same version, as an event's dates and place often do, show them once.
-function Evidence({
-  id,
-  parts,
-  versions,
-}: {
-  id: string;
-  parts: FieldRow["parts"];
-  versions: Version[];
-}) {
+function Evidence({ parts, versions }: { parts: FieldRow["parts"]; versions: Version[] }) {
   // Only members see the records of edits.
   const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
   const groups: { key: string; labels: string[]; part: Support }[] = [];
@@ -564,7 +560,7 @@ function Evidence({
     else if (label) group.labels.push(label);
   }
   return (
-    <div id={id} className="mt-2.5 space-y-2.5 rounded-xl bg-muted/70 p-3 drop-in">
+    <div className="mt-2.5 space-y-2.5 rounded-xl bg-muted/70 p-3">
       {groups.map(({ key, labels, part }) => {
         const from = part.version;
         const files = from && versions.find((item) => item.number === from.number)?.attachments;

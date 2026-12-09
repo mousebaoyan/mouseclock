@@ -60,14 +60,21 @@ const HEADER =
 export function Tr({
   selected,
   under,
+  hidden,
   children,
 }: {
   selected?: boolean;
   under?: boolean;
+  hidden?: boolean;
   children: ReactNode;
 }) {
   return (
-    <tr data-selected={selected || undefined} data-under={under || undefined} className="group/row">
+    <tr
+      hidden={hidden}
+      data-selected={selected || undefined}
+      data-under={under || undefined}
+      className="group/row"
+    >
       {children}
     </tr>
   );

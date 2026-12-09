@@ -374,18 +374,6 @@
     fill 300ms !important;
 }
 
-/* What opens beneath a control, such as the phones' filters, eases down into view. A utility, so
-   it can wait for a variant such as max-sm. */
-@utility drop-in {
-  animation: drop-in 180ms ease-out;
-}
-@keyframes drop-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-
 /* A snapshot's HTML, which keeps only text-level tags (programs/sanitize.ts); the reset took their
    spacing away. */
 .snapshot {
