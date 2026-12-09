@@ -56,6 +56,7 @@ _SITE_NESTED_BODIES = (
     ("detailBox", "detailCon"),
     ("newShow", "content"),
     ("xw-cont", "txt"),
+    ("xw-cont", "l", "txt"),
     ("rmain", "article"),
     ("process-content", "card"),
     ("list-page", "w", "w100", "content"),

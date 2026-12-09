@@ -40,6 +40,7 @@
 | `detailBox` 里的 `detailCon` | [北医医学技术研究院](https://imt.bjmu.edu.cn/) |
 | `newShow` 里的 `content` | [北大人民医院](https://www.pkuph.cn/) |
 | `xw-cont` 里的 `txt` | [上交计算机学院](https://www.cs.sjtu.edu.cn/) |
+| `xw-cont` › `l` › `txt` | [上交电气工程学院](https://see.sjtu.edu.cn/zsgz_tzgg.html) |
 | `rmain` 里的 `article`（含标题和上一篇、下一篇，正文 `#news` 没有类名）| [兰大信息科学与工程学院](https://xxxy.lzu.edu.cn/) |
 | `process-content` 里的 `card` | [清华研招报名的招生目录](https://yzbm.tsinghua.edu.cn/) |
 | `list-page` › `w` › `w100` › `content`（含标题；附件链接在 `content-main` 外面）| [重大研招网](https://yz.cqu.edu.cn/) |
