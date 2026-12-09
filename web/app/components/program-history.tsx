@@ -9,6 +9,7 @@ import { Tag } from "./tags.tsx";
 import { ChevronDown } from "./icons.tsx";
 import { DateTime } from "./time.tsx";
 import { Button, buttonVariants } from "./ui/button.tsx";
+import { slideDetails } from "./ui/slide.ts";
 
 type History = InferResponseType<
   ReturnType<typeof createApi>["programs"][":id"]["edits"]["$get"],
@@ -222,7 +223,10 @@ export function EditDetails({
 // opens the link, not the entry. Phones put when beneath, leaving the line its width.
 function EntryLine({ at, children }: { at: number; children: ReactNode }) {
   return (
-    <summary className="-mx-2 flex cursor-pointer list-none flex-wrap items-start gap-x-3 gap-y-0.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent/60 focus-visible:ring-3 focus-visible:ring-ring/25 [&::-webkit-details-marker]:hidden">
+    <summary
+      onClick={slideDetails}
+      className="-mx-2 flex cursor-pointer list-none flex-wrap items-start gap-x-3 gap-y-0.5 rounded-lg px-2 py-1.5 outline-none hover:bg-accent/60 focus-visible:ring-3 focus-visible:ring-ring/25 [&::-webkit-details-marker]:hidden"
+    >
       <span className="min-w-0 flex-1 text-pretty text-muted-foreground [&>.font-medium]:text-foreground">
         {children}
       </span>

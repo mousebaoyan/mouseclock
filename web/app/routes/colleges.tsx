@@ -10,6 +10,7 @@ import { COLLEGE_KINDS, CollegeTags, TierTag } from "~/components/tags";
 import { ChevronDown } from "~/components/icons";
 import { TIER_FILTERS } from "~/tiers";
 import { MultiSelect, Select } from "~/components/ui/select";
+import { slideDetails } from "~/components/ui/slide";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi, readIfMember } from "../api.ts";
 import { collegeView, regionsOf, SORTS, withSchoolOpen } from "../college-list.ts";
@@ -265,7 +266,10 @@ function SchoolDisclosure({
         if (next !== open) onOpenChange(next);
       }}
     >
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 [&::-webkit-details-marker]:hidden">
+      <summary
+        onClick={slideDetails}
+        className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring sm:px-5 [&::-webkit-details-marker]:hidden"
+      >
         <div className="min-w-0 flex-1">
           <SchoolLabel school={school} />
         </div>
@@ -274,7 +278,7 @@ function SchoolDisclosure({
         </span>
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open/school:rotate-180" />
       </summary>
-      <div className="overflow-hidden border-t group-open/school:drop-in">
+      <div className="overflow-hidden border-t">
         {/* A rule under each college, so only full rows are ruled; the last row's is cut off. */}
         <ul className="-mb-px grid md:grid-cols-2 xl:grid-cols-3 [&>li]:border-b">{children}</ul>
       </div>
