@@ -71,30 +71,41 @@ export async function recordUsage(
     .execute();
 }
 
-// Saves what the list showed and returns the source's notices that still need work: new ones
-// to screen; screened-in ones whose latest snapshot isn't extracted, which a round cut short or a
-// failed extraction leaves behind, a changed page's too; and those of programs still open, not
-// fetched in this round yet (design §7.4).
+// Saves what the list showed and returns the source's notices that still need work: new ones,
+// and those renamed after screening kept them out, to screen; screened-in ones whose latest
+// snapshot isn't extracted, which a round cut short or a failed extraction leaves behind, a
+// changed page's too; and those of programs still open, not fetched in this round yet
+// (design §7.4).
 export async function recordListing(sourceId: number, items: ListedItem[]) {
   const now = new Date();
   return db.transaction().execute(async (trx) => {
     await assertSource(trx, sourceId);
-    const inserted =
-      items.length === 0
-        ? []
-        : await trx
-            .insertInto("notices")
-            .values(
-              items.map((item) => ({
-                source_id: sourceId,
-                url: item.url,
-                title: item.title,
-                published_on: item.published_on ?? null,
-              })),
-            )
-            .onConflict((oc) => oc.columns(["source_id", "url"]).doNothing())
-            .returning("id")
-            .execute();
+    let inserted: { id: number }[] = [];
+    if (items.length > 0) {
+      // Screening reads the title, so one it kept out is screened again on the new title; one it
+      // let in has already gone on to be fetched.
+      const listed = items.map((item) => sql`(${item.url}, ${item.title})`);
+      await sql`
+        UPDATE notices SET title = v.title,
+          screening_score = CASE WHEN screened_in THEN screening_score END,
+          screened_in = CASE WHEN screened_in THEN true END
+        FROM (VALUES ${sql.join(listed)}) AS v (url, title)
+        WHERE notices.source_id = ${sourceId} AND notices.url = v.url AND notices.title <> v.title
+      `.execute(trx);
+      inserted = await trx
+        .insertInto("notices")
+        .values(
+          items.map((item) => ({
+            source_id: sourceId,
+            url: item.url,
+            title: item.title,
+            published_on: item.published_on ?? null,
+          })),
+        )
+        .onConflict((oc) => oc.columns(["source_id", "url"]).doNothing())
+        .returning("id")
+        .execute();
+    }
     const pending = await trx
       .selectFrom("notices as n")
       .select(["n.id", "n.url", "n.title", "n.published_on", "n.screening_score"])

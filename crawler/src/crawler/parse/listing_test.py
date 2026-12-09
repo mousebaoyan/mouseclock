@@ -621,6 +621,57 @@ def test_title_removes_only_the_publication_date_and_its_enclosing_brackets(
     assert item.published_on == (date(2026, 9, 9) if "2026-09-09" in row else date(2026, 9, 10))
 
 
+@pytest.mark.parametrize(
+    "row",
+    [
+        '<a href="/1"><div class="date"><b>10</b><br>2026-09</div>'
+        '<div class="media-body"><h5>通知甲</h5><span class="news-text">摘要</span></div></a>',
+        '<a href="/1"><div class="posttime"><span>10</span><span>2026-09</span></div>'
+        '<div class="title">通知甲<div class="summary">摘要</div></div></a>',
+        '<a href="/1"><div class="tz-date"><span>10</span><i>2026.09</i></div>'
+        '<div class="tz-txt"><p>通知甲</p><span>摘要</span></div></a>',
+        '<a href="/1"><div class="list_time"><p>10</p><span>2026-09</span></div>'
+        '<div class="list_nr"><p>通知甲</p><span>摘要</span></div></a>',
+        '<a href="/1"><div class="data-date"><span>10</span><p>2026-09</p></div>'
+        '<div class="data-tt"><p>通知甲</p></div></a>',
+        '<a href="/1"><div class="time"><h3>10</h3><h6>2026-09</h6></div>'
+        '<div class="con"><h4>通知甲</h4><p>摘要</p></div></a>',
+        '<span>2026-09-10</span><a href="/1"><strong>1</strong>通知甲</a>',
+        '<div><a href="/1"><div>2026/09/10</div><div>2026/09/10</div></a></div>'
+        '<div><h2><a href="/1" title="通知甲">通知甲</a></h2><p><a href="/1">摘要</a></p></div>',
+        '<a href="/1"><div>2026-09-10</div><div>通知甲</div></a><span>2026-09-10</span>',
+        '<span>2026-09-10</span><a href="/1"><div class="title"><strong>1</strong><p>通知甲</p>'
+        '<div class="text">摘要</div></div></a>',
+    ],
+)
+def test_a_title_is_what_the_notice_is_called_without_summary_date_or_row_number(
+    row: str,
+) -> None:
+    result = parse_listing(f'<meta charset="utf-8"><ul><li>{row}</li></ul>'.encode(), BASE)
+    [item] = result.items
+    assert (item.title, item.published_on) == ("通知甲", date(2026, 9, 10))
+
+
+@pytest.mark.parametrize(
+    ("link", "title"),
+    [
+        ("<span>置顶</span><p>通知甲</p>", "置顶 通知甲"),
+        ("<div><span>置顶</span><p>通知甲</p></div>", "置顶 通知甲"),
+        ("<span>通知甲</span><div><p>摘要</p></div>", "通知甲 摘要"),
+        ('<div class="title"><div>通知甲</div><span>NEW</span></div>', "通知甲 NEW"),
+        (
+            '<div class="title"><strong>1</strong><div>通知甲</div><span>NEW</span></div>',
+            "通知甲 NEW",
+        ),
+        ("<del>报名</del><ins>补充</ins>通知甲", "报名 补充 通知甲"),
+    ],
+)
+def test_words_that_may_be_the_title_are_kept(link: str, title: str) -> None:
+    row = f'<span>2026-09-10</span><a href="/1">{link}</a>'
+    result = parse_listing(f'<meta charset="utf-8"><ul><li>{row}</li></ul>'.encode(), BASE)
+    assert [item.title for item in result.items] == [title]
+
+
 def test_page_parse_failure_is_not_reported_as_a_configuration_error() -> None:
     sites = FakeSites(
         {
