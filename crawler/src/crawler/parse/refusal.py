@@ -8,7 +8,7 @@ from crawler.parse import ParseError
 from crawler.parse.webpage import parse_webpage
 
 # Where single sign-on sends whoever hasn't logged in (cas/login, tpass/login, VSB's
-# caslogin.jsp), and where 公众号 sends some networks (wappoc_appmsgcaptcha). Only the last
+# caslogin.jsp), and where 公众号 sends clients it distrusts (wappoc_appmsgcaptcha). Only the last
 # segment of the path counts: a notice can be filed under a name that merely mentions them.
 _LOGIN = re.compile(r"/(?:cas)?login(?:\.jsp)?$")
 _CAPTCHA = re.compile(r"/\w*captcha$")
