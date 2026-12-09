@@ -88,13 +88,50 @@ def test_configured_structure_and_legacy_encoding() -> None:
     assert result.items[0].url == "https://example.edu.cn/showarticle/Article/example/101"
 
 
-def test_a_link_too_broken_to_read_is_skipped_and_the_rest_kept() -> None:
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "http://[broken",
+        "openNews('1')",
+        "javascript:window.open('/info/' + 1 + '.htm')",
+        "<span style='color:red'>转换链接错误</span>",
+    ],
+)
+def test_a_link_too_broken_to_read_is_skipped_and_the_rest_kept(broken: str) -> None:
     selectors = Selectors(items="//li", title="normalize-space(.//a)", link=".//a/@href")
-    body = (
-        '<ul><li><a href="http://[broken">坏链接</a></li><li><a href="/2.htm">好链接</a></li></ul>'
-    )
+    body = f'<ul><li><a href="{broken}">坏链接</a></li><li><a href="/2.htm">好链接</a></li></ul>'
     result = parse_listing(body.encode(), BASE, selectors, "text/html; charset=utf-8")
     assert [item.title for item in result.items] == ["好链接"]
+
+
+def test_rows_opened_by_script_link_to_the_address_they_open() -> None:
+    # What the model wrote for such a list: the row's onclick as the link.
+    selectors = Selectors(
+        items="//table[contains(@class,'table')]/tr[td[@class='text-align-title']]",
+        title=".//td[@class='text-align-title']",
+        link=".//td[@class='text-align-title']/ancestor::tr/@onclick",
+        date=".//td[4]",
+        next="//a[@class='next']/@href",
+    )
+    result = parse_listing((FIXTURES / "onclick-rows.html").read_bytes(), BASE, selectors)
+    assert [(item.url, item.published_on) for item in result.items] == [
+        ("https://example.edu.cn/2026/0910/c101a201/page.htm", date(2026, 9, 10)),
+        ("https://example.edu.cn/2026/0909/c101a202/page.htm", date(2026, 9, 9)),
+    ]
+    assert result.next_url is None
+
+
+def test_a_print_button_by_script_beside_the_notice_link_leaves_the_row_alone() -> None:
+    body = "".join(
+        f'<li><a href="/{n}.htm">自编通知{n}</a> '
+        f"<a href=\"javascript:window.open('/print/{n}.htm')\">打印</a> 2026-09-1{n}</li>"
+        for n in (1, 2)
+    )
+    result = parse_listing(f"<ul>{body}</ul>".encode(), BASE, None, "text/html; charset=utf-8")
+    assert [item.url for item in result.items] == [
+        "https://example.edu.cn/1.htm",
+        "https://example.edu.cn/2.htm",
+    ]
 
 
 def test_a_script_inside_the_link_is_not_the_title() -> None:
