@@ -11,7 +11,10 @@ from typing import Literal, Self
 
 import httpx
 
-USER_AGENT = "mouseclock/0.1 (+https://github.com/mousebaoyan/mouseclock)"
+# Crawlers name themselves in a Mozilla user agent: some sites take a bare one for a script and
+# answer it with a captcha (公众号, design §7.2).
+CRAWLER = "compatible; mouseclock/0.1; +https://github.com/mousebaoyan/mouseclock"
+USER_AGENT = f"Mozilla/5.0 ({CRAWLER})"
 # Seconds from the end of one page visit or HTTP request to the start of the next.
 INTERVAL = 5.0
 MAX_REDIRECTS = 5
