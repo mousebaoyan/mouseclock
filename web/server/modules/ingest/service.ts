@@ -257,11 +257,30 @@ export async function recordSnapshot(
       .execute();
 
     const missing = await trx
-      .selectFrom("attachments")
-      .select("position")
-      .where("snapshot_id", "=", snapshot.id)
-      .where("data", "is", null)
-      .orderBy("position")
+      .selectFrom("attachments as a")
+      .innerJoin("snapshots as s", "s.id", "a.snapshot_id")
+      .select("a.position")
+      .where("a.snapshot_id", "=", snapshot.id)
+      .where("a.data", "is", null)
+      // Extraction finding no program in the snapshot took its files away (design §7.4).
+      .where((eb) =>
+        eb.or([
+          eb("s.extracted_at", "is", null),
+          eb.exists(
+            eb
+              .selectFrom("program_versions as v")
+              .select("v.id")
+              .whereRef("v.snapshot_id", "=", "s.id"),
+          ),
+          eb.exists(
+            eb
+              .selectFrom("review_items as r")
+              .select("r.id")
+              .whereRef("r.snapshot_id", "=", "s.id"),
+          ),
+        ]),
+      )
+      .orderBy("a.position")
       .execute();
     return {
       snapshot_id: snapshot.id,

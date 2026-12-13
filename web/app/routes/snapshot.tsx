@@ -88,7 +88,7 @@ export default function SnapshotPage({ loaderData }: Route.ComponentProps) {
                       {attachment.failure
                         ? `${attachmentFailureText(attachment.failure, attachment.detail)}，文字未收入快照`
                         : attachment.size === null
-                          ? "文件尚未保存"
+                          ? "未保存文件"
                           : size(attachment.size)}
                     </span>
                   </li>

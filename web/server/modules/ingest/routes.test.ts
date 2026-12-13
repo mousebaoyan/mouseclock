@@ -3,7 +3,8 @@ import { beforeAll, expect, test } from "vitest";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import type { AttachmentFailureKind } from "../programs/schemas.ts";
-import { takeWork } from "./service.ts";
+import type { ExtractedProgram } from "./schemas.ts";
+import { storeAttachmentFile, takeWork } from "./service.ts";
 import { createCrawlerToken } from "./tokens.ts";
 
 const api = testClient(app).api.v1.crawler;
@@ -351,6 +352,7 @@ async function stored(snapshotId: number) {
     .selectFrom("attachments")
     .select(["text", "read_from_pictures", "failure", "detail", "data"])
     .where("snapshot_id", "=", snapshotId)
+    .orderBy("position")
     .execute();
 }
 
@@ -411,6 +413,116 @@ test("an attachment not read says why, and a snapshot is new when that changes",
   const both = await post(pdf("j", unread), pdf("k", unread));
   const swapped = await post(pdf("k", unread), pdf("j", unread));
   expect(swapped.snapshot_id).not.toBe(both.snapshot_id);
+});
+
+async function extract(snapshotId: number, programs: ExtractedProgram[]) {
+  const res = await api.snapshots[":id"].extraction.$post(
+    { param: { id: String(snapshotId) }, json: { programs, usage: [] } },
+    crawler,
+  );
+  expect(res.status).toBe(204);
+}
+
+test("files stay with snapshots programs came from or that went to review, not the rest", async () => {
+  const source = await newSource("f.edu.cn");
+  const [camp, held, news] = ["camp", "held", "news"].map((n) => `https://f.edu.cn/${n}.htm`);
+  const { pending } = await list(
+    source.id,
+    [camp, held, news].map((url) => ({ url, title: "夏令营" })),
+  );
+  const post = async (url: string) => {
+    const res = await api.notices[":id"].snapshot.$post(
+      {
+        param: { id: String(pending.find((n) => n.url === url)?.id) },
+        json: {
+          fetched_at: 1780000000,
+          html: "<p>正文</p>",
+          text: "正文",
+          attachments: [
+            {
+              name: "简章.pdf",
+              url: "https://f.edu.cn/a.pdf",
+              content_type: "application/pdf",
+              text: "简章",
+              read_from_pictures: false,
+            },
+            {
+              name: "表.pdf",
+              url: "https://f.edu.cn/b.pdf",
+              content_type: "application/pdf",
+              failure: "unreadable",
+              detail: "PdfReadError",
+            },
+          ],
+        },
+      },
+      crawler,
+    );
+    if (res.status !== 200) throw new Error(`status ${res.status}`);
+    return res.json();
+  };
+  const snapshots = [];
+  for (const url of [camp, held, news]) {
+    const posted = await post(url);
+    // The broken file goes too, for people to open themselves.
+    expect(posted.missing_files).toEqual([0, 1]);
+    await storeAttachmentFile(posted.snapshot_id, 0, Buffer.from("%PDF"));
+    snapshots.push(posted);
+  }
+  const [called, unplaced, about] = snapshots;
+  if (!called.extraction) throw new Error("no extraction asked for");
+  const deadline = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+  const program: ExtractedProgram = {
+    college_id: called.extraction.colleges[0].id,
+    cohort: Number(deadline.slice(0, 4)) + 1,
+    kind: "summer_camp",
+    name: "夏令营",
+    role: "call",
+    fields: {
+      apply: {
+        value: { end: { date: deadline } },
+        evidence: [{ quote: "正文" }],
+        confidence: 0.9,
+      },
+    },
+  };
+  await extract(called.snapshot_id, [program]);
+  await extract(unplaced.snapshot_id, [{ ...program, college_id: 999999 }]);
+  await extract(about.snapshot_id, []);
+
+  const ids = snapshots.map((s) => s.snapshot_id);
+  const kept = await db
+    .selectFrom("attachments")
+    .select("snapshot_id")
+    .where("snapshot_id", "in", ids)
+    .where("data", "is not", null)
+    .execute();
+  expect(new Set(kept.map((a) => a.snapshot_id))).toEqual(new Set(ids.slice(0, 2)));
+  // One is kept for its version alone, the other for its review item alone.
+  const reviewed = await db
+    .selectFrom("review_items")
+    .select("snapshot_id")
+    .where("snapshot_id", "in", ids)
+    .execute();
+  expect(reviewed.map((r) => r.snapshot_id)).toEqual([unplaced.snapshot_id]);
+  expect(await stored(about.snapshot_id)).toMatchObject([
+    { text: "简章" },
+    { failure: "unreadable" },
+  ]);
+  // Extracted again finding nothing, a snapshot keeps the files its versions stand on.
+  await db
+    .updateTable("snapshots")
+    .set({ extracted_at: null })
+    .where("id", "=", called.snapshot_id)
+    .execute();
+  await extract(called.snapshot_id, []);
+  const [file] = await stored(called.snapshot_id);
+  expect(file.data).not.toBeNull();
+  // Fetched again unchanged, the notice about none isn't asked for its files, the others are for
+  // the one still missing.
+  expect((await post(news)).missing_files).toEqual([]);
+  expect((await post(camp)).missing_files).toEqual([1]);
+  expect((await post(held)).missing_files).toEqual([1]);
 });
 
 test("a round's attachments not read are kept with it, none when it lists none", async () => {

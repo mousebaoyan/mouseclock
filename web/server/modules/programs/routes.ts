@@ -297,7 +297,7 @@ export const programsRoutes = createRouter()
           },
         },
         ...errors,
-        404: errorResponse("附件不存在，或文件还没传上来"),
+        404: errorResponse("附件不存在，或没有保存文件"),
       },
     }),
     async (c) => {

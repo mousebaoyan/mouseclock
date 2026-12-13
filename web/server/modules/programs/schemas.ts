@@ -384,7 +384,7 @@ export const Attachment = z
     name: z.string(),
     content_type: z.string(),
     size: Int.nullable().openapi({
-      description: "字节数；为空是没下载成，或者抓取节点还没传上文件",
+      description: "字节数；为空是没下载成、抓取节点还没传上文件，或者抽取没找到项目、不留文件",
     }),
     failure: z.union([AttachmentFailureKind, z.null()]).openapi({
       description:
