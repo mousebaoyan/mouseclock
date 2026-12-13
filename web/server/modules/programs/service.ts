@@ -442,7 +442,7 @@ export async function getAttachmentFile(snapshotId: number, position: number) {
     .where("position", "=", position)
     .executeTakeFirst();
   if (!row) throw new AppError(404, "not_found", "附件不存在");
-  if (!row.data) throw new AppError(404, "not_uploaded", "附件的文件还没传上来");
+  if (!row.data) throw new AppError(404, "not_uploaded", "没有保存这个附件的文件");
   return { name: row.name, content_type: row.content_type, data: row.data };
 }
 

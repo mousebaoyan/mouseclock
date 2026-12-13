@@ -166,6 +166,27 @@ export async function recordExtraction(
       }
     }
     await holdForReview(trx, held);
+    // A snapshot no program came from and nothing waits for review on keeps its words but not its
+    // files, which nobody needs (design §7.4).
+    await trx
+      .updateTable("attachments")
+      .set({ data: null })
+      .where("snapshot_id", "=", snapshotId)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb.selectFrom("program_versions").select("id").where("snapshot_id", "=", snapshotId),
+          ),
+        ),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb.selectFrom("review_items").select("id").where("snapshot_id", "=", snapshotId),
+          ),
+        ),
+      )
+      .execute();
     await trx
       .updateTable("snapshots")
       .set({ extracted_at: new Date() })
