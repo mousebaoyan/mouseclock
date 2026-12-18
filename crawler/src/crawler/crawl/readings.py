@@ -21,10 +21,15 @@ class Readings:
         )
 
     def text(self, url: str, data: bytes) -> str | None:
-        """The words read from the file at this address, if it is still byte for byte the same."""
+        """The words read from the file at this address, if it is still byte for byte the same.
+        Over http or https it is one file, as some sites switch between them: read under both,
+        the https words are the ones, for both to give the same."""
+        address = url.removeprefix("http:").removeprefix("https:")
         row = self.db.execute(
-            "UPDATE readings SET used_at = ? WHERE url = ? AND data = ? RETURNING text",
-            (self.clock(), url, data),
+            "UPDATE readings SET used_at = ? WHERE url = (SELECT url FROM readings"
+            " WHERE url IN (?, ?) AND data = ? ORDER BY url LIKE 'https:%' DESC LIMIT 1)"
+            " RETURNING text",
+            (self.clock(), f"https:{address}", f"http:{address}", data),
         ).fetchone()
         return None if row is None else row[0]
 

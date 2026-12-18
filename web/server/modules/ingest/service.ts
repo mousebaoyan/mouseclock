@@ -25,6 +25,10 @@ const MAX_PROBES = 5;
 export const PURPOSES = ["screening", "extraction", "probe"] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
+function otherScheme(url: string) {
+  return url.replace(/^https?:/, (scheme) => (scheme === "http:" ? "https:" : "http:"));
+}
+
 // When the latest round began: a source or notice not done since is due.
 function roundStart(now: Date) {
   const start = new Date(now);
@@ -82,9 +86,32 @@ export async function recordListing(sourceId: number, items: ListedItem[]) {
     await assertSource(trx, sourceId);
     let inserted: { id: number }[] = [];
     if (items.length > 0) {
+      // Some sites answer over http and https alike, now and then redirecting one to the other:
+      // the page is the notice already seen at the other address, or listed so earlier on
+      // (design §7.4).
+      const seen = new Set(
+        (
+          await trx
+            .selectFrom("notices")
+            .select("url")
+            .where("source_id", "=", sourceId)
+            .where(
+              "url",
+              "in",
+              items.flatMap((item) => [item.url, otherScheme(item.url)]),
+            )
+            .execute()
+        ).map((notice) => notice.url),
+      );
+      const matched = items.map((item) => {
+        const url =
+          seen.has(item.url) || !seen.has(otherScheme(item.url)) ? item.url : otherScheme(item.url);
+        seen.add(url);
+        return { ...item, url };
+      });
       // Screening reads the title, so one it kept out is screened again on the new title; one it
       // let in has already gone on to be fetched.
-      const listed = items.map((item) => sql`(${item.url}, ${item.title})`);
+      const listed = matched.map((item) => sql`(${item.url}, ${item.title})`);
       await sql`
         UPDATE notices SET title = v.title,
           screening_score = CASE WHEN screened_in THEN screening_score END,
@@ -95,7 +122,7 @@ export async function recordListing(sourceId: number, items: ListedItem[]) {
       inserted = await trx
         .insertInto("notices")
         .values(
-          items.map((item) => ({
+          matched.map((item) => ({
             source_id: sourceId,
             url: item.url,
             title: item.title,
@@ -219,18 +246,26 @@ export async function recordSnapshot(
         : { ...a, failure: null, detail: "" },
     );
     // Each attachment's file goes with its address, and a file downloaded at last to a snapshot of
-    // its own; words read from pictures make their evidence wait for review (design §7.4, §8.3).
+    // its own; words read from pictures make their evidence wait for review. A file read before
+    // that won't download this time is the site's passing trouble, a timeout or an HTTP 502: the
+    // words read stand once extracted, as extraction now would see the page without the file
+    // (design §7.4, §8.3).
     const unchanged =
       latest !== undefined &&
       latest.text === submission.text &&
       latestAttachments?.length === attachments.length &&
-      latestAttachments.every(
-        (a, i) =>
-          a.url === attachments[i].url &&
-          a.text === attachments[i].text &&
-          a.read_from_pictures === attachments[i].read_from_pictures &&
-          a.failure === attachments[i].failure,
-      );
+      latestAttachments.every((a, i) => {
+        const b = attachments[i];
+        return (
+          (a.url === b.url || a.url === otherScheme(b.url)) &&
+          ((a.failure === null &&
+            b.failure === "download_failed" &&
+            latest.extracted_at !== null) ||
+            (a.text === b.text &&
+              a.read_from_pictures === b.read_from_pictures &&
+              a.failure === b.failure))
+        );
+      });
 
     const snapshot = unchanged
       ? latest
