@@ -316,6 +316,23 @@ test("a renamed notice takes the new name, screened again if screening kept it o
   });
 });
 
+test("a page listed over http one day and https the next is one notice", async () => {
+  const source = await newSource("scheme.edu.cn");
+  const { pending } = await list(source.id, [
+    { url: "http://scheme.edu.cn/1.htm", title: "推免通知" },
+  ]);
+  expect(
+    await list(source.id, [{ url: "https://scheme.edu.cn/1.htm", title: "推免通知（更新）" }]),
+  ).toEqual({ new_count: 0, pending: [{ ...pending[0], title: "推免通知（更新）" }] });
+
+  // Listed both ways at once, the first is the one.
+  const both = await list(source.id, [
+    { url: "https://scheme.edu.cn/2.htm", title: "夏令营通知" },
+    { url: "http://scheme.edu.cn/2.htm", title: "夏令营通知" },
+  ]);
+  expect(both.new_count).toBe(1);
+});
+
 test("a listing hands back the earliest published first, though a page shows the latest first", async () => {
   const source = await newSource("order.edu.cn");
   const items = [
@@ -413,6 +430,52 @@ test("an attachment not read says why, and a snapshot is new when that changes",
   const both = await post(pdf("j", unread), pdf("k", unread));
   const swapped = await post(pdf("k", unread), pdf("j", unread));
   expect(swapped.snapshot_id).not.toBe(both.snapshot_id);
+});
+
+test("a file read before keeps its reading while it won't download, once extracted", async () => {
+  const source = await newSource("flaky.edu.cn");
+  const { pending } = await list(source.id, [
+    { url: "https://flaky.edu.cn/1.htm", title: "推免通知" },
+  ]);
+  const post = async (
+    url: string,
+    outcome:
+      | { text: string; read_from_pictures: boolean }
+      | { failure: "download_failed"; detail: string },
+  ) => {
+    const res = await api.notices[":id"].snapshot.$post(
+      {
+        param: { id: String(pending[0].id) },
+        json: {
+          fetched_at: 1780000000,
+          html: "<p>正文</p>",
+          text: "正文",
+          attachments: [{ name: "细则.png", url, content_type: "image/png", ...outcome }],
+        },
+      },
+      crawler,
+    );
+    if (res.status !== 200) throw new Error(`status ${res.status}`);
+    return res.json();
+  };
+  const read = { text: "9月11日截止", read_from_pictures: true };
+  const timeout = { failure: "download_failed" as const, detail: "请求超时" };
+
+  const first = await post("https://flaky.edu.cn/a.png", read);
+  // Not extracted yet: extracting now would see the page without the file.
+  const unread = await post("https://flaky.edu.cn/a.png", timeout);
+  expect(unread.snapshot_id).not.toBe(first.snapshot_id);
+  const again = await post("https://flaky.edu.cn/a.png", read);
+  expect(again.snapshot_id).not.toBe(unread.snapshot_id);
+  await db
+    .updateTable("snapshots")
+    .set({ extracted_at: new Date() })
+    .where("id", "=", again.snapshot_id)
+    .execute();
+  const kept = { snapshot_id: again.snapshot_id, extraction: null };
+  expect(await post("https://flaky.edu.cn/a.png", timeout)).toMatchObject(kept);
+  // Over http, not https, it is the same file.
+  expect(await post("http://flaky.edu.cn/a.png", read)).toMatchObject(kept);
 });
 
 async function extract(snapshotId: number, programs: ExtractedProgram[]) {
