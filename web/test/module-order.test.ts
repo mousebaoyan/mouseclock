@@ -11,12 +11,12 @@ test("modules depend one way, in the order the docs list them", async () => {
   expect(order.toSorted()).toEqual(modules.map((path) => path.slice(15)).toSorted());
 
   const wrong = [];
-  for await (const file of glob("server/{modules/*,platform}/**/*.ts", {
+  for await (const file of glob("server/{modules/*,platform}/**/*.{ts,tsx}", {
     exclude: (name) => name.endsWith(".test.ts"),
   })) {
     const rank = order.indexOf(/^server\/modules\/(\w+)/.exec(file)?.[1] ?? "");
     for (const [, used] of (await readFile(file, "utf8")).matchAll(
-      /"(?:\.\.\/)+(?:modules\/)?(\w+)\//g,
+      /\b(?:from|import)[\s(]+"(?:\.\.\/)+(?:modules\/)?(\w+)\//g,
     )) {
       if (order.indexOf(used) > rank) wrong.push(`${file} uses ${used}`);
     }
