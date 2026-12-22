@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Form, Link, useNavigation } from "react-router";
 import { fieldLabel, formatValue, placesOf } from "../../server/modules/programs/fields.ts";
 import type { createApi } from "../api.server.ts";
-import { FieldInputs, type Program } from "./field-input.tsx";
+import { FieldInputs, placesNow, type Program } from "./field-input.tsx";
 import { Field, FormMessage } from "./form.tsx";
 import { Tag, type TagColor } from "./tags.tsx";
 import { DateTime } from "./time.tsx";
@@ -98,7 +98,7 @@ export function FeedbackForm({
           ))}
         </fieldset>
       )}
-      {editing && <FieldInputs key={place} fields={[place]} program={program} />}
+      {editing && <FieldInputs key={place} fields={[place]} now={placesNow(program)} />}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={editing ? "理由" : "哪里不对"}>
           <input

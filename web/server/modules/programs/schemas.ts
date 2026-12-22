@@ -101,7 +101,9 @@ export type Degree = z.infer<typeof Degree>;
 export const DegreeList = z
   .array(Degree)
   .min(1)
-  .refine((v) => new Set(v).size === v.length, "招收类型有重复");
+  .refine((v) => new Set(v).size === v.length, "招收类型有重复")
+  // In one order, as the same degrees are the same value whichever way they are listed.
+  .overwrite((v) => Degree.options.filter((degree) => v.includes(degree)));
 export const ApplyUrl = z.url({ protocol: /^(?:https?|mailto)$/ }).max(2000);
 
 export const EventValue = z
@@ -380,6 +382,7 @@ export const Attachment = z
     size: Int.nullable().openapi({
       description: "字节数；为空是没下载成、抓取节点还没传上文件，或者抽取没找到项目、不留文件",
     }),
+    picture: z.boolean().openapi({ description: "是不是图片，按文件开头的字节认" }),
     failure: z.union([AttachmentFailureKind, z.null()]).openapi({
       description:
         "没读成的原因；为空是没记下没读成：读成了（可能本来就没有文字），或者是记下原因以前存的",

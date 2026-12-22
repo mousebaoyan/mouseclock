@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import type { ComponentProps } from "react";
+import { Fragment, useState, type ComponentProps } from "react";
 import {
   DEGREES,
   fieldLabel,
@@ -22,15 +22,35 @@ export type Program = InferResponseType<
   200
 >;
 
-// What a place of a program is now: one of its fields, or its name, cohort or kind.
-export function currentOf(program: Program, field: string): StoredValue | undefined {
-  if (field === "name" || field === "cohort" || field === "kind") return program[field];
-  return program.fields.find((item) => item.field === field)?.value;
+// A place of a program and what it is.
+export type Place = { field: string; value: StoredValue };
+
+// What a program is now: its fields, and its name, cohort and kind.
+export function placesNow({ name, cohort, kind, fields }: Program): Place[] {
+  return [
+    { field: "name", value: name },
+    { field: "cohort", value: cohort },
+    { field: "kind", value: kind },
+    ...fields,
+  ];
 }
 
-// The inputs for places of a program, by editors and in feedback alike, with what each is now.
-// Their names are what program-edit.server.ts reads.
-export function FieldInputs({ fields, program }: { fields: string[]; program: Program }) {
+export function valueOf(places: Place[], field: string) {
+  return places.find((place) => place.field === field)?.value;
+}
+
+// The inputs for places of a program, by editors, reviewers and in feedback alike, starting from
+// what each is `now`, but for one that a notice `said` otherwise. Their names are what
+// program-edit.server.ts reads.
+export function FieldInputs({
+  fields,
+  now,
+  said,
+}: {
+  fields: string[];
+  now: Place[];
+  said?: Place;
+}) {
   const types = new Set(fields.map((field) => fieldOf(field)?.type));
   const hints = [
     (types.has("time") || types.has("window")) && TIME_HINT,
@@ -40,13 +60,27 @@ export function FieldInputs({ fields, program }: { fields: string[]; program: Pr
   return (
     <div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {fields.map((field) => (
-          <FieldInput key={field} field={field} current={currentOf(program, field)} />
-        ))}
+        {fields.map((field) =>
+          field === said?.field ? (
+            <FieldInput key={field} field={field} current={said.value} />
+          ) : (
+            <Fragment key={field}>
+              <Shown field={field} value={valueOf(now, field)} />
+              <FieldInput field={field} current={valueOf(now, field)} />
+            </Fragment>
+          ),
+        )}
       </div>
       <Hint text={hints.filter(Boolean).join("；")} />
     </div>
   );
+}
+
+// What a place was when its input opened, so one left as it was isn't sent: someone else may have
+// changed it since. It stays, as the input does, when the page loads what the program is by then.
+function Shown({ field, value }: { field: string; value: StoredValue | undefined }) {
+  const [shown] = useState(() => JSON.stringify({ field, value: value ?? null }));
+  return <input type="hidden" name="shown" value={shown} />;
 }
 
 function Hint({ text }: { text: string }) {
@@ -161,17 +195,19 @@ const MAX_LENGTHS: Partial<Record<FieldType, number>> = { name: 200, text: 500, 
 
 // The other dates, a row each with its name, which editors can change too, and two empty rows for
 // ones the notice gave that aren't here yet.
-export function DatesInputs({ program }: { program: Program }) {
+export function DatesInputs({ now }: { now: Place[] }) {
+  const [dates] = useState(() => now.filter(({ field }) => field.startsWith("dates:")));
   const rows: { label: string; start?: TimeValue; end?: TimeValue }[] = [
-    ...program.fields.flatMap(({ field, label, value }) =>
-      field.startsWith("dates:") ? [{ label, ...windowOf(value) }] : [],
-    ),
+    ...dates.map(({ field, value }) => ({ label: fieldLabel(field), ...windowOf(value) })),
     { label: "" },
     { label: "" },
   ];
   return (
     <fieldset className="space-y-2">
       <legend className="mb-1.5 text-[13px] font-medium">{fieldLabel("dates")}</legend>
+      {dates.map(({ field, value }) => (
+        <Shown key={field} field={field} value={value} />
+      ))}
       {rows.map((row, i) => (
         <div key={i} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <input type="hidden" name="was" value={row.label} />

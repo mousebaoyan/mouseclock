@@ -9,7 +9,7 @@ import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
 import type { Current } from "../programs/project.ts";
 import { rebuild } from "../programs/record.ts";
-import type { ExtractedFields, Kind } from "../programs/schemas.ts";
+import type { ExtractedFields, Kind, StoredValue } from "../programs/schemas.ts";
 import { createCrawlerToken } from "./tokens.ts";
 import type { UnresolvedDate } from "./schemas.ts";
 
@@ -314,6 +314,13 @@ async function fieldsOf(programId: number) {
   return Object.fromEntries(Object.entries(fields).map(([key, { value }]) => [key, value]));
 }
 
+function correct(id: number, changes: { field: string; value: StoredValue }[], as = editor) {
+  return v1["review-items"][":id"].correct.$post(
+    { param: { id: String(id) }, json: { changes } },
+    as,
+  );
+}
+
 async function reviewOf(snapshotId: number) {
   return db
     .selectFrom("review_items")
@@ -373,13 +380,17 @@ test("fields without their quotes, unsure ones and deadlines before the notice w
         quota: { value: "100 人", ...sure("拟招收100人") },
         contacts: { value: ["张老师"], evidence: APPLY.evidence, confidence: 0.3 },
         apply_url: { value: "https://b.edu.cn/apply", ...sure("报名时间") },
+        degrees: { value: ["direct_phd", "master"], ...sure("报名时间") },
         // A guess is left out, not asked about, though its quote isn't there either.
         majors: doubtful(["软件工程"], "招收软件工程专业"),
       },
     },
   ]);
   const [program] = await programsOf(cs);
-  expect(Object.keys(await fieldsOf(program.id))).toEqual(["apply_url"]);
+  expect(await fieldsOf(program.id)).toEqual({
+    apply_url: "https://b.edu.cn/apply",
+    degrees: ["master", "direct_phd"],
+  });
   expect(await reviewOf(snap)).toEqual([
     { reason: "implausible", key: "apply:end", program_id: program.id },
     { reason: "evidence_not_found", key: "quota", program_id: program.id },
@@ -573,9 +584,7 @@ test("a call is asked for its deadline when an attachment wasn't read, which the
     {
       notice: {
         snapshot_id: snap,
-        unread_attachments: [
-          { name: "招生简章.pdf", failure: "download_failed", detail: "HTTP 403" },
-        ],
+        attachments: [{ name: "招生简章.pdf", failure: "download_failed", detail: "HTTP 403" }],
       },
     },
   ]);
@@ -1228,6 +1237,10 @@ test("an accepted field goes on the table from its version, a rejected one doesn
         name: "2026 年夏令营",
         college: "计算机学院",
         school: "r1.edu.cn",
+        times: [
+          { field: "apply:end", value: APPLY.value.end },
+          { field: "apply:start", value: APPLY.value.start },
+        ],
       },
       field: {
         key: "contacts",
@@ -1366,7 +1379,7 @@ test("a duplicate is merged into the original and deleted", async () => {
   const [flagged, unsure] = await pendingOf(second);
   expect([flagged.reason, unsure.reason]).toEqual(["possible_duplicate", "low_confidence"]);
 
-  expect((await accept(flagged.id, { program_id: duplicate.id })).status).toBe(400);
+  expect((await accept(flagged.id, { program_id: duplicate.id })).status).toBe(404);
   // A person's edit goes along.
   const edited = await v1.programs[":id"].$patch(
     {
@@ -1457,6 +1470,106 @@ test("a merged program's links lead to the program it ended up in", async () => 
     expect(res.headers.get("location")).toBe(`/api/v1/programs/${original.id}`);
     expect(await res.json()).toEqual({ merged_into: original.id });
   }
+});
+
+test("a reviewer puts an item right where it is asked", async () => {
+  const { cs, snapshot: snap } = await setUp("r8.edu.cn");
+  const event = {
+    value: { start: { date: "2026-07-06" }, end: { date: "2026-07-09" } },
+    evidence: APPLY.evidence,
+    confidence: 0.3,
+  };
+  await extract(snap, [{ college_id: cs, fields: { event } }]);
+  const [program] = await programsOf(cs);
+  const pending = await pendingOf(snap);
+  const itemOf = (key: string | null) =>
+    pending.find((item) => item.key === key) ?? expect.fail(`Nothing asks about ${key}`);
+
+  // Both ends at once: the other one waits no longer either.
+  const start = itemOf("event:start");
+  const changes = [
+    { field: "event:start", value: { date: "2026-07-07" } },
+    { field: "event:end", value: { date: "2026-07-08" } },
+  ];
+  expect((await correct(start.id, changes, member)).status).toBe(403);
+  expect((await correct(start.id, [changes[1], changes[1]])).status).toBe(400);
+  expect((await correct(start.id, changes)).status).toBe(204);
+  expect(await fieldsOf(program.id)).toMatchObject({
+    "event:start": { date: "2026-07-07" },
+    "event:end": { date: "2026-07-08" },
+  });
+  expect((await pendingOf(snap)).map((item) => item.reason)).toEqual(["no_deadline"]);
+  const edit = await db
+    .selectFrom("edits")
+    .innerJoin("programs", "programs.id", "edits.program_id")
+    .innerJoin("program_versions as v", "v.program_id", "programs.id")
+    .innerJoin("snapshots", "snapshots.id", "v.snapshot_id")
+    .innerJoin("notices", "notices.id", "snapshots.notice_id")
+    .select(["edits.basis", "notices.url"])
+    .where("edits.program_id", "=", program.id)
+    .executeTakeFirstOrThrow();
+  expect(edit.basis).toBe(edit.url);
+
+  // A deadline is what the notice was said not to give.
+  const { id } = itemOf(null);
+  const opening = { field: "apply:start", value: { date: "2026-06-01" } };
+  expect((await correct(id, [opening])).status).toBe(400);
+  expect(await fieldsOf(program.id)).not.toHaveProperty("apply:start");
+  const deadline = { field: "apply:end", value: { date: "2026-06-30" } };
+  expect((await correct(id, [opening, deadline])).status).toBe(204);
+  expect(await fieldsOf(program.id)).toMatchObject({ "apply:end": deadline.value });
+  expect(await pendingOf(snap)).toEqual([]);
+  expect((await correct(id, [deadline])).status).toBe(409);
+});
+
+test("an admin merges a program into any of its school, which keeps its own of a shared notice", async () => {
+  const { cs, notice, snapshot: shared } = await setUp("r9.edu.cn");
+  const elsewhere = await setUp("r10.edu.cn");
+  await extract(elsewhere.snapshot, [{ college_id: elsewhere.cs, fields: { apply: APPLY } }]);
+  const quota = (value: string) => ({ value, evidence: APPLY.evidence, confidence: 1 });
+  await extract(shared, [
+    { college_id: cs, kind: "pre_recommendation", fields: { apply: APPLY, quota: quota("甲") } },
+    { college_id: cs, kind: "september_round", fields: { apply: APPLY, quota: quota("乙") } },
+  ]);
+  const [kept, extra] = await programsOf(cs);
+  const later = await noticeOn(notice, "2026-06-20", `${BODY}\n复试安排`);
+  const event = {
+    value: { start: { date: "2026-07-06" }, end: { date: "2026-07-09" } },
+    evidence: APPLY.evidence,
+    confidence: 1,
+  };
+  await extract(later, [
+    { program_id: extra.id, college_id: cs, kind: "september_round", fields: { event } },
+  ]);
+
+  const param = { id: String(extra.id) };
+  const targets = await v1.programs[":id"]["merge-targets"].$get({ param }, admin);
+  if (targets.status !== 200) throw new Error("Targets failed");
+  expect((await targets.json()).programs.map((p) => p.id)).toEqual([kept.id]);
+  const [other] = await programsOf(elsewhere.cs);
+  const merge = (into: number, as = admin) =>
+    v1.programs[":id"].merge.$post({ param, json: { into } }, as);
+  expect((await merge(kept.id, editor)).status).toBe(403);
+  expect((await merge(other.id)).status).toBe(404);
+  expect((await merge(extra.id)).status).toBe(404);
+  expect((await merge(kept.id)).status).toBe(204);
+  expect((await merge(kept.id)).status).toBe(404);
+
+  expect(await fieldsOf(kept.id)).toMatchObject({
+    quota: "甲",
+    "event:end": { date: "2026-07-09" },
+  });
+  const versions = await db
+    .selectFrom("program_versions")
+    .select(["number", "snapshot_id"])
+    .where("program_id", "=", kept.id)
+    .orderBy("number")
+    .execute();
+  expect(versions).toEqual([
+    { number: 1, snapshot_id: shared },
+    { number: 2, snapshot_id: later },
+  ]);
+  expect((await v1.programs[":id"].$get({ param }, member)).status).toBe(308);
 });
 
 test("an unsure field is no longer asked about once a later notice gives it", async () => {

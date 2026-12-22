@@ -9,6 +9,7 @@ export default [
   route("programs/:id", "routes/program-detail.tsx"),
   route("programs/:id/subscription", "routes/program-subscription.ts"),
   route("programs/:id/application", "routes/program-application.ts"),
+  route("programs/:id/merge-targets", "routes/program-merge-targets.ts"),
   route("snapshots/:id", "routes/snapshot.tsx"),
   route("review", "routes/review.tsx"),
   route("crawl", "routes/crawl.tsx"),

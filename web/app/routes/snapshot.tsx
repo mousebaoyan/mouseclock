@@ -25,6 +25,11 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   return { snapshot };
 }
 
+// What was fetched stays as it was, so nothing done on a page showing it asks for it again.
+export function shouldRevalidate() {
+  return false;
+}
+
 // Has it extracted again.
 export async function action({ params, context }: Route.ActionArgs) {
   const res = await context

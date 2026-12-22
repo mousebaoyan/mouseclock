@@ -223,16 +223,23 @@ export async function endSession(sessionId: number) {
   await db.deleteFrom("sessions").where("id", "=", sessionId).execute();
 }
 
-// With how many of their messages they haven't seen, for the bell (design §11.1).
+// With how many of their messages they haven't seen, for the bell (design §11.1), and how many
+// items the review page has, with the disputes only admins see there apart.
 export async function profileOf(userId: number) {
   return db
     .selectFrom("users")
     .select(["display_name", "avatar_url", "level", "role", "frozen", "muted_until"])
-    .select(
+    .select([
       sql<number>`(SELECT count(*) FROM messages WHERE user_id = users.id AND seen_at IS NULL)`.as(
         "unseen_messages",
       ),
-    )
+      sql<number>`(SELECT count(*) FROM review_items WHERE status = 'pending')
+        + (SELECT count(*) FROM feedback WHERE status = 'pending')`.as("waiting_reviews"),
+      sql<number>`(
+        SELECT count(*) FROM disputes AS d JOIN programs AS p ON p.id = d.program_id
+        WHERE d.resolved_at IS NULL AND p.deleted_at IS NULL
+      )`.as("open_disputes"),
+    ])
     .where("id", "=", userId)
     .executeTakeFirstOrThrow();
 }

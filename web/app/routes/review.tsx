@@ -7,6 +7,7 @@ import { DisputeCard, FeedbackCard } from "~/components/feedback-review";
 import { ExtractionCard } from "~/components/extraction-review";
 import type { TagColor } from "~/components/tags";
 import { formText } from "../admin.server.ts";
+import { correctionOf, FormError } from "../program-edit.server.ts";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi } from "../api.ts";
 import { beijingYear } from "../../server/modules/programs/time.ts";
@@ -24,13 +25,13 @@ const REASONS: Record<Reason, { label: string; color: TagColor; guide: string }>
   unparsed_date: {
     label: "未识别的时间",
     color: "amber",
-    guide: "原文写了时间，但程序未能识别是哪一天。需要的话到项目页补上，补完或无需补充时关闭此条。",
+    guide: "原文写了时间，但程序未能识别是哪一天。对照原文补上，无需补充的直接关闭。",
   },
   no_deadline: {
     label: "未写截止",
     color: "red",
     guide:
-      "报名通知中未找到报名截止时间。打开通知核对：确实没写的选「确实没写」，写了的到项目页补上，补上后此条自动关闭。",
+      "报名通知中未找到报名截止时间。通读下面的通知核对：确实没写的选「确实没写」，写了的在这里补上。",
   },
   conflicts_edit: {
     label: "与人工修改不同",
@@ -42,7 +43,7 @@ const REASONS: Record<Reason, { label: string; color: TagColor; guide: string }>
     label: "时间异常",
     color: "amber",
     guide:
-      "报名截止早于通知发布日期，或一段时间的开始晚于结束，可能有误。对照原文，值正确再写入总表；另一端有误的，到项目页改正，改正后自动写入。",
+      "报名截止早于通知发布日期，或一段时间的开始晚于结束，可能有误。对照原文，值正确再写入总表；这一端或另一端有误的，选「有误，改正」一起改。",
   },
   evidence_not_found: {
     label: "原句未找到",
@@ -52,8 +53,7 @@ const REASONS: Record<Reason, { label: string; color: TagColor; guide: string }>
   evidence_in_picture: {
     label: "图片中的文字",
     color: "gray",
-    guide:
-      "这些值出自图片或扫描件，文字由模型识别，可能有错字。下载附件对照原图，值正确再写入总表。",
+    guide: "这些值出自图片或扫描件，文字由模型识别，可能有错字。对照下面的原图，值正确再写入总表。",
   },
   low_confidence: {
     label: "模型不确定",
@@ -166,36 +166,49 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 export async function action({ request, context }: Route.ActionArgs) {
   const api = context.get(apiContext);
   const form = await request.formData();
-  const intent = formText(form, "intent");
   const param = { id: formText(form, "id") };
-  const number = (name: string) => {
-    const value = formText(form, name);
-    return value ? Number(value) : undefined;
-  };
-  // The program to merge into, or for a new one the college, cohort and kind the form also has.
-  const decision =
-    number("program_id") !== undefined || !form.has("college_id")
-      ? { program_id: number("program_id") }
-      : {
-          college_id: number("college_id"),
-          cohort: number("cohort"),
-          kind: KINDS.find((kind) => kind === formText(form, "kind")),
-        };
+  const program = { id: formText(form, "program") };
+  const number = (name: string) => Number(formText(form, name)) || undefined;
   const note = formText(form, "note");
   const result = (["corrected", "confirmed"] as const).find((r) => r === formText(form, "result"));
-  const res =
-    intent === "accept"
-      ? await api["review-items"][":id"].accept.$post({ param, json: decision })
-      : intent === "reject"
-        ? await api["review-items"][":id"].reject.$post({ param })
-        : intent === "feedback_accept"
-          ? await api.feedback[":id"].accept.$post({ param })
-          : intent === "feedback_reject"
-            ? await api.feedback[":id"].reject.$post({ param, json: { note } })
-            : intent === "resolve_dispute" && result
-              ? await api.disputes[":id"].resolve.$post({ param, json: { result, note } })
-              : null;
-  if (res === null) throw data("不支持的操作", { status: 400 });
+  const send = {
+    accept: () =>
+      api["review-items"][":id"].accept.$post({
+        param,
+        // The program to merge into, or for a new one the college, cohort and kind the form has too.
+        json:
+          number("program_id") !== undefined || !form.has("college_id")
+            ? { program_id: number("program_id") }
+            : {
+                college_id: number("college_id"),
+                cohort: number("cohort"),
+                kind: KINDS.find((kind) => kind === formText(form, "kind")),
+              },
+      }),
+    reject: () => api["review-items"][":id"].reject.$post({ param }),
+    correct: () =>
+      api["review-items"][":id"].correct.$post({ param, json: { changes: correctionOf(form) } }),
+    merge: () =>
+      api.programs[":id"].merge.$post({
+        param: program,
+        json: { into: Number(formText(form, "into")) },
+      }),
+    delete: () =>
+      api.programs[":id"].$delete({ param: program, json: { reason: formText(form, "reason") } }),
+    feedback_accept: () => api.feedback[":id"].accept.$post({ param }),
+    feedback_reject: () => api.feedback[":id"].reject.$post({ param, json: { note } }),
+    resolve_dispute: () =>
+      result ? api.disputes[":id"].resolve.$post({ param, json: { result, note } }) : null,
+  };
+  const intent = formText(form, "intent");
+  let res;
+  try {
+    res = await Object.entries(send).find(([name]) => name === intent)?.[1]();
+  } catch (error) {
+    if (error instanceof FormError) return data({ error: error.message }, 400);
+    throw error;
+  }
+  if (!res) throw data("不支持的操作", { status: 400 });
   if (res.status === 204) return null;
   return data({ error: (await res.json()).error.message }, res.status);
 }
@@ -248,7 +261,12 @@ export default function Review({ loaderData }: Route.ComponentProps) {
             })}
           </nav>
           {current.count === 0 ? (
-            <Empty>「{current.label}」已全部处理</Empty>
+            <Empty>
+              「{current.label}」已全部处理，
+              <Link to={`?reason=${waiting[0].key}`} className="link">
+                接着处理「{waiting[0].label}」
+              </Link>
+            </Empty>
           ) : (
             <section aria-label={current.label} className="min-w-0 space-y-3">
               <p className="rounded-xl bg-primary-soft px-4 py-3 text-[13px] leading-relaxed text-pretty sm:px-5">

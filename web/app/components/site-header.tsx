@@ -27,17 +27,21 @@ type Me = {
   avatar_url: string | null;
   frozen: boolean;
   unseen_messages: number;
+  waiting_reviews: number;
   can: { edit: boolean; admin: boolean; owner: boolean };
 };
+
+// With how many wait on it, such as the review page's items.
+type NavPage = { to: string; label: string; waiting?: number };
 
 // The pages a member can open, in the order the nav shows them. On phones the `first` and `mine`
 // are also along the bottom.
 function pagesFor(me: Me | null) {
-  const first = [
+  const first: (NavPage & { short: string; icon: LucideIcon })[] = [
     { to: "/", label: "项目总表", short: "项目", icon: CalendarClock },
     { to: "/colleges", label: "院校清单", short: "院校", icon: School },
   ];
-  const rest = [
+  const rest: NavPage[] = [
     ...(me && !me.frozen
       ? [
           { to: "/requests", label: "求收录" },
@@ -45,7 +49,7 @@ function pagesFor(me: Me | null) {
           { to: "/edits", label: "修改记录" },
         ]
       : []),
-    ...(me?.can.edit ? [{ to: "/review", label: "审核" }] : []),
+    ...(me?.can.edit ? [{ to: "/review", label: "审核", waiting: me.waiting_reviews }] : []),
   ];
   const admin = [
     ...(me?.can.admin
@@ -59,7 +63,7 @@ function pagesFor(me: Me | null) {
     ...(me?.can.owner ? [{ to: "/admin/settings", label: "系统设置" }] : []),
   ];
   // Reached from the account menu; on phones from the bottom bar and the drawer (design §10.2).
-  const mine = me && !me.frozen ? [{ to: "/me", label: "我的" }] : [];
+  const mine: NavPage[] = me && !me.frozen ? [{ to: "/me", label: "我的" }] : [];
   return { first, rest, admin, mine };
 }
 
@@ -171,6 +175,7 @@ function MainNav({
           className={navLink}
         >
           {page.label}
+          <Waiting count={page.waiting} />
         </NavLink>
       ))}
       {pages.admin.length > 0 && (
@@ -203,6 +208,16 @@ function MainNav({
         </div>
       )}
     </nav>
+  );
+}
+
+function Waiting({ count }: { count: number | undefined }) {
+  if (!count) return null;
+  return (
+    <span className="ml-1.5 min-w-4 rounded-full bg-primary-soft px-1.5 text-center text-[11px] leading-4.5 tabular-nums">
+      {count}
+      <span className="sr-only"> 条待处理</span>
+    </span>
   );
 }
 
@@ -299,6 +314,7 @@ function NavDrawer({
         {[...pages.first, ...pages.mine, ...pages.rest].map((page) => (
           <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={drawerLink}>
             {page.label}
+            <Waiting count={page.waiting} />
           </NavLink>
         ))}
         {pages.admin.length > 0 && (

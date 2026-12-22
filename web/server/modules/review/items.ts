@@ -1,10 +1,11 @@
-import { sql, type Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import type { DB } from "../../../db/types.ts";
 import type { Actor } from "../../platform/access.ts";
 import { recordAudit } from "../../platform/audit.ts";
 import { db, pageOf } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
+import { holdEditing } from "../accounts/service.ts";
 import { docsOf, extractionContext, mergeProgram } from "../crawl/extraction.ts";
 import type { ExtractedProgram } from "../crawl/schemas.ts";
 import { isColumn } from "../programs/fields.ts";
@@ -22,10 +23,13 @@ import {
   stateOf,
   type ReviewReason,
 } from "../programs/record.ts";
-import type { AttachmentFailureKind, Evidence, Kind, StoredValue } from "../programs/schemas.ts";
+import type { Attachment, Evidence, Kind, StoredValue } from "../programs/schemas.ts";
+import { attachmentsOf } from "../programs/service.ts";
 import { announceNews } from "../reminders/follows.ts";
 import { programGone } from "../reminders/subscriptions.ts";
 import { feedbackGone } from "./feedback.ts";
+import type { Correction } from "./schemas.ts";
+import { writeEdits } from "./service.ts";
 
 // What people decide on the review page about extractions (design §12.2).
 
@@ -42,11 +46,12 @@ const PLACING_REASONS: ReviewReason[] = [
 
 type FieldPayload = { value: StoredValue; evidence: Evidence[]; confidence: number };
 
-type ItemProgram = { id: number; name: string; college: string; school: string };
-type UnreadAttachment = {
+type ItemProgram = {
+  id: number;
   name: string;
-  failure: AttachmentFailureKind;
-  detail: string;
+  college: string;
+  school: string;
+  times: { field: string; value: StoredValue }[];
 };
 
 function itemsQuery(reason: ReviewReason) {
@@ -60,22 +65,23 @@ function itemsQuery(reason: ReviewReason) {
       "snapshots.id as snapshot_id",
       "notices.title as notice_title",
       "notices.url as notice_url",
-      // The program the item is about, if there is one yet.
+      // The program the item is about, if there is one yet, with its times, which a correction
+      // starts from.
       sql<ItemProgram | null>`(
-        select jsonb_build_object('id', p.id, 'name', p.name, 'college', c.name, 'school', s.name)
+        select jsonb_build_object(
+          'id', p.id, 'name', p.name, 'college', c.name, 'school', s.name,
+          'times', (
+            select coalesce(jsonb_agg(jsonb_build_object('field', key, 'value', part -> 'value')), '[]')
+            from jsonb_each(p.fields) as f(key, part)
+            where key ~ '^(apply|event|dates):'
+          )
+        )
         from programs as p
         join colleges as c on c.id = p.college_id
         join schools as s on s.id = c.school_id
         where p.id = review_items.program_id
       )`.as("program"),
-      // What extraction didn't see of the notice (design §12.2).
-      sql<UnreadAttachment[]>`(
-        select coalesce(jsonb_agg(jsonb_build_object(
-          'name', a.name, 'failure', a.failure, 'detail', a.detail
-        ) order by a.position), '[]')
-        from attachments as a
-        where a.snapshot_id = snapshots.id and a.failure is not null
-      )`.as("unread_attachments"),
+      attachmentsOf("snapshots.id").as("attachments"),
     ])
     .where("review_items.status", "=", "pending")
     .where("review_items.reason", "=", reason)
@@ -184,7 +190,7 @@ function common(row: {
   notice_title: string;
   notice_url: string;
   program: ItemProgram | null;
-  unread_attachments: UnreadAttachment[];
+  attachments: Attachment[];
 }) {
   return {
     id: row.id,
@@ -193,7 +199,7 @@ function common(row: {
       title: row.notice_title,
       url: row.notice_url,
       snapshot_id: row.snapshot_id,
-      unread_attachments: row.unread_attachments,
+      attachments: row.attachments,
     },
     program: row.program,
   };
@@ -277,8 +283,12 @@ export async function acceptReviewItem(reviewer: Actor, id: number, decision: De
     const reversed = item.program_id === null ? [] : (await stateOf(trx, item.program_id)).reversed;
     await resolve(trx, reviewer, item, "accepted", decision);
     if (PLACING_REASONS.includes(item.reason)) await placeProgram(trx, item, decision);
-    else if (item.reason === "possible_duplicate" && programId !== undefined) {
-      await mergeDuplicate(trx, reviewer, item, programId);
+    else if (
+      item.reason === "possible_duplicate" &&
+      item.program_id !== null &&
+      programId !== undefined
+    ) {
+      await mergeInto(trx, reviewer, item.program_id, programId);
     } else if (Object.keys(decision).length > 0) {
       throw new AppError(400, "invalid_request", "这一条通过时不用选项目或学院");
     } else if (item.program_id !== null) {
@@ -288,6 +298,46 @@ export async function acceptReviewItem(reviewer: Actor, id: number, decision: De
         await rebuild(trx, item.program_id),
       );
     }
+  });
+}
+
+// The reviewer says what it should have been, there and then (design §12.2): their edit of the
+// program, and what the extraction made of it is turned down.
+export async function correctReviewItem(reviewer: Actor, id: number, { changes }: Correction) {
+  await db.transaction().execute(async (trx) => {
+    await holdEditing(trx, reviewer.user_id);
+    const item = await pendingItem(trx, id);
+    if (item.program_id === null) {
+      throw new AppError(400, "invalid_request", "这一条要先选好归入哪个项目");
+    }
+    const filled = (field: string) =>
+      changes.some((change) => change.field === field && change.value !== null);
+    if (item.reason === "no_deadline" && !filled("apply:end") && !filled("apply:rolling")) {
+      throw new AppError(400, "invalid_request", "要填上报名截止，或者勾选「额满即止」");
+    }
+    const { url } = await trx
+      .selectFrom("snapshots")
+      .innerJoin("notices", "notices.id", "snapshots.notice_id")
+      .select("notices.url")
+      .where("snapshots.id", "=", item.snapshot_id)
+      .executeTakeFirstOrThrow();
+    const program = await lockProgram(trx, item.program_id);
+    await resolveItem(trx, id, "rejected", reviewer.user_id);
+    const edits = await writeEdits(trx, reviewer, program, changes, {
+      reason: "审核时对照原文改正",
+      basis: url,
+      feedback_id: null,
+    });
+    if (edits.length === 0) {
+      throw new AppError(400, "no_change", "改后的值和项目现在的一样");
+    }
+    await recordAudit(trx, {
+      user_id: reviewer.user_id,
+      action: "correct",
+      target_type: "review_item",
+      target_id: id,
+      detail: { via: reviewer.via, reason: item.reason, edits },
+    });
   });
 }
 
@@ -351,40 +401,57 @@ async function placeProgram(trx: Transaction<DB>, item: Item, decision: Decision
   await announceNews(trx, { notice_id });
 }
 
-// A duplicate's versions, people's edits and decisions go on the original, and the duplicate is
-// deleted. Its name, cohort and kind, as anyone set them, go with it.
-async function mergeDuplicate(trx: Transaction<DB>, reviewer: Actor, item: Item, targetId: number) {
-  const duplicateId = item.program_id;
-  if (duplicateId === null) throw new Error(`Review item ${item.id} has no program`);
-  if (targetId === duplicateId) {
-    throw new AppError(400, "invalid_request", "要选原来的那个项目，不能是它自己");
-  }
-  const { programs } = await noticeOf(trx, item);
-  if (!programs.some((p) => p.id === targetId)) {
-    throw new AppError(404, "not_found", "这所学校没有这个项目");
-  }
-  // Both have a version from this snapshot, and a snapshot is one version of a program, not two.
-  // Another snapshot of the same notice is the usual duplicate, though, and merges.
-  const shared = await trx
-    .selectFrom("program_versions as v")
-    .innerJoin("program_versions as w", "w.snapshot_id", "v.snapshot_id")
-    .select("v.id")
-    .where("v.program_id", "=", duplicateId)
-    .where("w.program_id", "=", targetId)
-    .limit(1)
-    .executeTakeFirst();
-  if (shared) {
-    throw new AppError(
-      409,
-      "already_merged",
-      "两个项目都有同一份快照的版本，没法合并，请删掉多出来的那个",
-    );
-  }
+// The other programs of its school, which it can be merged into: those of its college and cohort
+// first.
+function programsBeside(trx: Kysely<DB>, id: number) {
+  return trx
+    .selectFrom("programs as self")
+    .innerJoin("colleges as own", "own.id", "self.college_id")
+    .innerJoin("colleges as c", "c.school_id", "own.school_id")
+    .innerJoin("programs as p", "p.college_id", "c.id")
+    .select(["p.id", "p.name", "p.cohort", sql<Kind>`p.kind`.as("kind"), "c.name as college"])
+    .where("self.id", "=", id)
+    .where("p.id", "!=", id)
+    .where("p.deleted_at", "is", null)
+    .orderBy(sql`p.college_id <> self.college_id`)
+    .orderBy(sql`p.cohort <> self.cohort`)
+    .orderBy("p.cohort", "desc")
+    .orderBy("p.id", "desc");
+}
+
+export async function listMergeTargets(id: number) {
+  return { programs: await programsBeside(db, id).execute() };
+}
+
+// An admin merges a program the extraction didn't take for a duplicate.
+export async function mergeProgramInto(admin: Actor, id: number, targetId: number) {
+  await db.transaction().execute(async (trx) => {
+    const live = await lockPrograms(trx, [id, targetId]);
+    if (!live.some((program) => program.id === id)) {
+      throw new AppError(404, "not_found", "项目不存在");
+    }
+    await mergeInto(trx, admin, id, targetId);
+    await recordAudit(trx, {
+      user_id: admin.user_id,
+      action: "merge",
+      target_type: "program",
+      target_id: id,
+      detail: { via: admin.via, into: targetId },
+    });
+  });
+}
+
+// A program's versions, people's edits and decisions go on another of its school, and it is
+// deleted (design §12.2); both are locked. Its name, cohort and kind, as anyone set them, go with
+// it.
+async function mergeInto(trx: Transaction<DB>, reviewer: Actor, id: number, targetId: number) {
+  const target = await programsBeside(trx, id).where("p.id", "=", targetId).executeTakeFirst();
+  if (!target) throw new AppError(404, "not_found", "这所学校没有这个项目，或者选的是它自己");
   // What people set goes along where it still holds, not where a notice's value was let over it
   // since.
-  const { edits } = await stateOf(trx, duplicateId);
+  const { edits } = await stateOf(trx, id);
   const lasting = edits.filter((edit) => !isColumn(edit.field)).map((edit) => edit.id);
-  await moveVersions(trx, duplicateId, targetId);
+  await moveVersions(trx, id, targetId);
   if (lasting.length > 0) {
     await trx
       .updateTable("edits")
@@ -392,7 +459,7 @@ async function mergeDuplicate(trx: Transaction<DB>, reviewer: Actor, item: Item,
       .where("id", "in", lasting)
       .execute();
   }
-  await dropProgram(trx, reviewer, duplicateId, targetId);
+  await dropProgram(trx, reviewer, id, targetId);
   await rebuild(trx, targetId);
 }
 

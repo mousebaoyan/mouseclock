@@ -84,20 +84,22 @@ function checked<T extends { field: string; value: StoredValue | null }>(
   return z.NEVER;
 }
 
+const Changes = z
+  .array(z.strictObject({ field: FieldName, value: NewValue }).transform(checked))
+  .min(1)
+  .max(100)
+  .refine(
+    (changes) => new Set(changes.map(({ field }) => field)).size === changes.length,
+    "同一处改了两次",
+  );
+
+// What an item on the review page should have been, set there and then (design §12.2).
+export const Correction = z.strictObject({ changes: Changes }).openapi("ReviewCorrection");
+export type Correction = z.output<typeof Correction>;
+
 // A direct edit (design §12.4): what it changes and why.
 export const ProgramEdit = z
-  .strictObject({
-    changes: z
-      .array(z.strictObject({ field: FieldName, value: NewValue }).transform(checked))
-      .min(1)
-      .max(100)
-      .refine(
-        (changes) => new Set(changes.map(({ field }) => field)).size === changes.length,
-        "同一处改了两次",
-      ),
-    reason: Reason,
-    basis: Basis,
-  })
+  .strictObject({ changes: Changes, reason: Reason, basis: Basis })
   .openapi("ProgramEdit");
 export type ProgramEdit = z.output<typeof ProgramEdit>;
 
