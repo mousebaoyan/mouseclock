@@ -174,7 +174,7 @@ export async function requeueSnapshot(userId: number, id: number) {
       .innerJoin("snapshots as s", "s.notice_id", "n.id")
       .select("n.id")
       .where("s.id", "=", id)
-      .forUpdate("n")
+      .forNoKeyUpdate("n")
       .executeTakeFirst();
     if (!notice) throw new AppError(404, "not_found", "快照不存在");
     const latest = await trx

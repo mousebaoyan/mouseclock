@@ -216,11 +216,13 @@ export async function recordSnapshot(
 ) {
   const now = new Date();
   return db.transaction().execute(async (trx) => {
+    // Not FOR UPDATE: an extraction finishing holds the snapshot this then waits for, and to tell of
+    // the notice's news needs to refer to the notice.
     const notice = await trx
       .selectFrom("notices")
       .select(["id", "source_id"])
       .where("id", "=", noticeId)
-      .forUpdate()
+      .forNoKeyUpdate()
       .executeTakeFirst();
     if (!notice) throw new AppError(404, "not_found", "通知不存在");
 
