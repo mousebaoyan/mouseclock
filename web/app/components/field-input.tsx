@@ -56,10 +56,12 @@ function Hint({ text }: { text: string }) {
 function FieldInput({ field, current }: { field: string; current: StoredValue | undefined }) {
   const type = fieldOf(field)?.type;
   const label = fieldLabel(field);
+  // Apart from the form's own inputs, whose names a field may have too: feedback has a kind.
+  const name = `value:${field}`;
   if (type === "time") {
     return (
       <Field label={label}>
-        <TimeInput name={field} time={timeOf(current)} />
+        <TimeInput name={name} time={timeOf(current)} />
       </Field>
     );
   }
@@ -68,10 +70,10 @@ function FieldInput({ field, current }: { field: string; current: StoredValue | 
     return (
       <>
         <Field label="开始">
-          <TimeInput name={`${field}.start`} time={start} />
+          <TimeInput name={`${name}.start`} time={start} />
         </Field>
         <Field label="结束">
-          <TimeInput name={`${field}.end`} time={end} />
+          <TimeInput name={`${name}.end`} time={end} />
         </Field>
       </>
     );
@@ -79,7 +81,7 @@ function FieldInput({ field, current }: { field: string; current: StoredValue | 
   if (type === "flag") {
     return (
       <div className="flex items-end pb-2">
-        <Checkbox name={field} defaultChecked={current === true}>
+        <Checkbox name={name} defaultChecked={current === true}>
           {label}
         </Checkbox>
       </div>
@@ -90,14 +92,14 @@ function FieldInput({ field, current }: { field: string; current: StoredValue | 
       <fieldset>
         <legend className="mb-2 text-[13px] font-medium">{label}</legend>
         <div className="flex gap-5">
-          {Object.entries(DEGREES).map(([value, name]) => (
+          {Object.entries(DEGREES).map(([value, shown]) => (
             <Checkbox
               key={value}
-              name={field}
+              name={name}
               value={value}
               defaultChecked={Array.isArray(current) && current.includes(value)}
             >
-              {name}
+              {shown}
             </Checkbox>
           ))}
         </div>
@@ -108,7 +110,7 @@ function FieldInput({ field, current }: { field: string; current: StoredValue | 
     return (
       <Field label={label} className="sm:col-span-2">
         <textarea
-          name={field}
+          name={name}
           rows={4}
           defaultValue={Array.isArray(current) ? current.join("\n") : undefined}
           className="field"
@@ -124,12 +126,12 @@ function FieldInput({ field, current }: { field: string; current: StoredValue | 
       <div className="space-y-1.5">
         <span className="block text-[13px] font-medium">{label}</span>
         <Select
-          name={field}
+          name={name}
           aria-label={label}
           defaultValue={text ?? ""}
           options={[
             ...(type === "mode" ? [{ value: "", label: "未注明" }] : []),
-            ...options.map(([value, name]) => ({ value, label: name })),
+            ...options.map(([value, shown]) => ({ value, label: shown })),
           ]}
         />
       </div>
@@ -138,7 +140,7 @@ function FieldInput({ field, current }: { field: string; current: StoredValue | 
   return (
     <Field label={label} className={type === "url" ? "sm:col-span-2" : undefined}>
       <input
-        name={field}
+        name={name}
         required={isColumn(field)}
         inputMode={type === "cohort" ? "numeric" : undefined}
         pattern={type === "cohort" ? String.raw`\d{4}` : undefined}

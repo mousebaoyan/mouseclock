@@ -18,16 +18,17 @@ export function editChanges(group: string, form: FormData): Change[] {
 // What a place's inputs (components/field-input.tsx) say it should be; left empty, cleared.
 export function fieldValue(field: string, form: FormData): StoredValue | null {
   const type = fieldOf(field)?.type;
-  const text = formText(form, field).trim();
+  const name = `value:${field}`;
+  const text = formText(form, name).trim();
   if (type === "time") return timeIn(text, fieldLabel(field)) ?? null;
   if (type === "window") {
-    const [start, end] = ["start", "end"].map((name) => formText(form, `${field}.${name}`));
+    const [start, end] = ["start", "end"].map((edge) => formText(form, `${name}.${edge}`));
     return windowIn(fieldLabel(field), start, end);
   }
-  if (type === "flag") return form.has(field) ? true : null;
+  if (type === "flag") return form.has(name) ? true : null;
   if (type === "cohort") return text ? Number(text) : null;
   if (type === "degrees") {
-    const chosen = form.getAll(field).filter((value) => typeof value === "string");
+    const chosen = form.getAll(name).filter((value) => typeof value === "string");
     return chosen.length > 0 ? chosen : null;
   }
   if (type === "list") {

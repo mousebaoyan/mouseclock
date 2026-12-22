@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { editChanges, FormError } from "./program-edit.server.ts";
+import { editChanges, fieldValue, FormError } from "./program-edit.server.ts";
 
 function form(...inputs: [string, string][]) {
   const data = new FormData();
@@ -15,15 +15,22 @@ const row = (was: string, label: string, start: string, end: string): [string, s
 ];
 
 test("a group's form asks for every place of it, cleared where it is left empty", () => {
-  expect(editChanges("apply", form(["apply:start", ""], ["apply:end", "2026-06-30 前"]))).toEqual([
+  expect(
+    editChanges("apply", form(["value:apply:start", ""], ["value:apply:end", "2026-06-30 前"])),
+  ).toEqual([
     { field: "apply:start", value: null },
     { field: "apply:end", value: { date: "2026-06-30", mark: "before" } },
     { field: "apply:rolling", value: null },
   ]);
-  expect(editChanges("majors", form(["majors", " 软件工程\n\n人工智能 "]))).toEqual([
+  expect(editChanges("majors", form(["value:majors", " 软件工程\n\n人工智能 "]))).toEqual([
     { field: "majors", value: ["软件工程", "人工智能"] },
   ]);
-  expect(() => editChanges("apply", form(["apply:end", "6月30日"]))).toThrow(FormError);
+  expect(() => editChanges("apply", form(["value:apply:end", "6月30日"]))).toThrow(FormError);
+});
+
+test("a field's value isn't taken from an input of the form's own with its name", () => {
+  const feedback = form(["kind", "edit"], ["value:kind", "pre_recommendation"]);
+  expect(fieldValue("kind", feedback)).toBe("pre_recommendation");
 });
 
 test("the other dates are renamed, cleared and added by their rows", () => {
