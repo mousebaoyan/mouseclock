@@ -148,7 +148,12 @@ export async function createProgram(
 export async function addVersion(
   trx: Transaction<DB>,
   programId: number,
-  { snapshot_id, fields, doubts, ...said }: Omit<Version, "id" | "number" | "published_on" | "at">,
+  {
+    snapshot_id,
+    fields,
+    doubts,
+    ...said
+  }: Omit<Version, "id" | "number" | "notice_id" | "published_on" | "at">,
 ) {
   const reading = { ...said, fields: JSON.stringify(fields), doubts: JSON.stringify(doubts) };
   const { id } = await trx
@@ -181,6 +186,7 @@ async function factsOf(trx: Kysely<DB>, programId: number): Promise<Facts> {
     .select([
       "v.id",
       "v.number",
+      "s.notice_id",
       "v.snapshot_id",
       sql<Role>`v.role`.as("role"),
       "v.name",

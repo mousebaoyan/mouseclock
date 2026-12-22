@@ -29,6 +29,7 @@ export type Part = { value: StoredValue; evidence: Evidence[]; confidence: numbe
 export type Version = {
   id: number;
   number: number;
+  notice_id: number;
   snapshot_id: number;
   role: Role;
   name: string;
@@ -67,6 +68,9 @@ export type Reversed = { version_id: number | null; key: string };
 
 export type State = ReturnType<typeof project>;
 
+// What a model not sure of it mostly made up, going by what reviewers turned down (design §8.3).
+export const GUESSED = ["degrees", "majors", "apply_url"];
+
 // What a version says of a field.
 type Claim = {
   version: Version;
@@ -80,7 +84,7 @@ type Claim = {
 };
 
 export function project(facts: Facts) {
-  const { versions, decisions } = facts;
+  const { versions } = facts;
   const edits = lastingEdits(facts);
   const pins = new Map(edits.map((edit) => [edit.field, edit]));
   const byDate = versions.toSorted(
@@ -99,8 +103,10 @@ export function project(facts: Facts) {
     for (const [key, { value }] of Object.entries(version.fields)) {
       const given = claims.get(key) ?? [];
       if (version.role === "result" && (given.length > 0 || key.startsWith("apply"))) continue;
-      const decided = decisionOn(decisions, version, key);
+      const decided = decisionOn(facts, version, key);
       if (decided === "rejected") continue;
+      const guess = GUESSED.includes(key) && version.doubts[key] === "low_confidence";
+      if (guess && decided === undefined) continue;
       const doubt = decided === undefined ? (version.doubts[key] ?? null) : null;
       const stood = standing(key);
       const repeats = stood && vaguer(value, stood.value) ? stood : undefined;
@@ -160,7 +166,9 @@ export function project(facts: Facts) {
     const said = pin ? last : (last?.repeats ?? last);
     if (
       said &&
-      (pin ? isNews(said, pin) : said.doubt !== null && !isDeepStrictEqual(said.value, now?.value))
+      (pin
+        ? isNews(versions, said, key, pin)
+        : said.doubt !== null && !isDeepStrictEqual(said.value, now?.value))
     ) {
       questions.push({ reason: said.doubt ?? "conflicts_edit", version: said.version, key });
     }
@@ -168,7 +176,7 @@ export function project(facts: Facts) {
   const call = byDate.findLast((version) => version.role === "call");
   if (
     call?.doubts["apply:end"] === "no_deadline" &&
-    decisionOn(decisions, call, null) === undefined &&
+    decisionOn(facts, call, null) === undefined &&
     !fields.has("apply:end") &&
     !fields.has("apply:rolling") &&
     !pins.has("apply:end") &&
@@ -213,12 +221,14 @@ function lastingEdits({ versions, edits, decisions }: Facts) {
     .toSorted((a, b) => a.id - b.id);
 }
 
-// The last decision on a version's field, if it was about the value the version has now.
-function decisionOn(decisions: Decision[], version: Version, key: string | null) {
+// The last decision on what a version says of a field, made on it or on another reading of its
+// notice that says the same: a notice read again isn't asked about again.
+function decisionOn({ versions, decisions }: Facts, version: Version, key: string | null) {
   const value = key === null ? null : version.fields[key].value;
+  const readings = versions.filter((v) => v.notice_id === version.notice_id).map((v) => v.id);
   return decisions
     .filter(
-      (d) => d.version_id === version.id && d.key === key && isDeepStrictEqual(d.value, value),
+      (d) => readings.includes(d.version_id) && d.key === key && isDeepStrictEqual(d.value, value),
     )
     .toSorted((a, b) => a.at - b.at)
     .at(-1)?.status;
@@ -254,10 +264,18 @@ function dayOf(day: TimeValue, time: TimeValue) {
   );
 }
 
-// Whether a notice's value is one the person who set the field hasn't seen, and not theirs less
-// exactly. A list's isn't put to them, as it would add nothing.
-function isNews({ version, value }: Claim, pin: Edit) {
+// Whether a notice's value is one the person who set the field hasn't seen, not even in an earlier
+// reading of the notice, and not theirs less exactly. A list's isn't put to them, as it would add
+// nothing.
+function isNews(versions: Version[], { version, value }: Claim, key: string, pin: Edit) {
+  const seen = versions.some(
+    (v) =>
+      v.notice_id === version.notice_id &&
+      v.at <= pin.at &&
+      isDeepStrictEqual(v.fields[key]?.value, value),
+  );
   return (
+    !seen &&
     version.at > pin.at &&
     version.role !== "result" &&
     !isDeepStrictEqual(value, pin.new_value) &&

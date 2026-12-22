@@ -14,6 +14,7 @@ function version(
   return {
     id,
     number: id,
+    notice_id: id,
     snapshot_id: id,
     role: "call",
     name: `通知 ${id}`,
@@ -49,6 +50,8 @@ function outcome(...args: [Version[], Edit[]?, Decision[]?]) {
 }
 
 const day = (date: string) => ({ date });
+// Another reading of its notice.
+const rereading = (of: Version) => ({ notice_id: of.notice_id });
 const DOUBTED = { doubts: { quota: "low_confidence" as const } };
 
 test("the order notices are read in doesn't matter, the day they came out does", () => {
@@ -261,4 +264,39 @@ test("a call without a deadline is asked about while the program has none", () =
   expect(outcome([call, put]).asked).toEqual([]);
   const sure = version("2026-05-03", {});
   expect(outcome([call, sure]).asked).toEqual([]);
+  // Another notice is asked about, another reading of this one isn't.
+  const next = version("2026-05-03", {}, { doubts });
+  expect(outcome([call, next], [], [confirmed]).asked).toHaveLength(1);
+  const reading = version("2026-05-01", {}, { doubts, ...rereading(call) });
+  expect(outcome([call, reading], [], [confirmed]).asked).toEqual([]);
+});
+
+test("a notice read again is asked about only where it says something else", () => {
+  const first = version("2026-05-01", { quota: "10" }, DOUBTED);
+  const same = version("2026-05-01", { quota: "10" }, { ...DOUBTED, ...rereading(first) });
+  const other = version("2026-05-01", { quota: "20" }, { ...DOUBTED, ...rereading(first) });
+  const rejected = [decide(first, "quota", "rejected")];
+  expect(outcome([first, same], [], rejected)).toMatchObject({ values: {}, asked: [] });
+  expect(outcome([first, other], [], rejected).asked).toHaveLength(1);
+  const accepted = [decide(first, "quota", "accepted")];
+  expect(outcome([first, same], [], accepted)).toMatchObject({
+    values: { quota: "10" },
+    asked: [],
+  });
+
+  // Whoever set the field saw what the notice said then.
+  const wrong = version("2026-05-01", { quota: "10" });
+  const pin = edit("quota", "15");
+  const repeated = version("2026-05-01", { quota: "10" }, rereading(wrong));
+  const revised = version("2026-05-01", { quota: "20" }, rereading(wrong));
+  expect(outcome([wrong, repeated], [pin]).asked).toEqual([]);
+  expect(outcome([wrong, revised], [pin]).asked).toHaveLength(1);
+});
+
+test("a guess at the degrees, majors or address is left out unless a person let it through", () => {
+  const doubts = { majors: "low_confidence", quota: "low_confidence" } as const;
+  const guess = version("2026-05-01", { majors: ["软件工程"], quota: "10" }, { doubts });
+  expect(outcome([guess])).toMatchObject({ values: {}, asked: [["low_confidence", "quota", 1]] });
+  const accepted = [decide(guess, "majors", "accepted")];
+  expect(outcome([guess], [], accepted).values).toEqual({ majors: ["软件工程"] });
 });

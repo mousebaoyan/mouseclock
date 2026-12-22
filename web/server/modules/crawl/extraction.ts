@@ -1,7 +1,7 @@
 import { sql, type Kysely, type Transaction } from "kysely";
 import type { DB } from "../../../db/types.ts";
 import { AppError } from "../../platform/errors.ts";
-import type { Doubt, Part } from "../programs/project.ts";
+import { GUESSED, type Doubt, type Part } from "../programs/project.ts";
 import {
   addVersion,
   createProgram,
@@ -345,10 +345,13 @@ function doubtsOf(
     deadlineOf(apply.end) <= startOf({ date: publishedOn });
   const doubts: Record<string, Doubt> = {};
   for (const part of parts) {
-    if (!evidenceFound(docs, part.evidence)) doubts[part.key] = "evidence_not_found";
+    const unsure = !part.checked && part.confidence < CONFIDENT;
+    // First, as a guess isn't asked about, whatever else is wrong with it.
+    if (unsure && GUESSED.includes(part.key)) doubts[part.key] = "low_confidence";
+    else if (!evidenceFound(docs, part.evidence)) doubts[part.key] = "evidence_not_found";
     else if (!part.checked && fromPictures(docs, part.evidence)) {
       doubts[part.key] = "evidence_in_picture";
-    } else if (!part.checked && part.confidence < CONFIDENT) doubts[part.key] = "low_confidence";
+    } else if (unsure) doubts[part.key] = "low_confidence";
     else if (early && part.key.startsWith("apply:")) doubts[part.key] = "implausible";
   }
   // The second model didn't see an attachment that wasn't read either.

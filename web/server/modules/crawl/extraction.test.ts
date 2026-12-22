@@ -371,8 +371,10 @@ test("fields without their quotes, unsure ones and deadlines before the notice w
       fields: {
         apply: { ...APPLY, value: { end: { date: "2026-05-01" } } },
         quota: { value: "100 人", ...sure("拟招收100人") },
-        majors: { value: ["计算机科学与技术"], evidence: APPLY.evidence, confidence: 0.3 },
+        contacts: { value: ["张老师"], evidence: APPLY.evidence, confidence: 0.3 },
         apply_url: { value: "https://b.edu.cn/apply", ...sure("报名时间") },
+        // A guess is left out, not asked about, though its quote isn't there either.
+        majors: doubtful(["软件工程"], "招收软件工程专业"),
       },
     },
   ]);
@@ -380,8 +382,8 @@ test("fields without their quotes, unsure ones and deadlines before the notice w
   expect(Object.keys(await fieldsOf(program.id))).toEqual(["apply_url"]);
   expect(await reviewOf(snap)).toEqual([
     { reason: "implausible", key: "apply:end", program_id: program.id },
-    { reason: "low_confidence", key: "majors", program_id: program.id },
     { reason: "evidence_not_found", key: "quota", program_id: program.id },
+    { reason: "low_confidence", key: "contacts", program_id: program.id },
   ]);
 });
 
@@ -1206,21 +1208,21 @@ test("an accepted field goes on the table from its version, a rejected one doesn
       fields: {
         apply: APPLY,
         quota: { value: "100 人", ...sure("拟招收100人") },
-        majors: { value: ["计算机科学与技术"], evidence: APPLY.evidence, confidence: 0.3 },
+        contacts: { value: ["张老师"], evidence: APPLY.evidence, confidence: 0.3 },
       },
     },
   ]);
   const [program] = await programsOf(cs);
-  const [majors, quota] = await pendingOf(snap);
+  const [quota, contacts] = await pendingOf(snap);
 
   const list = await v1["review-items"].$get({ query: { reason: "low_confidence" } }, editor);
   if (list.status !== 200) throw new Error("List failed");
   const listed = await list.json();
   expect(listed.reason).toBe("low_confidence");
   expect(listed.counts.evidence_not_found).toBeGreaterThan(0);
-  expect(listed.items.find((item) => item.id === majors.id)).toEqual(
+  expect(listed.items.find((item) => item.id === contacts.id)).toEqual(
     expect.objectContaining({
-      id: majors.id,
+      id: contacts.id,
       program: {
         id: program.id,
         name: "2026 年夏令营",
@@ -1228,9 +1230,9 @@ test("an accepted field goes on the table from its version, a rejected one doesn
         school: "r1.edu.cn",
       },
       field: {
-        key: "majors",
+        key: "contacts",
         version: 1,
-        value: ["计算机科学与技术"],
+        value: ["张老师"],
         evidence: APPLY.evidence,
         confidence: 0.3,
         current: null,
@@ -1239,37 +1241,37 @@ test("an accepted field goes on the table from its version, a rejected one doesn
     }),
   );
 
-  expect((await accept(majors.id, { program_id: program.id })).status).toBe(400);
-  expect((await accept(majors.id)).status).toBe(204);
+  expect((await accept(contacts.id, { program_id: program.id })).status).toBe(400);
+  expect((await accept(contacts.id)).status).toBe(204);
   const reject = v1["review-items"][":id"].reject;
   expect((await reject.$post({ param: { id: String(quota.id) } }, editor)).status).toBe(204);
   expect((await accept(quota.id)).status).toBe(409);
-  expect(await fieldsOf(program.id)).toMatchObject({ majors: ["计算机科学与技术"] });
+  expect(await fieldsOf(program.id)).toMatchObject({ contacts: ["张老师"] });
   expect((await fieldsOf(program.id)).quota).toBeUndefined();
   const version = await db
     .selectFrom("program_versions")
     .select("changes")
     .where("program_id", "=", program.id)
     .executeTakeFirstOrThrow();
-  expect(version.changes).toContain("majors");
+  expect(version.changes).toContain("contacts");
   const decided = await db
     .selectFrom("review_items")
     .select(["status", "resolved_by"])
-    .where("id", "in", [majors.id, quota.id])
+    .where("id", "in", [contacts.id, quota.id])
     .orderBy("id")
     .execute();
-  expect(decided.map((row) => row.status)).toEqual(["accepted", "rejected"]);
+  expect(decided.map((row) => row.status)).toEqual(["rejected", "accepted"]);
   expect(decided[0].resolved_by).not.toBeNull();
   const audit = await db
     .selectFrom("audit_log")
     .select(["action", "target_id"])
     .where("target_type", "=", "review_item")
-    .where("target_id", "in", [majors.id, quota.id])
+    .where("target_id", "in", [contacts.id, quota.id])
     .orderBy("target_id")
     .execute();
   expect(audit).toEqual([
-    { action: "accept", target_id: majors.id },
     { action: "reject", target_id: quota.id },
+    { action: "accept", target_id: contacts.id },
   ]);
 });
 
@@ -1356,7 +1358,7 @@ test("a duplicate is merged into the original and deleted", async () => {
       college_id: cs,
       fields: {
         apply: APPLY,
-        majors: { value: ["软件工程"], evidence: APPLY.evidence, confidence: 0.3 },
+        contacts: { value: ["李老师"], evidence: APPLY.evidence, confidence: 0.3 },
       },
     },
   ]);
