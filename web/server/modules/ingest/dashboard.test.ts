@@ -48,7 +48,7 @@ async function run(
     attachment_failure_count?: number;
   } = {},
 ) {
-  await db
+  const { id } = await db
     .insertInto("crawl_runs")
     .values({
       source_id: sourceId,
@@ -57,8 +57,6 @@ async function run(
       failure: outcome.failure ?? null,
       detail: outcome.failure ? "HTTP 403" : "",
       listed: outcome.failure ? 0 : 20,
-      new_count: outcome.new_count ?? 0,
-      useful_count: 0,
       notice_failures: JSON.stringify(
         Array.from({ length: outcome.notice_failures ?? 0 }, (_, i) => ({
           url: `https://x.edu.cn/${i}.htm`,
@@ -75,19 +73,39 @@ async function run(
         })),
       ),
     })
-    .execute();
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  for (let i = 0; i < (outcome.new_count ?? 0); i++) await notice(sourceId, "通知", { run_id: id });
+  return id;
 }
 
-async function noticeFirstSeen(sourceId: number, time: string) {
-  await db
+let notices = 0;
+// With its snapshot waiting for extraction, which it returns.
+async function notice(
+  sourceId: number,
+  title: string,
+  given: { url?: string; run_id?: number; first_seen_at?: Date } = {},
+) {
+  const { id } = await db
     .insertInto("notices")
     .values({
       source_id: sourceId,
-      url: `https://x.edu.cn/${time}.htm`,
-      title: "通知",
-      first_seen_at: at(time),
+      url: `https://x.edu.cn/notices/${++notices}.htm`,
+      title,
+      ...given,
     })
-    .execute();
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  const snapshot = await db
+    .insertInto("snapshots")
+    .values({ notice_id: id, fetched_at: new Date(), html: "", text: "", queued_at: new Date() })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return snapshot.id;
+}
+
+function noticeFirstSeen(sourceId: number, time: string) {
+  return notice(sourceId, "通知", { first_seen_at: at(time) });
 }
 
 async function day(query: Parameters<typeof crawlRuns.$get>[0]["query"]) {
@@ -269,53 +287,47 @@ test("a day's sources can be searched, picked by how they went and sorted", asyn
   expect(await ids({ sort: "usage" })).toEqual([busy, missed, broken, calm]);
 });
 
-test("each round lists the notices it saw first, and failures by their titles", async () => {
+test("a source lists what each round found and what couldn't be fetched or extracted", async () => {
   const id = await source("rounds.edu.cn");
-  await run(id, "2026-08-10T08:00:00", { new_count: 2, notice_failures: 1 });
-  await run(id, "2026-08-10T12:00:00", { new_count: 1 });
-  // The list of a round still running, not yet reported, is no earlier round's, though
-  // listed before theirs.
-  await noticeFirstSeen(id, "2026-08-10T16:00:20");
-  // Seen while each round ran, by the website's clock.
-  await noticeFirstSeen(id, "2026-08-10T08:00:20");
-  await noticeFirstSeen(id, "2026-08-10T08:00:40");
-  await noticeFirstSeen(id, "2026-08-10T12:00:20");
-  // One the round didn't count, such as a stray of another kind: no more than its count show.
-  await noticeFirstSeen(id, "2026-08-10T12:00:40");
-  await db
-    .insertInto("notices")
-    .values({ source_id: id, url: "https://x.edu.cn/0.htm", title: "没抓成的通知" })
-    .execute();
+  const first = await run(id, "2026-08-10T08:00:00", { new_count: 21, notice_failures: 1 });
+  const second = await run(id, "2026-08-10T12:00:00");
+  const camp = await notice(id, "夏令营通知", { run_id: second });
+  await notice(id, "没抓成的通知", { url: "https://x.edu.cn/0.htm" });
+  // Its round not reported yet.
+  await notice(id, "还在抓的通知");
+  const extraction = async (time: string, error: string | null) =>
+    db
+      .insertInto("extractions")
+      .values({
+        snapshot_id: camp,
+        started_at: at(time),
+        finished_at: at(time),
+        error,
+      })
+      .execute();
+  await extraction("2026-08-10T12:01:00", "模型调用失败");
 
-  const [first, second] = (await day({ date: "2026-08-10", source_id: String(id) })).items[0].runs;
-  expect(first.new_notices.map((notice) => notice.url).toSorted()).toEqual([
-    "https://x.edu.cn/2026-08-10T08:00:20.htm",
-    "https://x.edu.cn/2026-08-10T08:00:40.htm",
-  ]);
-  expect(first.new_notices[0].programs).toEqual([]);
-  expect(second.new_notices.map((notice) => notice.url)).not.toContain(
-    "https://x.edu.cn/2026-08-10T16:00:20.htm",
+  const query = { date: "2026-08-10", source_id: String(id) };
+  const [listed] = (await day({ ...query, status: "failed" })).items;
+  expect(listed.runs.map((r) => [r.id, r.new_count, r.useful_count, r.new_notices.length])).toEqual(
+    [
+      [first, 21, 0, 20],
+      [second, 1, 0, 1],
+    ],
   );
-  expect(second.new_notices).toHaveLength(1);
-  expect(first.notice_failures).toEqual([
+  expect(listed.runs[0].notice_failures).toEqual([
     { url: "https://x.edu.cn/0.htm", failure: "timeout", title: "没抓成的通知" },
   ]);
-});
-
-test("rounds back to back at 18:00 claim each notice once", async () => {
-  const id = await source("evening.edu.cn");
-  await run(id, "2026-08-11T17:59:00", { new_count: 1 });
-  await run(id, "2026-08-11T18:00:10", { new_count: 1 });
-  await noticeFirstSeen(id, "2026-08-11T17:59:30");
-  await noticeFirstSeen(id, "2026-08-11T18:00:20");
-
-  const [first, second] = (await day({ date: "2026-08-11", source_id: String(id) })).items[0].runs;
-  expect(first.new_notices.map((notice) => notice.url)).toEqual([
-    "https://x.edu.cn/2026-08-11T17:59:30.htm",
+  expect(listed.runs[1].new_notices).toMatchObject([
+    { title: "夏令营通知", waiting: true, programs: [] },
   ]);
-  expect(second.new_notices.map((notice) => notice.url)).toEqual([
-    "https://x.edu.cn/2026-08-11T18:00:20.htm",
+  expect(listed.extraction_failure_count).toBe(1);
+  expect(listed.extraction_failures).toEqual([
+    { snapshot_id: camp, title: "夏令营通知", error: "模型调用失败" },
   ]);
+  // Extracted later that day, it failed no more.
+  await extraction("2026-08-10T13:00:00", null);
+  expect((await day(query)).items[0].extraction_failures).toEqual([]);
 });
 
 test("only members see the dashboard", async () => {

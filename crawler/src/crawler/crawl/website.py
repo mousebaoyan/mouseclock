@@ -9,6 +9,8 @@ from pydantic import BaseModel
 from crawler.crawl.contract import (
     Error,
     Extraction,
+    ExtractionTask,
+    FailedExtraction,
     Listing,
     ListingResult,
     ProbeReport,
@@ -66,8 +68,20 @@ class Website:
         )
         response.raise_for_status()
 
-    async def extraction(self, snapshot_id: int, extraction: Extraction) -> None:
-        await self._call("POST", f"/snapshots/{snapshot_id}/extraction", extraction)
+    async def file(self, snapshot_id: int, position: int) -> bytes | None:
+        """An attachment's file; None when the website has none."""
+        response = await self._client.get(f"/snapshots/{snapshot_id}/attachments/{position}")
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.content
+
+    async def next_extraction(self) -> ExtractionTask | None:
+        body = await self._call("POST", "/extractions")
+        return ExtractionTask.model_validate_json(body) if body else None
+
+    async def extraction(self, task_id: int, outcome: Extraction | FailedExtraction) -> None:
+        await self._call("PUT", f"/extractions/{task_id}", outcome)
 
     async def removed(self, notice_id: int) -> None:
         await self._call("POST", f"/notices/{notice_id}/removed")

@@ -2,6 +2,7 @@ import { testClient } from "hono/testing";
 import { sql } from "kysely";
 import { beforeAll, expect, test } from "vitest";
 import { fakeUsers, type FakeUser } from "../../../test/fake-mousehole.ts";
+import { startExtraction } from "../../../test/programs.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
@@ -79,6 +80,7 @@ async function snapshot(noticeId: number, text: string) {
         fetched_at: 1780000000,
         html: "",
         text,
+        usage: [],
         attachments: [
           {
             name: "申请表.docx",
@@ -117,9 +119,10 @@ async function extract(
     checked?: ("no_deadline" | "new")[];
   }[],
 ) {
-  const res = await api.snapshots[":id"].extraction.$post(
+  const id = await startExtraction(snapshotId);
+  const res = await api.extractions[":id"].$put(
     {
-      param: { id: String(snapshotId) },
+      param: { id: String(id) },
       json: {
         programs: programs.map((p) => ({
           cohort: 2027,
@@ -243,9 +246,9 @@ test("unparsed dates require original evidence and cannot also contain a guessed
     { text: "不存在的日期", fields: {} },
     { text: "6月14日17:00", fields: { apply: APPLY } },
   ]) {
-    const res = await api.snapshots[":id"].extraction.$post(
+    const res = await api.extractions[":id"].$put(
       {
-        param: { id: String(snap) },
+        param: { id: String(await startExtraction(snap)) },
         json: {
           programs: [
             {
@@ -320,7 +323,7 @@ async function reviewOf(snapshotId: number) {
     .execute();
 }
 
-test("a call makes a program with its fields once, however often it is sent", async () => {
+test("a call makes a program with its fields once, however often it is extracted", async () => {
   const { cs, snapshot: snap } = await setUp("a.edu.cn");
   const fields: ExtractedFields = {
     apply: APPLY,
@@ -539,6 +542,7 @@ test("a call is asked for its deadline when an attachment wasn't read, which the
         fetched_at: 1780000000,
         html: "",
         text: `${BODY}\n报名办法见附件`,
+        usage: [],
         attachments: [
           {
             name: "招生简章.pdf",
@@ -622,16 +626,6 @@ test("a later notice changes the parts it states, adds dates by label, and keeps
 
   const extended = `${BODY}\n报名截止延长至6月21日。确认参加请于7月1日前回复。名额150人。`;
   const second = await snapshot(notice, extended);
-  expect(second.extraction?.programs).toEqual([
-    {
-      id: programId,
-      college_id: cs,
-      cohort: 2027,
-      kind: "summer_camp",
-      name: "2026 年夏令营",
-      apply: APPLY.value,
-    },
-  ]);
   await extract(second.snapshot_id, [
     {
       program_id: programId,
@@ -838,10 +832,10 @@ test("programs that can't be placed wait for review, and an irrelevant notice is
   await extract(irrelevant, []);
   const done = await db
     .selectFrom("snapshots")
-    .select("extracted_at")
+    .select("queued_at")
     .where("id", "=", irrelevant)
     .executeTakeFirstOrThrow();
-  expect(done.extracted_at).not.toBeNull();
+  expect(done.queued_at).toBeNull();
 });
 
 test("a new program like one already there is flagged as a possible duplicate", async () => {

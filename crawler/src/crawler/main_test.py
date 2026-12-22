@@ -8,16 +8,24 @@ import httpx
 import pytest
 
 from crawler.crawl.browser import Browser, PageSession
-from crawler.crawl.contract import ListedItem, ProbeReport, Run, WorkProbe, WorkSource
+from crawler.crawl.contract import (
+    ExtractedProgram,
+    ListedItem,
+    ProbeReport,
+    Run,
+    WorkProbe,
+    WorkSource,
+)
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.probe_test import BODY, CONFIG
-from crawler.crawl.rounds import StepError, Steps
+from crawler.crawl.rounds import Steps
 from crawler.crawl.website import Website
+from crawler.errors import StepError
 from crawler.extraction.chat import Chat
 from crawler.extraction.chat_test import completion
 from crawler.extraction.probe import ProbeConfig
 from crawler.log import JsonFormatter
-from crawler.main import load_config, serve
+from crawler.main import extract_notices, load_config, serve
 
 
 async def unused(*_: object) -> Never:
@@ -77,7 +85,7 @@ def test_a_failing_round_leaves_the_others_and_stopping_waits_for_them() -> None
             await serve(
                 website,
                 Browser(fetcher),
-                Steps(list_items, unused, unused, unused, unused),
+                Steps(list_items, unused, unused),
                 stopping,
                 unused,
             )
@@ -142,7 +150,7 @@ def test_asking_for_work_that_fails_leaves_the_rounds_and_logs_no_details(
             await serve(
                 website,
                 Browser(fetcher),
-                Steps(list_items, unused, unused, unused, unused),
+                Steps(list_items, unused, unused),
                 stopping,
                 unused,
             )
@@ -199,7 +207,7 @@ def test_work_handed_out_again_while_in_progress_is_left_to_it(
             await serve(
                 website,
                 Browser(fetcher),
-                Steps(list_items, unused, unused, unused, unused),
+                Steps(list_items, unused, unused),
                 stopping,
                 unused,
             )
@@ -279,7 +287,7 @@ def test_probe_from_work_generates_preview_while_other_tasks_fail_and_stop_waits
                 serve(
                     website,
                     Browser(fetcher),
-                    Steps(list_items, unused, unused, unused, unused),
+                    Steps(list_items, unused, unused),
                     stopping,
                     ProbeConfig(model).generate,
                 )
@@ -314,3 +322,44 @@ def test_probe_from_work_generates_preview_while_other_tasks_fail_and_stop_waits
     [entry] = [line for line in lines if line["msg"] == "Probe failed"]
     assert entry["probe_id"] == 47
     assert "RuntimeError: probe bug" in entry["stack"]
+
+
+def test_extraction_takes_one_notice_after_another_until_stopped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("crawler.main.POLL", 0)
+    stopping = asyncio.Event()
+    waiting = [1, 2, 3]
+    reported: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        path = request.url.path.removeprefix("/api/v1/crawler")
+        if path == "/extractions":
+            if not waiting:
+                # Nothing for now, and the website down for a while.
+                stopping.set()
+                return httpx.Response(204)
+            context: dict[str, object] = {"published_on": None, "colleges": [], "programs": []}
+            task = {"id": waiting.pop(0), "snapshot_id": 5, "title": "通知", "html": ""}
+            return httpx.Response(200, json=task | {"attachments": [], "context": context})
+        # The website is down when the first is reported.
+        if path == "/extractions/1":
+            return httpx.Response(502)
+        reported.append(path)
+        return httpx.Response(204)
+
+    async def extract(*_: object) -> list[ExtractedProgram]:
+        return []
+
+    async def check(*_: object) -> list[ExtractedProgram]:
+        return []
+
+    async def main() -> None:
+        async with (
+            asyncio.timeout(5),
+            Website("http://site", "token", httpx.MockTransport(handle)) as website,
+        ):
+            await extract_notices(website, extract, check, stopping)
+
+    asyncio.run(main())
+    assert reported == ["/extractions/2", "/extractions/3"]

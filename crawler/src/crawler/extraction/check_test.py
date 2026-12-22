@@ -14,11 +14,10 @@ from crawler.crawl.contract import (
     ReadAttachment,
     Usage,
 )
-from crawler.crawl.rounds import Attachment, NoticePage
 from crawler.extraction.chat import SECOND_MODEL, Chat
 from crawler.extraction.chat_test import completion
 from crawler.extraction.check import Check
-from crawler.extraction.extract import TRIES
+from crawler.extraction.extract import TRIES, NoticeText
 from crawler.extraction.numbered import SelectedFields
 
 type Answer = Callable[[str, dict[str, object]], str]
@@ -64,22 +63,25 @@ def marks(checked: ExtractedProgram) -> dict[str, bool | None]:
     return {name: entry.checked for name, entry in checked.fields if entry is not None}
 
 
-def poster(text: str) -> Attachment:
+def poster(text: str) -> ReadAttachment:
     """A picture whose words the first reading made out as the text."""
-    buffer = io.BytesIO()
-    Image.new("RGB", (40, 20), "white").save(buffer, "PNG")
-    info = ReadAttachment(
+    return ReadAttachment(
         name="海报.png",
         url="http://a/p.png",
         content_type="image/png",
         text=text,
         read_from_pictures=True,
     )
-    return Attachment(info, buffer.getvalue())
+
+
+async def picture(_position: int) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (40, 20), "white").save(buffer, "PNG")
+    return buffer.getvalue()
 
 
 def run_check(
-    answer: Answer, page: NoticePage, ctx: ExtractionContext, programs: list[ExtractedProgram]
+    answer: Answer, page: NoticeText, ctx: ExtractionContext, programs: list[ExtractedProgram]
 ) -> tuple[list[ExtractedProgram], list[str]]:
     """The checked programs, and what each call was: the model and what it was asked."""
     calls: list[str] = []
@@ -98,7 +100,7 @@ def run_check(
             Chat("local-test", transport, model=SECOND_MODEL) as second,
         ):
             usage: list[Usage] = []
-            checked = await Check(first, second)("夏令营通知", page, ctx, programs, usage)
+            checked = await Check(first, second)("夏令营通知", page, ctx, programs, picture, usage)
             assert len(usage) == len(calls)
             return checked
 
@@ -106,8 +108,8 @@ def run_check(
 
 
 def test_a_value_read_from_a_picture_is_borne_out_when_a_second_reading_has_it_too() -> None:
-    page = NoticePage(
-        "", "详见海报。", hyperlinks=(), attachments=[poster("报名截止 6月30日17:00\n名额20人")]
+    page = NoticeText(
+        "详见海报。", hyperlinks=(), attachments=[poster("报名截止 6月30日17:00\n名额20人")]
     )
     fields = ExtractedFields.model_validate(
         {
@@ -154,7 +156,7 @@ def test_numbers_read_from_a_picture_are_borne_out_only_as_written(
     reading: str, borne_out: bool | None
 ) -> None:
     words = "绩点3.5以上 电话021-12345678"
-    page = NoticePage("", "详见海报。", hyperlinks=(), attachments=[poster(words)])
+    page = NoticeText("详见海报。", hyperlinks=(), attachments=[poster(words)])
     fields = {
         "requirements": {
             "value": [words],
@@ -172,7 +174,7 @@ def test_numbers_read_from_a_picture_are_borne_out_only_as_written(
 
 def test_a_second_reading_with_no_words_bears_out_nothing_quoted_from_the_picture() -> None:
     words = "须有推免资格"
-    page = NoticePage("", "详见海报。", hyperlinks=(), attachments=[poster(words)])
+    page = NoticeText("详见海报。", hyperlinks=(), attachments=[poster(words)])
     fields = {
         "requirements": {
             "value": [words],
@@ -211,7 +213,7 @@ def selection(fields: dict[str, object], **changes: object) -> str:
 
 
 def test_an_unsure_value_and_a_missing_deadline_are_borne_out_by_a_second_extraction() -> None:
-    page = NoticePage("", "招收硕士研究生。专业为计算机科学与技术。", hyperlinks=(), attachments=[])
+    page = NoticeText("招收硕士研究生。专业为计算机科学与技术。", hyperlinks=(), attachments=[])
     fields = ExtractedFields.model_validate(
         {
             "degrees": {
@@ -276,7 +278,7 @@ def test_an_unsure_value_and_a_missing_deadline_are_borne_out_by_a_second_extrac
 def test_a_missing_deadline_the_second_extraction_finds_is_left_for_review(
     text: str, second: str
 ) -> None:
-    page = NoticePage("", text, hyperlinks=(), attachments=[])
+    page = NoticeText(text, hyperlinks=(), attachments=[])
 
     [checked], _ = run_check(
         lambda _asked, _payload: second, page, context({"id": 100}), [program(role="call")]
@@ -296,7 +298,7 @@ def test_a_missing_deadline_the_second_extraction_finds_is_left_for_review(
 def test_an_unsure_value_from_a_picture_is_borne_out_by_both_the_reading_and_the_extraction(
     reading: str, extracted: str, borne_out: bool | None
 ) -> None:
-    page = NoticePage("", "详见海报。", hyperlinks=(), attachments=[poster("名额20人")])
+    page = NoticeText("详见海报。", hyperlinks=(), attachments=[poster("名额20人")])
     fields = {
         "quota": {
             "value": "20 人",
@@ -328,7 +330,7 @@ def test_an_unsure_value_from_a_picture_is_borne_out_by_both_the_reading_and_the
 def test_an_unsure_value_is_compared_only_with_the_same_program_of_the_second_extraction(
     ids: tuple[int | None, ...], second_id: int | None, borne_out: list[bool | None]
 ) -> None:
-    page = NoticePage("", "招收硕士研究生。", hyperlinks=(), attachments=[])
+    page = NoticeText("招收硕士研究生。", hyperlinks=(), attachments=[])
     fields = {
         "degrees": {
             "value": ["master"],
@@ -364,7 +366,7 @@ def test_an_unsure_value_is_compared_only_with_the_same_program_of_the_second_ex
 def test_a_new_program_is_taken_as_one_the_school_has_only_when_both_models_say_so(
     answers: dict[str, tuple[str, int | None]], program_id: int | None, marks: list[str] | None
 ) -> None:
-    page = NoticePage("", "夏令营入营名单。", hyperlinks=(), attachments=[])
+    page = NoticeText("夏令营入营名单。", hyperlinks=(), attachments=[])
 
     def answer(_asked: str, payload: dict[str, object]) -> str:
         verdict, same_as = answers[str(payload["model"])]
@@ -382,7 +384,7 @@ def test_a_new_program_is_taken_as_one_the_school_has_only_when_both_models_say_
 
 
 def test_two_programs_of_a_notice_taken_for_one_stay_as_extracted() -> None:
-    page = NoticePage("", "两批夏令营入营名单。", hyperlinks=(), attachments=[])
+    page = NoticeText("两批夏令营入营名单。", hyperlinks=(), attachments=[])
     same = json.dumps({"answer": "same", "same_as": 101, "reason": "名称一致"})
     programs = [program(program_id=None, role="result", name=n) for n in ("第一批", "第二批")]
 
@@ -411,7 +413,7 @@ def test_two_programs_of_a_notice_taken_for_one_stay_as_extracted() -> None:
 def test_the_models_are_not_taken_at_their_word_against_the_deadlines(
     role: str, deadline: str, verdict: str, program_id: int | None, marks: list[str] | None
 ) -> None:
-    page = NoticePage("", "夏令营报名通知。", hyperlinks=(), attachments=[])
+    page = NoticeText("夏令营报名通知。", hyperlinks=(), attachments=[])
     apply = {
         "value": {"end": {"date": deadline}},
         "evidence": [{"quote": "夏令营报名通知。"}],
@@ -461,7 +463,7 @@ def test_a_program_extraction_named_is_asked_about_when_the_notice_moves_its_dea
     program_id: int | None,
     marks: list[str] | None,
 ) -> None:
-    page = NoticePage("", "夏令营报名时间调整。", hyperlinks=(), attachments=[])
+    page = NoticeText("夏令营报名时间调整。", hyperlinks=(), attachments=[])
     apply = {
         "value": {"end": {"date": deadline}},
         "evidence": [{"quote": "夏令营报名时间调整。"}],
@@ -481,7 +483,7 @@ def test_a_program_extraction_named_is_asked_about_when_the_notice_moves_its_dea
 
 
 def test_programs_taken_for_one_another_go_to_a_person_rather_than_the_same_id() -> None:
-    page = NoticePage("", "三个夏令营调整时间。", hyperlinks=(), attachments=[])
+    page = NoticeText("三个夏令营调整时间。", hyperlinks=(), attachments=[])
 
     def apply(day: str) -> dict[str, object]:
         return {
@@ -511,7 +513,7 @@ def test_programs_taken_for_one_another_go_to_a_person_rather_than_the_same_id()
 
 
 def test_when_the_second_model_fails_everything_waits_for_review_as_it_would() -> None:
-    page = NoticePage("", "招收硕士研究生。", hyperlinks=(), attachments=[])
+    page = NoticeText("招收硕士研究生。", hyperlinks=(), attachments=[])
     fields = ExtractedFields.model_validate(
         {
             "degrees": {
@@ -533,7 +535,7 @@ def test_when_the_second_model_fails_everything_waits_for_review_as_it_would() -
 
 
 def test_a_call_taking_applications_until_full_is_not_extracted_again_for_a_deadline() -> None:
-    page = NoticePage("", "即日起报名额满即止。", hyperlinks=(), attachments=[])
+    page = NoticeText("即日起报名额满即止。", hyperlinks=(), attachments=[])
     fields = ExtractedFields.model_validate(
         {
             "apply": {

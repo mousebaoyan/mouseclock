@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from crawler.crawl.contract import PendingNotice, ScreeningResult, Usage, WorkSource
-from crawler.crawl.rounds import StepError
+from crawler.errors import StepError
 from crawler.screening.screen import CONCURRENCY, THRESHOLD, Screen
 from crawler.screening.system_one import SystemOne
 

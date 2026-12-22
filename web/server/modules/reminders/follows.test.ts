@@ -2,6 +2,7 @@ import { testClient } from "hono/testing";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { fakeUsers, type FakeUser } from "../../../test/fake-mousehole.ts";
+import { startExtraction } from "../../../test/programs.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
@@ -83,15 +84,13 @@ async function round(sourceId: number, startedAt: number, failure?: "no_items") 
     finished_at: startedAt + 60,
     ...(failure ? { failure, detail: "" } : {}),
     listed: 0,
-    new_count: 0,
-    useful_count: 0,
     notice_failures: [],
     usage: [],
   };
   expect((await api.runs.$post({ json }, crawler)).status).toBe(204);
 }
 
-// A notice first seen `ago` seconds back, put out that day unless told, with a call for
+// In a round going on: a notice first seen `ago` seconds back, put out that day unless told, with a call for
 // `collegeId` in it.
 async function notice(
   sourceId: number,
@@ -101,7 +100,13 @@ async function notice(
   collegeId = cs,
   cohort = 2027,
   publishedOn: string | null = beijingDay(new Date((now - ago) * 1000)),
+  extracted = true,
 ) {
+  await db
+    .updateTable("sources")
+    .set({ leased_until: new Date(Date.now() + 3600_000) })
+    .where("id", "=", sourceId)
+    .execute();
   const { id } = await db
     .insertInto("notices")
     .values({
@@ -116,15 +121,26 @@ async function notice(
   const snap = await api.notices[":id"].snapshot.$post(
     {
       param: { id: String(id) },
-      json: { fetched_at: Math.floor(now - ago), html: "", text: BODY, attachments: [] },
+      json: {
+        fetched_at: Math.floor(now - ago),
+        html: "",
+        text: BODY,
+        attachments: [],
+        usage: [],
+      },
     },
     crawler,
   );
   if (snap.status !== 200) throw new Error(`status ${snap.status}`);
   const { snapshot_id } = await snap.json();
-  const res = await api.snapshots[":id"].extraction.$post(
+  if (extracted) await extract(snapshot_id, title, collegeId, cohort);
+  return snapshot_id;
+}
+
+async function extract(snapshotId: number, title: string, collegeId = cs, cohort = 2027) {
+  const res = await api.extractions[":id"].$put(
     {
-      param: { id: String(snapshot_id) },
+      param: { id: String(await startExtraction(snapshotId)) },
       json: {
         programs: [
           {
@@ -142,7 +158,6 @@ async function notice(
     crawler,
   );
   expect(res.status).toBe(204);
-  return snapshot_id;
 }
 
 async function messages() {
@@ -190,6 +205,31 @@ test("followers hear once of a round's new notices, by college, not of those rea
       `/colleges/${cs}`,
     ],
   ]);
+});
+
+test("a round's news waits until all it brought is extracted, but for what failed", async () => {
+  const today = beijingDay(new Date(now * 1000));
+  const add = (n: number, title: string) =>
+    notice(source, `https://cs.example/${n}.htm`, title, 60, cs, 2027, today, false);
+  const first = await add(1, "夏令营通知");
+  const second = await add(2, "延期通知");
+  const third = await add(3, "补充通知");
+  await extract(first, "夏令营通知");
+  await round(source, now - 30);
+  await extract(second, "延期通知");
+  expect(await messages()).toEqual([]);
+  const failed = await api.extractions[":id"].$put(
+    {
+      param: { id: String(await startExtraction(third)) },
+      json: { error: "模型调用失败", usage: [] },
+    },
+    crawler,
+  );
+  expect(failed.status).toBe(204);
+  const both = "「夏令营通知」（报名）；「延期通知」（报名）";
+  expect((await messages()).map((m) => m[2])).toEqual([both]);
+  await extract(third, "补充通知");
+  expect((await messages()).map((m) => m[2])).toEqual([both, "「补充通知」（报名）"]);
 });
 
 test("a notice seen first under another source, or in a source's first round, is no news", async () => {

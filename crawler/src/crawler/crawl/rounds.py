@@ -1,6 +1,7 @@
 """One source's round, as docs/api.md §6 lays it out: list, screen the new notices, fetch the ones
-that need it, extract, and report the round. The steps that read pages and ask models come in as
-`Steps`, so each is written and tested on its own and the round stays the same."""
+that need it, and report the round; extraction works through what it brings by itself. The steps
+that read pages and ask models come in as `Steps`, so each is written and tested on its own and the
+round stays the same."""
 
 import logging
 import time
@@ -10,10 +11,6 @@ from dataclasses import dataclass
 from crawler.crawl.browser import Browser, PageSession
 from crawler.crawl.contract import (
     AttachmentFailure,
-    AttachmentInfo,
-    ExtractedProgram,
-    Extraction,
-    ExtractionContext,
     Failure,
     ListedItem,
     Listing,
@@ -29,41 +26,15 @@ from crawler.crawl.contract import (
     WorkSource,
 )
 from crawler.crawl.fetch import FetchError
+from crawler.crawl.notice import NoticePage
 from crawler.crawl.website import RefusedError, Website
+from crawler.errors import StepError
 from crawler.log import crawl_round
-from crawler.parse.indexing import Hyperlink
 
 logger = logging.getLogger(__name__)
 # A round can fail on thousands of attachments, mostly for one reason; the website keeps how many
 # and the first ones (docs/api.md §6).
 ATTACHMENT_FAILURES_LISTED = 100
-
-
-class StepError(Exception):
-    """A step that couldn't do its part, in the terms of the crawl records (docs/api.md §6)."""
-
-    def __init__(self, failure: Failure, detail: str | None = None) -> None:
-        super().__init__(failure if detail is None else f"{failure}: {detail}")
-        self.failure: Failure = failure
-        self.detail = detail
-
-
-@dataclass(frozen=True)
-class Attachment:
-    info: AttachmentInfo
-    # None when the file couldn't be downloaded; the snapshot lists it all the same.
-    data: bytes | None
-
-
-@dataclass(frozen=True)
-class NoticePage:
-    html: str
-    # The words of the notice; extraction quotes them, so they are what the reader sees.
-    text: str
-    # Where `text` has links, their targets absolute against the page's final address.
-    hyperlinks: tuple[Hyperlink, ...]
-    # In the order they appear; evidence refers to them by position.
-    attachments: list[Attachment]
 
 
 # The steps that call models add each call's usage to the list they're given as it comes back, so
@@ -80,15 +51,6 @@ class Steps:
     # them; None when the page answers 404 or 410 (design §7.4).
     read: Callable[
         [PageSession, WorkSource, PendingNotice, list[Usage]], Awaitable[NoticePage | None]
-    ]
-    # The programs a notice is about (design §8.2).
-    extract: Callable[
-        [str, NoticePage, ExtractionContext, list[Usage]], Awaitable[list[ExtractedProgram]]
-    ]
-    # The programs with what a second model bore out marked, or recognised (design §8.3).
-    check: Callable[
-        [str, NoticePage, ExtractionContext, list[ExtractedProgram], list[Usage]],
-        Awaitable[list[ExtractedProgram]],
     ]
 
 
@@ -125,8 +87,6 @@ async def crawl_source(
                     failure=failure,
                     detail=detail,
                     listed=0,
-                    new_count=0,
-                    useful_count=0,
                     notice_failures=[],
                     usage=[],
                 )
@@ -138,7 +98,7 @@ async def crawl_source(
         screened_in: set[int] = set()
         failures: list[NoticeFailure] = []
         unread: list[AttachmentFailure] = []
-        # What the calls that failed, or whose answers weren't needed, cost.
+        # What the calls that failed cost.
         unreported: list[RunUsage] = []
         if new:
             usage: list[Usage] = []
@@ -157,27 +117,20 @@ async def crawl_source(
                 await website.screening(source.id, Screening(results=results, usage=usage))
                 screened_in = {result.notice_id for result in results if result.screened_in}
 
-        # In the website's order, the earliest published first: a program's notices are read in
-        # the order they came out, and its later ones find it among the candidates.
+        # In the website's order, the earliest published first: they are extracted in the order they
+        # are sent, and a program's later notices find it among the candidates.
         to_fetch = [n for n in listing.pending if n.step == "fetch" or n.id in screened_in]
-        useful = 0
         for notice in to_fetch:
             # Reading pictures counts as extraction.
             usage = []
             try:
-                programs = await _fetch_notice(
-                    notice, source, pages, website, steps, clock, usage, unread
-                )
+                await _fetch_notice(notice, source, pages, website, steps, clock, usage, unread)
             # What the website refuses for one notice fails only that notice, and says why.
             except (FetchError, StepError, RefusedError) as error:
                 logger.warning("Fetching a notice failed: %s", error, extra={"url": notice.url})
                 failure, detail = _failure(error)
                 failures.append(NoticeFailure(url=notice.url, failure=failure, detail=detail))
-                programs = None
-            if programs is None:
                 unreported += [RunUsage(purpose="extraction", **u.model_dump()) for u in usage]
-            elif programs and notice.step == "screen":
-                useful += 1
 
         await website.run(
             Run(
@@ -185,8 +138,6 @@ async def crawl_source(
                 started_at=started_at,
                 finished_at=int(clock()),
                 listed=len(items),
-                new_count=listing.new_count,
-                useful_count=useful,
                 notice_failures=failures,
                 attachment_failures=unread[:ATTACHMENT_FAILURES_LISTED],
                 attachment_failure_count=len(unread),
@@ -195,8 +146,6 @@ async def crawl_source(
         )
 
 
-# Returns how many programs the notice turned out to be about, None when there was nothing to
-# extract: it was gone, or unchanged since its extraction.
 async def _fetch_notice(
     notice: PendingNotice,
     source: WorkSource,
@@ -206,11 +155,11 @@ async def _fetch_notice(
     clock: Callable[[], float],
     usage: list[Usage],
     unread: list[AttachmentFailure],
-) -> int | None:
+) -> None:
     page = await steps.read(pages, source, notice, usage)
     if page is None:
         await website.removed(notice.id)
-        return None
+        return
     unread += [
         AttachmentFailure(
             notice_url=notice.url, url=a.info.url, failure=a.info.failure, detail=a.info.detail
@@ -225,14 +174,9 @@ async def _fetch_notice(
             html=page.html,
             text=page.text,
             attachments=[attachment.info for attachment in page.attachments],
+            usage=usage,
         ),
     )
     for position in result.missing_files:
         if (data := page.attachments[position].data) is not None:
             await website.attachment(result.snapshot_id, position, data)
-    if result.extraction is None:
-        return None
-    programs = await steps.extract(notice.title, page, result.extraction, usage)
-    programs = await steps.check(notice.title, page, result.extraction, programs, usage)
-    await website.extraction(result.snapshot_id, Extraction(programs=programs, usage=usage))
-    return len(programs)

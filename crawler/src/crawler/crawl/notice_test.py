@@ -22,9 +22,9 @@ from crawler.crawl.contract import (
 )
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.fetch_test import FakeSites
-from crawler.crawl.notice import MAX_FILE, ReadNotice
+from crawler.crawl.notice import MAX_FILE, Attachment, NoticePage, ReadNotice
 from crawler.crawl.readings import Readings
-from crawler.crawl.rounds import Attachment, NoticePage, StepError
+from crawler.errors import StepError
 from crawler.extraction.chat import Chat
 from crawler.extraction.chat_test import completion
 from crawler.extraction.pictures import STRIPS_PER_CALL, ReadPicture
@@ -240,7 +240,6 @@ def test_a_notice_that_is_a_file_has_it_as_its_one_attachment(readings: Readings
     assert page == NoticePage(
         "",
         "",
-        (),
         [
             Attachment(
                 ReadAttachment(

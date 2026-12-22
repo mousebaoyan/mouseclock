@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from crawler.crawl.browser import PageSession
 from crawler.crawl.contract import ListedItem, WorkSource
-from crawler.crawl.rounds import StepError
+from crawler.errors import StepError
 from crawler.parse import ParseError
 from crawler.parse.listing import ListConfig, parse_listing
 from crawler.parse.refusal import refusal

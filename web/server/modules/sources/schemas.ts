@@ -117,8 +117,6 @@ export const RunSummary = z
     failure: z.union([Failure, z.null()]).openapi({ description: "为空是读到了列表" }),
     detail: z.string(),
     listed: Int,
-    new_count: Int,
-    useful_count: Int,
     notice_failure_count: Int,
     attachment_failure_count: Int.openapi({ description: "抓到的通知里没读成的附件数" }),
   })

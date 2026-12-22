@@ -429,8 +429,6 @@ export async function latestRuns(sourceIds: number[]) {
       sql<Failure | null>`failure`.as("failure"),
       "detail",
       "listed",
-      "new_count",
-      "useful_count",
       "attachment_failure_count",
     ])
     .select(sql<number>`jsonb_array_length(notice_failures)`.as("notice_failure_count"))

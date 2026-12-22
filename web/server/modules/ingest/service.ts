@@ -1,10 +1,7 @@
-import { sql, type Kysely, type Transaction } from "kysely";
+import { sql, type Insertable, type Transaction } from "kysely";
 import type { DB } from "../../../db/types.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
-import type { Kind } from "../programs/schemas.ts";
-import { applyOf } from "../programs/service.ts";
-import { beijingYear } from "../programs/time.ts";
 import { announceNews } from "../reminders/follows.ts";
 import type { Failure, ListedItem } from "../sources/schemas.ts";
 import { finishProbe, finishSourceCrawl, leaseProbes, leaseSources } from "../sources/service.ts";
@@ -30,7 +27,7 @@ function otherScheme(url: string) {
 }
 
 // When the latest round began: a source or notice not done since is due.
-function roundStart(now: Date) {
+export function roundStart(now: Date) {
   const start = new Date(now);
   start.setUTCHours(ROUND_HOUR_UTC, 0, 0, 0);
   if (start > now) start.setUTCDate(start.getUTCDate() - 1);
@@ -40,17 +37,21 @@ function roundStart(now: Date) {
 export async function takeWork(tokenId: number, now: Date) {
   const leaseEnd = new Date(now.getTime() + LEASE_MS);
   return db.transaction().execute(async (trx) => {
-    await trx
-      .updateTable("crawler_tokens")
-      .set({ last_seen_at: now })
-      .where("id", "=", tokenId)
-      .execute();
-
+    await markSeen(trx, tokenId, now);
     const sources = await leaseSources(trx, now, roundStart(now), leaseEnd, MAX_SOURCES);
     const probes = await leaseProbes(trx, now, leaseEnd, MAX_PROBES);
 
     return { sources, probes };
   });
+}
+
+// The crawler asking for work shows that it runs (design §7.5).
+export async function markSeen(trx: Transaction<DB>, tokenId: number, now: Date) {
+  await trx
+    .updateTable("crawler_tokens")
+    .set({ last_seen_at: now })
+    .where("id", "=", tokenId)
+    .execute();
 }
 
 async function assertSource(trx: Transaction<DB>, sourceId: number) {
@@ -76,15 +77,12 @@ export async function recordUsage(
 }
 
 // Saves what the list showed and returns the source's notices that still need work: new ones,
-// and those renamed after screening kept them out, to screen; screened-in ones whose latest
-// snapshot isn't extracted, which a round cut short or a failed extraction leaves behind, a
-// changed page's too; and those of programs still open, not fetched in this round yet
-// (design §7.4).
+// and those renamed after screening kept them out, to screen; screened-in ones not fetched yet;
+// and those of programs still open, not fetched in this round yet (design §7.4).
 export async function recordListing(sourceId: number, items: ListedItem[]) {
   const now = new Date();
   return db.transaction().execute(async (trx) => {
     await assertSource(trx, sourceId);
-    let inserted: { id: number }[] = [];
     if (items.length > 0) {
       // Some sites answer over http and https alike, now and then redirecting one to the other:
       // the page is the notice already seen at the other address, or listed so earlier on
@@ -119,7 +117,7 @@ export async function recordListing(sourceId: number, items: ListedItem[]) {
         FROM (VALUES ${sql.join(listed)}) AS v (url, title)
         WHERE notices.source_id = ${sourceId} AND notices.url = v.url AND notices.title <> v.title
       `.execute(trx);
-      inserted = await trx
+      await trx
         .insertInto("notices")
         .values(
           matched.map((item) => ({
@@ -130,7 +128,6 @@ export async function recordListing(sourceId: number, items: ListedItem[]) {
           })),
         )
         .onConflict((oc) => oc.columns(["source_id", "url"]).doNothing())
-        .returning("id")
         .execute();
     }
     const pending = await trx
@@ -143,15 +140,10 @@ export async function recordListing(sourceId: number, items: ListedItem[]) {
           eb("n.screening_score", "is", null),
           eb.and([
             eb("n.screened_in", "=", true),
-            eb(
-              eb
-                .selectFrom("snapshots as s")
-                .select("s.extracted_at")
-                .whereRef("s.notice_id", "=", "n.id")
-                .orderBy("s.id", "desc")
-                .limit(1),
-              "is",
-              null,
+            eb.not(
+              eb.exists(
+                eb.selectFrom("snapshots as s").select("s.id").whereRef("s.notice_id", "=", "n.id"),
+              ),
             ),
           ]),
           eb.and([
@@ -183,7 +175,6 @@ export async function recordListing(sourceId: number, items: ListedItem[]) {
       .orderBy("n.id")
       .execute();
     return {
-      new_count: inserted.length,
       pending: pending.map(({ screening_score, ...notice }) => ({
         ...notice,
         step: screening_score === null ? ("screen" as const) : ("fetch" as const),
@@ -211,15 +202,23 @@ export async function recordScreening(
   });
 }
 
-// A new snapshot only when the words changed, the attachments' included (design §7.4).
+// A new snapshot, waiting for extraction, only when the words changed, the attachments' included
+// (design §7.4).
 export async function recordSnapshot(
   noticeId: number,
-  submission: { fetched_at: Date; html: string; text: string; attachments: AttachmentInfo[] },
+  submission: {
+    fetched_at: Date;
+    html: string;
+    text: string;
+    attachments: AttachmentInfo[];
+    usage: Usage[];
+  },
 ) {
+  const now = new Date();
   return db.transaction().execute(async (trx) => {
     const notice = await trx
       .selectFrom("notices")
-      .select(["id", "source_id", "published_on"])
+      .select(["id", "source_id"])
       .where("id", "=", noticeId)
       .forUpdate()
       .executeTakeFirst();
@@ -227,7 +226,7 @@ export async function recordSnapshot(
 
     const latest = await trx
       .selectFrom("snapshots")
-      .select(["id", "text", "extracted_at"])
+      .select(["id", "text"])
       .where("notice_id", "=", noticeId)
       .orderBy("id", "desc")
       .limit(1)
@@ -248,8 +247,7 @@ export async function recordSnapshot(
     // Each attachment's file goes with its address, and a file downloaded at last to a snapshot of
     // its own; words read from pictures make their evidence wait for review. A file read before
     // that won't download this time is the site's passing trouble, a timeout or an HTTP 502: the
-    // words read stand once extracted, as extraction now would see the page without the file
-    // (design §7.4, §8.3).
+    // words read stand (design §7.4, §8.3).
     const unchanged =
       latest !== undefined &&
       latest.text === submission.text &&
@@ -258,36 +256,23 @@ export async function recordSnapshot(
         const b = attachments[i];
         return (
           (a.url === b.url || a.url === otherScheme(b.url)) &&
-          ((a.failure === null &&
-            b.failure === "download_failed" &&
-            latest.extracted_at !== null) ||
+          ((a.failure === null && b.failure === "download_failed") ||
             (a.text === b.text &&
               a.read_from_pictures === b.read_from_pictures &&
               a.failure === b.failure))
         );
       });
 
-    const snapshot = unchanged
-      ? latest
-      : await trx
-          .insertInto("snapshots")
-          .values({
-            notice_id: noticeId,
-            fetched_at: submission.fetched_at,
-            html: submission.html,
-            text: submission.text,
-          })
-          .returning(["id", "extracted_at"])
-          .executeTakeFirstOrThrow();
-    if (!unchanged && attachments.length > 0) {
-      await trx
-        .insertInto("attachments")
-        .values(attachments.map((a, position) => ({ snapshot_id: snapshot.id, position, ...a })))
-        .execute();
-    }
+    const id = unchanged ? latest.id : await addSnapshot(trx, noticeId, submission, attachments);
+    await recordUsage(
+      trx,
+      "extraction",
+      { source_id: notice.source_id, snapshot_id: id },
+      submission.usage,
+    );
     await trx
       .updateTable("notices")
-      .set({ checked_at: new Date(), removed_at: null })
+      .set({ checked_at: now, removed_at: null })
       .where("id", "=", noticeId)
       .execute();
 
@@ -295,12 +280,12 @@ export async function recordSnapshot(
       .selectFrom("attachments as a")
       .innerJoin("snapshots as s", "s.id", "a.snapshot_id")
       .select("a.position")
-      .where("a.snapshot_id", "=", snapshot.id)
+      .where("a.snapshot_id", "=", id)
       .where("a.data", "is", null)
       // Extraction finding no program in the snapshot took its files away (design §7.4).
       .where((eb) =>
         eb.or([
-          eb("s.extracted_at", "is", null),
+          eb("s.queued_at", "is not", null),
           eb.exists(
             eb
               .selectFrom("program_versions as v")
@@ -317,61 +302,35 @@ export async function recordSnapshot(
       )
       .orderBy("a.position")
       .execute();
-    return {
-      snapshot_id: snapshot.id,
-      missing_files: missing.map((a) => a.position),
-      extraction:
-        snapshot.extracted_at === null
-          ? await extractionContext(trx, notice.source_id, notice.published_on)
-          : null,
-    };
+    return { snapshot_id: id, missing_files: missing.map((a) => a.position) };
   });
 }
 
-// What extraction checks a notice against (design §8.2): the colleges of the school, and the
-// school's programs for the cohorts a notice published that year can be about (§8.3).
-// The cohorts a notice can be about run from the year it was published to two years on
-// (design §8.3); a notice listed without a date counts as published today.
-export function noticeYear(publishedOn: string | null) {
-  return publishedOn === null ? beijingYear(new Date()) : Number(publishedOn.slice(0, 4));
-}
-
-export async function extractionContext(
-  trx: Kysely<DB>,
-  sourceId: number,
-  publishedOn: string | null,
+// Extraction reads the page as it is now: an earlier snapshot still waiting for it leaves.
+async function addSnapshot(
+  trx: Transaction<DB>,
+  noticeId: number,
+  { fetched_at, html, text }: { fetched_at: Date; html: string; text: string },
+  attachments: Omit<Insertable<DB["attachments"]>, "snapshot_id" | "position">[],
 ) {
-  const { school_id } = await trx
-    .selectFrom("sources")
-    .innerJoin("colleges", "colleges.id", "sources.college_id")
-    .select("colleges.school_id")
-    .where("sources.id", "=", sourceId)
+  await trx
+    .updateTable("snapshots")
+    .set({ queued_at: null })
+    .where("notice_id", "=", noticeId)
+    .where("queued_at", "is not", null)
+    .execute();
+  const { id } = await trx
+    .insertInto("snapshots")
+    .values({ notice_id: noticeId, fetched_at, html, text, queued_at: new Date() })
+    .returning("id")
     .executeTakeFirstOrThrow();
-  const year = noticeYear(publishedOn);
-  const colleges = await trx
-    .selectFrom("colleges")
-    .select(["id", "name"])
-    .where("school_id", "=", school_id)
-    .orderBy("id")
-    .execute();
-  const programs = await trx
-    .selectFrom("programs as p")
-    .innerJoin("colleges as c", "c.id", "p.college_id")
-    .select([
-      "p.id",
-      "p.college_id",
-      "p.cohort",
-      "p.name",
-      sql<Kind>`p.kind`.as("kind"),
-      applyOf("p.fields").as("apply"),
-    ])
-    .where("c.school_id", "=", school_id)
-    .where("p.deleted_at", "is", null)
-    .where("p.cohort", ">=", year)
-    .where("p.cohort", "<=", year + 2)
-    .orderBy("p.id")
-    .execute();
-  return { published_on: publishedOn, colleges, programs };
+  if (attachments.length > 0) {
+    await trx
+      .insertInto("attachments")
+      .values(attachments.map((a, position) => ({ snapshot_id: id, position, ...a })))
+      .execute();
+  }
+  return id;
 }
 
 export async function storeAttachmentFile(snapshotId: number, position: number, data: Buffer) {
@@ -401,8 +360,6 @@ export async function recordRun(run: {
   failure?: Failure;
   detail?: string;
   listed: number;
-  new_count: number;
-  useful_count: number;
   notice_failures: NoticeFailure[];
   attachment_failures: AttachmentFailure[];
   attachment_failure_count: number;
@@ -411,7 +368,7 @@ export async function recordRun(run: {
   const { usage, ...rest } = run;
   await db.transaction().execute(async (trx) => {
     await assertSource(trx, run.source_id);
-    // Sent again after a lost response, the same round is the same row, and its calls counted.
+    // Sent again after a lost response, the same round is the same row, and has counted.
     const inserted = await trx
       .insertInto("crawl_runs")
       .values({
@@ -423,16 +380,56 @@ export async function recordRun(run: {
       .onConflict((oc) => oc.columns(["source_id", "started_at"]).doNothing())
       .returning("id")
       .executeTakeFirst();
-    if (inserted && usage.length > 0) {
+    if (!inserted) return;
+    if (usage.length > 0) {
       await trx
         .insertInto("model_calls")
         .values(usage.map((u) => ({ ...u, source_id: run.source_id })))
         .execute();
     }
-    // Followers hear of what the round brought (design §11.4), once.
-    if (inserted) await announceNews(trx, { source_id: run.source_id });
+    if (run.failure === undefined) {
+      await trx
+        .updateTable("notices")
+        .set({ run_id: inserted.id })
+        .where("source_id", "=", run.source_id)
+        .where("run_id", "is", null)
+        .execute();
+    }
     await finishSourceCrawl(trx, run.source_id, run.finished_at, run.failure === undefined);
+    await announceRound(trx, run.source_id, new Date());
   });
+}
+
+// Snapshots `s` waiting for extraction: one that failed waits for the next round, unless it was put
+// back in the queue since.
+export function awaitsExtraction(now: Date) {
+  return sql<boolean>`s.queued_at IS NOT NULL AND NOT EXISTS (
+    SELECT FROM extractions e
+    WHERE e.snapshot_id = s.id AND e.error IS NOT NULL
+      AND e.started_at >= greatest(s.queued_at, ${roundStart(now)})
+  )`;
+}
+
+// Followers hear of what a source's round brought at once, when the round is over and everything
+// it brought is extracted (design §11.4). The source is locked first, so that of the round's end
+// and the last extraction, whichever comes later sees the other done.
+export async function announceRound(trx: Transaction<DB>, sourceId: number, now: Date) {
+  const { leased_until } = await trx
+    .selectFrom("sources")
+    .select("leased_until")
+    .where("id", "=", sourceId)
+    .forNoKeyUpdate()
+    .executeTakeFirstOrThrow();
+  if (leased_until !== null && leased_until > now) return;
+  const waiting = await trx
+    .selectFrom("snapshots as s")
+    .innerJoin("notices as n", "n.id", "s.notice_id")
+    .select("s.id")
+    .where("n.source_id", "=", sourceId)
+    .where(awaitsExtraction(now))
+    .limit(1)
+    .executeTakeFirst();
+  if (!waiting) await announceNews(trx, { source_id: sourceId });
 }
 
 export async function recordProbe(

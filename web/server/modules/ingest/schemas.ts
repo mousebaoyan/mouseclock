@@ -96,7 +96,7 @@ export type AttachmentFailure = z.infer<typeof AttachmentFailure>;
 // The crawl dashboard's filters (design §7.5).
 export const CrawlStatus = z.enum(["failing", "stale", "failed", "new"]).openapi({
   description:
-    "只看：failing 标红的，stale 标黄的，failed 这一天有一轮没读到列表、或有通知和附件没抓成的，new 这一天有新通知的",
+    "只看：failing 标红的，stale 标黄的，failed 这一天有一轮没读到列表、或有通知和附件没抓成、没抽取成的，new 这一天有新通知的",
 });
 export type CrawlStatus = z.infer<typeof CrawlStatus>;
 export const CrawlSort = z.enum(["new", "usage"]).openapi({

@@ -5,9 +5,8 @@ import { recordAudit } from "../../platform/audit.ts";
 import { db, pageOf } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
-import { docsOf, mergeProgram } from "../ingest/extraction.ts";
+import { docsOf, extractionContext, mergeProgram } from "../ingest/extraction.ts";
 import type { ExtractedProgram } from "../ingest/schemas.ts";
-import { extractionContext } from "../ingest/service.ts";
 import { isColumn, type Current } from "../programs/project.ts";
 import {
   assertInOrder,

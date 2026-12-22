@@ -18,6 +18,7 @@ export async function recordAudit(
       | "source_probe"
       | "user"
       | "review_item"
+      | "snapshot"
       | "crawler_token"
       | "email_rules"
       | "mail_accounts";

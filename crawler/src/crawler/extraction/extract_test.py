@@ -13,13 +13,14 @@ from crawler.crawl.contract import (
     TimeToMinute,
     Usage,
 )
-from crawler.crawl.rounds import Attachment, NoticePage, StepError
+from crawler.errors import StepError
 from crawler.extraction.chat import Chat
 from crawler.extraction.chat_test import completion
 from crawler.extraction.extract import (
     TRIES,
     Extract,
     Kind,
+    NoticeText,
     RoundSelection,
     cohort_of,
     prepare,
@@ -67,7 +68,7 @@ def selection() -> dict[str, object]:
 
 
 def test_step_uses_ids_and_only_updates_the_new_deadline() -> None:
-    page = NoticePage("", "报名截止延期至6月30日24点。", hyperlinks=(), attachments=[])
+    page = NoticeText("报名截止延期至6月30日24点。", hyperlinks=(), attachments=[])
 
     def handle(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
@@ -106,7 +107,7 @@ def test_unknown_ids_are_rejected(key: str, value: int) -> None:
     item = selection()
     item[key] = value
     _, index = prepare(
-        "通知", NoticePage("", "报名截止6月30日24点。", hyperlinks=(), attachments=[]), context()
+        "通知", NoticeText("报名截止6月30日24点。", hyperlinks=(), attachments=[]), context()
     )
     with pytest.raises(SelectionError):
         resolve_programs(RoundSelection.model_validate({"programs": [item]}), index, context())
@@ -117,7 +118,7 @@ def test_the_cohort_comes_from_when_the_notice_came_out_not_from_the_model() -> 
     item = selection()
     item["cohort"] = 2026
     _, index = prepare(
-        "通知", NoticePage("", "报名截止6月30日24点。", hyperlinks=(), attachments=[]), context()
+        "通知", NoticeText("报名截止6月30日24点。", hyperlinks=(), attachments=[]), context()
     )
     [program] = resolve_programs(
         RoundSelection.model_validate({"programs": [item]}), index, context()
@@ -146,7 +147,7 @@ def test_the_model_is_offered_only_the_programs_of_the_notices_cohort() -> None:
     both = context().model_copy(
         update={"programs": [*context().programs, ProgramCandidate.model_validate(last_year)]}
     )
-    page = NoticePage("", "报名截止6月30日24点。", hyperlinks=(), attachments=[])
+    page = NoticeText("报名截止6月30日24点。", hyperlinks=(), attachments=[])
     request, index = prepare("通知", page, both)
     messages = json.loads(json.dumps(request["messages"]))
     shared = json.loads(messages[1]["content"])
@@ -161,7 +162,7 @@ def test_an_existing_program_of_another_kind_is_taken_as_a_new_one() -> None:
     item = selection()
     item["kind"] = "pre_recommendation"
     _, index = prepare(
-        "通知", NoticePage("", "报名截止6月30日24点。", hyperlinks=(), attachments=[]), context()
+        "通知", NoticeText("报名截止6月30日24点。", hyperlinks=(), attachments=[]), context()
     )
     [program] = resolve_programs(
         RoundSelection.model_validate({"programs": [item]}), index, context()
@@ -171,7 +172,7 @@ def test_an_existing_program_of_another_kind_is_taken_as_a_new_one() -> None:
 
 def test_the_same_existing_project_twice_is_rejected() -> None:
     _, index = prepare(
-        "通知", NoticePage("", "报名截止6月30日24点。", hyperlinks=(), attachments=[]), context()
+        "通知", NoticeText("报名截止6月30日24点。", hyperlinks=(), attachments=[]), context()
     )
     selected = RoundSelection.model_validate({"programs": [selection(), selection()]})
     with pytest.raises(SelectionError, match="duplicate_program"):
@@ -180,18 +181,15 @@ def test_the_same_existing_project_twice_is_rejected() -> None:
 
 def test_unparsed_attachment_date_keeps_raw_evidence_and_has_no_invented_value() -> None:
     text = "报名截止为下周二17点。"
-    attachment = Attachment(
-        ReadAttachment(
-            name="安排.txt",
-            url="https://example.edu/1.txt",
-            content_type="text/plain",
-            text=text,
-            read_from_pictures=False,
-        ),
-        b"",
+    attachment = ReadAttachment(
+        name="安排.txt",
+        url="https://example.edu/1.txt",
+        content_type="text/plain",
+        text=text,
+        read_from_pictures=False,
     )
     _, index = prepare(
-        "通知", NoticePage("", "见附件。", hyperlinks=(), attachments=[attachment]), context()
+        "通知", NoticeText("见附件。", hyperlinks=(), attachments=[attachment]), context()
     )
     sid = next(s.id for s in index.sentences.values() if s.attachment == 0)
     item = selection()
@@ -212,9 +210,7 @@ def test_unparsed_attachment_date_keeps_raw_evidence_and_has_no_invented_value()
 def test_raw_date_cannot_be_fabricated_or_replace_a_resolved_time() -> None:
     _, index = prepare(
         "通知",
-        NoticePage(
-            "", "报名截止6月30日24点。名额满后顺延至下周二。", hyperlinks=(), attachments=[]
-        ),
+        NoticeText("报名截止6月30日24点。名额满后顺延至下周二。", hyperlinks=(), attachments=[]),
         context(),
     )
     for raw in [
@@ -230,8 +226,7 @@ def test_raw_date_cannot_be_fabricated_or_replace_a_resolved_time() -> None:
 def test_a_readable_time_left_unresolved_is_dropped_unless_it_is_a_missing_start_or_end() -> None:
     _, index = prepare(
         "通知",
-        NoticePage(
-            "",
+        NoticeText(
             "报名截止6月30日24点。拟录取后7月10日前提交政审表。材料在6月30日后的第三个工作日前寄到。",
             hyperlinks=(),
             attachments=[],
@@ -284,7 +279,7 @@ def test_an_answer_unusable_every_time_fails_the_entire_step_and_still_costs(
             with pytest.raises(StepError, match=f"抽取失败: {code}"):
                 await extract(
                     "通知",
-                    NoticePage("", "报名截止6月30日。", hyperlinks=(), attachments=[]),
+                    NoticeText("报名截止6月30日。", hyperlinks=(), attachments=[]),
                     context(),
                     usage,
                 )
@@ -302,7 +297,7 @@ def test_an_unusable_answer_is_asked_again() -> None:
         async with Chat("local-test", transport) as llm:
             return await Extract(llm)(
                 "通知",
-                NoticePage("", "报名截止6月30日。", hyperlinks=(), attachments=[]),
+                NoticeText("报名截止6月30日。", hyperlinks=(), attachments=[]),
                 context(),
                 usage,
             )

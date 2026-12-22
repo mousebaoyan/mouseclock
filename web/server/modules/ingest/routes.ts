@@ -13,6 +13,7 @@ import {
   UnixSeconds,
 } from "../../platform/http.ts";
 import { ApplyValue, IsoDate, Kind } from "../programs/schemas.ts";
+import { getAttachmentFile } from "../programs/service.ts";
 import { Failure, ListedItem } from "../sources/schemas.ts";
 import {
   AttachmentFailure,
@@ -23,7 +24,7 @@ import {
   NoticeFailure,
   Usage,
 } from "./schemas.ts";
-import { recordExtraction } from "./extraction.ts";
+import { finishExtraction, takeExtraction } from "./queue.ts";
 import {
   markRemoved,
   PURPOSES,
@@ -90,7 +91,6 @@ const Work = z
 
 const ListingResult = z
   .object({
-    new_count: Int.openapi({ description: "这次交的条目里新的有几条" }),
     pending: z.array(
       z
         .object({
@@ -100,7 +100,7 @@ const ListingResult = z
           published_on: IsoDate.nullable(),
           step: z.enum(["screen", "fetch"]).openapi({
             description:
-              "screen：还没初筛；fetch：要抓正文，初筛通过、最新一份快照还没抽取的，或者项目还没截止、这一轮还没抓过的",
+              "screen：还没初筛；fetch：要抓正文，初筛通过、还没抓过的，或者项目还没截止、这一轮还没抓过的",
           }),
         })
         .openapi("PendingNotice"),
@@ -131,11 +131,40 @@ const SnapshotResult = z
   .object({
     snapshot_id: Int,
     missing_files: z.array(Int).openapi({ description: "还没上传文件的附件序号" }),
-    extraction: z.union([ExtractionContext, z.null()]).openapi({
-      description: "不为空就要抽取：对照这些学院和项目，交到 /crawler/snapshots/{id}/extraction",
-    }),
   })
   .openapi("SnapshotResult");
+
+const ExtractionTask = z
+  .object({
+    id: Int,
+    snapshot_id: Int,
+    title: z.string().openapi({ description: "通知的标题" }),
+    html: z.string().openapi({ description: "正文；为空是通知就是一个文件" }),
+    attachments: z.array(AttachmentInfo),
+    context: ExtractionContext,
+  })
+  .openapi("ExtractionTask");
+
+// Each picture read, read again and each check is a call of its own.
+const Spent = z.array(Usage).max(5000);
+const Extraction = z
+  .strictObject({
+    programs: z
+      .array(ExtractedProgram)
+      .max(50)
+      .refine((programs) => {
+        const ids = programs.flatMap((p) => p.program_id ?? []);
+        return new Set(ids).size === ids.length;
+      }, "同一个项目只能出现一次"),
+    usage: Spent,
+  })
+  .openapi("Extraction", { description: "通知涉及的项目；一个都没有就是无关" });
+const FailedExtraction = z
+  .strictObject({
+    error: z.string().min(1).max(1000).openapi({ description: "原因" }),
+    usage: Spent,
+  })
+  .openapi("FailedExtraction", { description: "没抽取成；下一轮开始后再领" });
 
 const limit = (maxSize: number, message: string) =>
   bodyLimit({
@@ -249,6 +278,7 @@ export const ingestRoutes = router
                   html: z.string().max(10 * MB),
                   text: z.string().max(2 * MB),
                   attachments: z.array(AttachmentInfo).max(50),
+                  usage: Spent.openapi({ description: "读图片的模型调用" }),
                 })
                 .openapi("Snapshot"),
             },
@@ -257,7 +287,7 @@ export const ingestRoutes = router
       },
       responses: {
         200: {
-          description: "快照的编号、还缺的附件文件，要抽取时附上对照",
+          description: "快照的编号、还缺的附件文件",
           content: { "application/json": { schema: SnapshotResult } },
         },
         401: unauthorized,
@@ -303,38 +333,66 @@ export const ingestRoutes = router
   )
   .openapi(
     createRoute({
+      method: "get",
+      path: "/crawler/snapshots/{id}/attachments/{position}",
+      summary: "取一个附件的文件",
+      security,
+      request: { params: z.object({ id: IntParam, position: param(Int.min(0)) }) },
+      responses: {
+        200: {
+          description: "附件的文件",
+          content: {
+            "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) },
+          },
+        },
+        401: unauthorized,
+        404: errorResponse("附件不存在，或没有保存文件"),
+      },
+    }),
+    async (c) => {
+      const { id, position } = c.req.valid("param");
+      const { data } = await getAttachmentFile(id, position);
+      return c.body(new Uint8Array(data), 200, { "Content-Type": "application/octet-stream" });
+    },
+  )
+  .openapi(
+    createRoute({
       method: "post",
-      path: "/crawler/snapshots/{id}/extraction",
-      summary: "交抽取的结果",
+      path: "/crawler/extractions",
+      summary: "领一份要抽取的快照",
+      description: "按进队的先后；同一所学校一次只发一份，交了结果才发下一份",
+      security,
+      responses: {
+        200: {
+          description: "要抽取的快照和抽取要对照的学院、项目",
+          content: { "application/json": { schema: ExtractionTask } },
+        },
+        204: { description: "现在没有" },
+        401: unauthorized,
+      },
+    }),
+    async (c) => {
+      const task = await takeExtraction(c.var.crawlerTokenId, new Date());
+      return task ? c.json(task, 200) : c.body(null, 204);
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "put",
+      path: "/crawler/extractions/{id}",
+      summary: "交抽取的结果，或者没抽取成的原因",
       description: "网站按总体设计 §8.3 检查、§8.4 归并；过不了检查的进审核页。重复交只算第一次",
       security,
       request: {
         params: IdParam,
         body: {
-          content: {
-            "application/json": {
-              schema: z
-                .strictObject({
-                  programs: z
-                    .array(ExtractedProgram)
-                    .max(50)
-                    .refine((programs) => {
-                      const ids = programs.flatMap((p) => p.program_id ?? []);
-                      return new Set(ids).size === ids.length;
-                    }, "同一个项目只能出现一次"),
-                  // Each picture read, read again and each check is a call of its own.
-                  usage: z.array(Usage).max(5000),
-                })
-                .openapi("Extraction", { description: "通知涉及的项目；一个都没有就是无关" }),
-            },
-          },
+          content: { "application/json": { schema: z.union([Extraction, FailedExtraction]) } },
         },
       },
-      responses: { 204: noContent, 401: unauthorized, 404: errorResponse("快照不存在") },
+      responses: { 204: noContent, 401: unauthorized, 404: errorResponse("没有领过这次抽取") },
     }),
     async (c) => {
-      const { programs, usage } = c.req.valid("json");
-      await recordExtraction(c.req.valid("param").id, programs, usage);
+      await finishExtraction(c.req.valid("param").id, c.req.valid("json"));
       return c.body(null, 204);
     },
   )
@@ -370,8 +428,6 @@ export const ingestRoutes = router
                   failure: Failure.optional().openapi({ description: "不写就是列表读到了" }),
                   detail: Detail.optional(),
                   listed: Int.min(0),
-                  new_count: Int.min(0),
-                  useful_count: Int.min(0).openapi({ description: "新通知里抽取出项目的" }),
                   notice_failures: z.array(NoticeFailure).max(5000),
                   attachment_failures: z
                     .array(AttachmentFailure)
@@ -389,8 +445,7 @@ export const ingestRoutes = router
                     )
                     .max(5000)
                     .openapi({
-                      description:
-                        "没随初筛或抽取交上来的模型调用：中途失败的，读了图片却不用再抽取的",
+                      description: "没随初筛或快照交上来的模型调用：中途失败的",
                     }),
                 })
                 .refine(

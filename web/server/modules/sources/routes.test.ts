@@ -251,8 +251,6 @@ test("admins maintain schools, colleges and sources with before/after audit reco
     failure: "http_status",
     detail: "HTTP 403",
     listed: 0,
-    new_count: 0,
-    useful_count: 0,
     notice_failures: [],
     attachment_failures: [],
     attachment_failure_count: 0,
@@ -264,8 +262,6 @@ test("admins maintain schools, colleges and sources with before/after audit reco
     started_at: new Date(now.getTime() - 10_000),
     finished_at: new Date(now.getTime() - 5000),
     listed: 3,
-    new_count: 2,
-    useful_count: 1,
     notice_failures: [],
     attachment_failures: [],
     attachment_failure_count: 0,
@@ -331,7 +327,7 @@ test("a source paused after leasing still accepts listing and run results withou
     crawler,
   );
   expect(listing.status).toBe(200);
-  expect(await listing.json()).toMatchObject({ new_count: 1, pending: [{ url }] });
+  expect(await listing.json()).toMatchObject({ pending: [{ url }] });
   const finishedAt = Date.parse("2026-10-28T05:01:00Z") / 1000;
   expect(
     (
@@ -342,8 +338,6 @@ test("a source paused after leasing still accepts listing and run results withou
             started_at: finishedAt - 60,
             finished_at: finishedAt,
             listed: 1,
-            new_count: 1,
-            useful_count: 0,
             notice_failures: [],
             usage: [],
           },

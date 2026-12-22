@@ -34,9 +34,10 @@
 | 表 | 模块 | 说明 |
 | --- | --- | --- |
 | `crawler_tokens` | `ingest` | 抓取节点令牌，只存 SHA-256；`last_seen_at` 是最近一次领活的时间，抓取看板用 |
-| `crawl_runs` | `ingest` | 一个来源每一轮的结果，抓取看板用：`failure` 为空就是列表读到了，`detail` 写具体原因；各项计数；`notice_failures` 是没抓成的通知和原因，`attachment_failures` 是抓到的通知里没读成的前 100 个附件和原因，`attachment_failure_count` 是一共几个 |
-| `notices` | `ingest` | 列表里的一条通知，`(source_id, url)` 唯一。`screening_score` 和 `screened_in` 是初筛的分数和结论，为空就是还没初筛；`checked_at` 是上次抓正文的时间，重抓用；`removed_at` 有值是原文已删除。抽取出项目的才有版本，没有版本的就是无关 |
-| `snapshots` | `ingest` | 某次抓到的正文，文字和上一份相同就不存新的；`extracted_at` 为空说明还没交抽取的结果 |
+| `crawl_runs` | `ingest` | 一个来源每一轮的结果，抓取看板用：`failure` 为空就是列表读到了，`detail` 写具体原因；`listed` 是列表里几条；`notice_failures` 是没抓成的通知和原因，`attachment_failures` 是抓到的通知里没读成的前 100 个附件和原因，`attachment_failure_count` 是一共几个 |
+| `notices` | `ingest` | 列表里的一条通知，`(source_id, url)` 唯一。`screening_score` 和 `screened_in` 是初筛的分数和结论，为空就是还没初筛；`run_id` 是第一次见到它的那一轮，那一轮交了结果才写上，中断的一轮见到的算给下一轮，看板上的新通知数、相关通知数都从它数；`checked_at` 是上次抓正文的时间，重抓用；`removed_at` 有值是原文已删除。抽取出项目的才有版本，没有版本的就是无关 |
+| `snapshots` | `ingest` | 某次抓到的正文，文字和上一份相同就不存新的；`queued_at` 是进抽取队列的时间，为空就是抽取过了，或者来了更新的一份、不用再抽 |
+| `extractions` | `ingest` | 抓取节点每领一次快照去抽取是一行：`finished_at` 为空是还在抽或中断了，`failure` 有值是没抽取成，写法同 `crawl_runs` |
 | `attachments` | `ingest` | 快照里的附件：名称、地址、类型、提取出的文字和文件本身。`read_from_pictures` 为真的，文字里有 LLM 从图片或扫描页读出来的部分，证据在这里的字段要审核（总体设计 §8.3）。`position` 是在页面上的顺序，证据里的 `attachment` 指的就是它；文件在抓取节点上传后才有，抽取完了、快照既没有版本也没有审核条目的不留文件（总体设计 §7.4）。`failure` 不为空的没读成（总体设计 §7.4）：`download_failed` 下载不成、`too_large` 超过 10MB、`unreadable` 读不出来（文件照样存），`detail` 写具体原因，这样的没有文字；记下原因以前存的，`failure` 为空 |
 | `model_calls` | `ingest` | 判别模型和 LLM 的用量，随产出的结果一起交来；中途失败、结果没交上来的随一轮的记录交来，`snapshot_id` 为空 |
 
@@ -77,7 +78,7 @@
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
-| `follows` | `user_id`、`college_id`、`created_at` | 关注学院，`(user_id, college_id)` 唯一（[总体设计 §11.4](design.md#114-关注学院)）。抓取节点不用改：一个来源每交一轮、审核把它的一个项目放好时，网站把它还没发过的通知发给关注者 |
+| `follows` | `user_id`、`college_id`、`created_at` | 关注学院，`(user_id, college_id)` 唯一（[总体设计 §11.4](design.md#114-关注学院)）。一个来源的一轮交了、带来的通知也抽取完时，以及审核把它的一个项目放好时，网站把它还没发过的通知发给关注者 |
 | `announced_notices` | `notice_id`、`college_id` | 哪条通知已经告诉过哪个学院的关注者，每对只发一次。没记上的、有项目的通知就是新通知，除非来源第一轮成功读列表以前就有（往回翻补的），发布日期比第一次见到时早 30 天以上、报名也已截止（或没写截止），或者同一个网址在别的来源里先见过；建表时已经在表上的都记上，不算新的 |
 
 ### 我的报名（`programs`）
@@ -121,7 +122,8 @@
 | 抽取对照的项目、学院页 | 某所学校几届的项目：`programs_college (college_id, cohort)` |
 | 新通知 | 列表里的网址见没见过：`notices (source_id, url)` 唯一 |
 | 最新的快照 | `snapshots_notice (notice_id, id)` |
+| 下一份要抽取的快照 | 队列：`snapshots_queued (queued_at)`，只收在排队的；试过没有：`extractions_snapshot (snapshot_id)`；同一所学校是不是在抽：`extractions_started (started_at)` |
 | 通知的版本 | `program_versions_snapshot (snapshot_id)` |
 | 修改记录 | 项目的：`edits_program (program_id, id)`；某人的：`edits_user (user_id, id)`；全站最近的按主键倒着取 |
 | 审核页 | 待处理的：`review_items_pending (id) WHERE status = 'pending'` |
-| 抓取看板 | 某天各来源的结果：`crawl_runs_started (started_at)`；某个来源最近几轮：`crawl_runs (source_id, started_at)` 唯一；用量：`model_calls_created (created_at)` |
+| 抓取看板 | 某天各来源的结果：`crawl_runs_started (started_at)`；某个来源最近几轮：`crawl_runs (source_id, started_at)` 唯一；一轮的新通知：`notices_run (run_id)`；当天没抽取成的：`extractions_started (started_at)`；用量：`model_calls_created (created_at)` |

@@ -80,7 +80,7 @@ export default function Crawl({ loaderData }: Route.ComponentProps) {
     <Page title="抓取看板" hideTitle>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <DayNav date={day.date} today={today} />
-        <CrawlerSeen seenAt={day.crawler_seen_at} now={now} />
+        <CrawlerSeen seenAt={day.crawler_seen_at} now={now} waiting={day.waiting} />
       </div>
       <FilterBar
         search={<SearchBox value={q} placeholder="搜索学校、学院、栏目或网址" />}
@@ -229,7 +229,15 @@ function DayNav({ date, today }: { date: string; today: string }) {
   );
 }
 
-function CrawlerSeen({ seenAt, now }: { seenAt: number | null; now: number }) {
+function CrawlerSeen({
+  seenAt,
+  now,
+  waiting,
+}: {
+  seenAt: number | null;
+  now: number;
+  waiting: number;
+}) {
   const late = seenAt === null || now - seenAt > CRAWLER_LATE_S;
   let text = "抓取节点尚未领取过任务";
   if (seenAt !== null) {
@@ -252,6 +260,7 @@ function CrawlerSeen({ seenAt, now }: { seenAt: number | null; now: number }) {
         className={cn("size-2 shrink-0 rounded-full", late ? "bg-warning" : "bg-success")}
       />
       {text}
+      {waiting > 0 && `，${waiting} 条通知等待抽取`}
     </p>
   );
 }
@@ -315,6 +324,11 @@ function Rounds({ source }: { source: Source }) {
           </li>
         ))}
       </ol>
+      {source.extraction_failure_count > 0 && (
+        <div className="border-t px-3 py-2.5 sm:px-4">
+          <ExtractionFailures source={source} />
+        </div>
+      )}
       <p className="border-t px-3 py-2 text-xs text-muted-foreground tabular-nums sm:px-4">
         模型 token：{tokens(source.usage.input_tokens, source.usage.output_tokens)}
       </p>
@@ -340,7 +354,10 @@ function SourceRows({ source }: { source: Source }) {
           </span>
         </Td>
         <Td nowrap>{latest && <ClockTime value={latest.started_at} />}</Td>
-        <Td>{latest && <RunResult run={latest} />}</Td>
+        <Td>
+          {latest && <RunResult run={latest} />}
+          <Unextracted source={source} />
+        </Td>
         <Td nowrap>{total(source, "new_count")}</Td>
         <Td nowrap>{total(source, "useful_count")}</Td>
         <Td nowrap>
@@ -383,13 +400,26 @@ function SourceRow({ source }: { source: Source }) {
             : `新通知 ${found} 条，其中相关 ${total(source, "useful_count")} 条`}
         </span>
       }
-      side={latest && <RunResult run={latest} className="text-[13px]" />}
+      side={
+        <span className="text-[13px]">
+          {latest && <RunResult run={latest} />}
+          <Unextracted source={source} />
+        </span>
+      }
       sideMeta={latest && <ClockTime value={latest.started_at} />}
     >
       <Reveal label="详情" className="mt-1.5">
         <Rounds source={source} />
       </Reveal>
     </Row>
+  );
+}
+
+// Beside how the latest round went: the notices whose extraction failed that day.
+function Unextracted({ source }: { source: Source }) {
+  if (source.extraction_failure_count === 0) return null;
+  return (
+    <span className="block text-warning">{source.extraction_failure_count} 条通知抽取失败</span>
   );
 }
 
@@ -449,6 +479,9 @@ function NewNotices({ run }: { run: Run }) {
           >
             {notice.title}
           </a>
+          {notice.waiting && (
+            <span className="ml-1.5 text-xs whitespace-nowrap text-muted-foreground">等待抽取</span>
+          )}
           {notice.programs.length > 0 && (
             <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
               {notice.programs.map((program) => (
@@ -478,6 +511,23 @@ function NoticeFailures({ run }: { run: Run }) {
           <span className="block text-xs text-warning">
             {failureText(notice.failure, notice.detail)}
           </span>
+        </li>
+      ))}
+    </Items>
+  );
+}
+
+// The notices whose last extraction that day failed, linked to the snapshots it read, where an
+// admin can have them extracted again.
+function ExtractionFailures({ source }: { source: Source }) {
+  return (
+    <Items label="没抽取成的通知" count={source.extraction_failure_count}>
+      {source.extraction_failures.map((notice) => (
+        <li key={notice.snapshot_id} className="wrap-anywhere">
+          <Link to={`/snapshots/${notice.snapshot_id}`} className="link">
+            {notice.title}
+          </Link>
+          <span className="block text-xs text-warning">{notice.error}</span>
         </li>
       ))}
     </Items>

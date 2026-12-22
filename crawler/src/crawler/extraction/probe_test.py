@@ -6,10 +6,10 @@ import pytest
 from pydantic import JsonValue
 
 from crawler.crawl.contract import Usage
-from crawler.crawl.rounds import NoticePage, StepError
+from crawler.errors import StepError
 from crawler.extraction.chat import CONCURRENCY, Chat
 from crawler.extraction.chat_test import completion
-from crawler.extraction.extract import Extract
+from crawler.extraction.extract import Extract, NoticeText
 from crawler.extraction.extract_test import context
 from crawler.extraction.probe import MAX_HTML_CHARACTERS, ProbeConfig, prepare
 from crawler.extraction.schema import response_schema
@@ -151,7 +151,7 @@ def test_probe_and_extraction_share_the_same_model_limit() -> None:
         async with Chat("local-test", httpx.MockTransport(handle)) as llm:
             probe = ProbeConfig(llm)
             extract = Extract(llm)
-            page = NoticePage("", "无关材料。", hyperlinks=(), attachments=[])
+            page = NoticeText("无关材料。", hyperlinks=(), attachments=[])
             async with asyncio.TaskGroup() as tasks:
                 for _ in range(3):
                     tasks.create_task(probe.generate(HTML, URL, None, []))
