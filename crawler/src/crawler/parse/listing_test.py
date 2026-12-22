@@ -10,9 +10,11 @@ from crawler.crawl.contract import PendingNotice, Usage, WorkSource
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.fetch_test import FakeSites
 from crawler.crawl.listing import list_items
-from crawler.crawl.rounds import NoticePage, StepError, Steps, crawl_source
-from crawler.crawl.rounds_test import FakeWebsite, check, extract, screen
+from crawler.crawl.notice import NoticePage
+from crawler.crawl.rounds import Steps, crawl_source
+from crawler.crawl.rounds_test import FakeWebsite, screen
 from crawler.crawl.website import Website
+from crawler.errors import StepError
 from crawler.parse.listing import Selectors, parse_listing
 
 FIXTURES = Path(__file__).parent / "fixtures" / "listing"
@@ -448,7 +450,7 @@ def test_bad_configuration_is_recorded_by_the_round(
     config: dict[str, JsonValue], detail: str
 ) -> None:
     sites = FakeSites({BASE: httpx.Response(200, content=page([("1", "2026-09-10")]))})
-    website = FakeWebsite([], frozenset())
+    website = FakeWebsite([])
 
     async def read(
         _pages: PageSession, _source: WorkSource, _notice: PendingNotice, _usage: list[Usage]
@@ -463,7 +465,7 @@ def test_bad_configuration_is_recorded_by_the_round(
                 source(config=config),
                 Browser(fetcher),
                 client,
-                Steps(list_items, screen, read, extract, check),
+                Steps(list_items, screen, read),
             )
 
     sites.run(run)

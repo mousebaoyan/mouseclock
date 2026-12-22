@@ -1,10 +1,12 @@
 import logging
+from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, ValidationError
 
 from crawler.crawl.contract import (
+    AttachmentInfo,
     ExtractedProgram,
     ExtractionContext,
     ProgramCandidate,
@@ -12,7 +14,7 @@ from crawler.crawl.contract import (
     UnresolvedDate,
     Usage,
 )
-from crawler.crawl.rounds import NoticePage, StepError
+from crawler.errors import StepError
 from crawler.extraction.chat import Completion, make_request
 from crawler.extraction.numbered import (
     SelectedFields,
@@ -23,7 +25,7 @@ from crawler.extraction.numbered import (
 from crawler.extraction.prompt import INSTRUCTIONS
 from crawler.extraction.schema import response_schema
 from crawler.parse.dates import find_dates
-from crawler.parse.indexing import Document, NoticeIndex, index_documents
+from crawler.parse.indexing import Document, Hyperlink, NoticeIndex, index_documents
 
 # A model picks an unusable candidate now and then, the same one again for some notices, and gets
 # it right when asked again (design §8.3).
@@ -31,6 +33,17 @@ TRIES = 3
 logger = logging.getLogger(__name__)
 
 Kind = Literal["winter_camp", "summer_camp", "pre_recommendation", "september_round"]
+
+
+@dataclass(frozen=True)
+class NoticeText:
+    """A notice as extraction reads it, from its snapshot."""
+
+    text: str
+    # Where `text` has links.
+    hyperlinks: tuple[Hyperlink, ...]
+    # Evidence refers to them by position.
+    attachments: list[AttachmentInfo]
 
 
 class UnresolvedSelection(BaseModel):
@@ -74,12 +87,12 @@ def _candidates(context: ExtractionContext) -> list[ProgramCandidate]:
 
 
 def prepare(
-    title: str, page: NoticePage, context: ExtractionContext
+    title: str, page: NoticeText, context: ExtractionContext
 ) -> tuple[dict[str, JsonValue], NoticeIndex]:
     index = index_documents(
         [Document(page.text, hyperlinks=page.hyperlinks)]
         + [
-            Document(a.info.text if isinstance(a.info, ReadAttachment) else "", attachment=i)
+            Document(a.text if isinstance(a, ReadAttachment) else "", attachment=i)
             for i, a in enumerate(page.attachments)
         ],
         published_on=context.published_on,
@@ -183,7 +196,7 @@ class Extract:
         self.llm = llm
 
     async def __call__(
-        self, title: str, page: NoticePage, context: ExtractionContext, usage: list[Usage]
+        self, title: str, page: NoticeText, context: ExtractionContext, usage: list[Usage]
     ) -> list[ExtractedProgram]:
         payload, index = prepare(title, page, context)
         tries = 0

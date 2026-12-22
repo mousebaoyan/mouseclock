@@ -9,6 +9,7 @@ import logging
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Annotated, Literal
 
@@ -36,9 +37,9 @@ from crawler.crawl.contract import (
     TimeValue,
     Usage,
 )
-from crawler.crawl.rounds import NoticePage, StepError
+from crawler.errors import StepError
 from crawler.extraction.chat import Chat, make_request
-from crawler.extraction.extract import Extract
+from crawler.extraction.extract import Extract, NoticeText
 from crawler.extraction.pictures import ReadPicture
 from crawler.extraction.schema import response_schema
 from crawler.parse import ParseError
@@ -92,13 +93,15 @@ class Check:
     async def __call__(
         self,
         title: str,
-        page: NoticePage,
+        page: NoticeText,
         context: ExtractionContext,
         programs: list[ExtractedProgram],
+        file: Callable[[int], Awaitable[bytes | None]],
         usage: list[Usage],
     ) -> list[ExtractedProgram]:
+        """`file` gives the attachment's file, by position, where the website has it."""
         recognised = await self._recognise(title, context, programs, usage)
-        readings = await self._read_again(page, programs, usage)
+        readings = await self._read_again(page, programs, file, usage)
         others = (
             await self._extract_again(title, page, context, usage)
             if any(_unsure(p) or _no_deadline(p, context) for p in recognised)
@@ -224,7 +227,11 @@ class Check:
             raise StepError("error", "核对失败: invalid_answer") from error
 
     async def _read_again(
-        self, page: NoticePage, programs: list[ExtractedProgram], usage: list[Usage]
+        self,
+        page: NoticeText,
+        programs: list[ExtractedProgram],
+        file: Callable[[int], Awaitable[bytes | None]],
+        usage: list[Usage],
     ) -> dict[int, str]:
         """The second model's words for each attachment read from pictures that evidence quotes."""
         positions = {
@@ -235,7 +242,7 @@ class Check:
         }
         readings: dict[int, str] = {}
         for position in sorted(positions):
-            data = page.attachments[position].data
+            data = await file(position)
             if data is None:
                 continue
             try:
@@ -251,7 +258,7 @@ class Check:
         return readings
 
     async def _extract_again(
-        self, title: str, page: NoticePage, context: ExtractionContext, usage: list[Usage]
+        self, title: str, page: NoticeText, context: ExtractionContext, usage: list[Usage]
     ) -> list[ExtractedProgram]:
         try:
             return await self.extract(title, page, context, usage)
@@ -277,13 +284,13 @@ def _entries(fields: ExtractedFields) -> list[tuple[str, Entry]]:
     return [(name, entry) for name in type(fields).model_fields if (entry := getattr(fields, name))]
 
 
-def _pictures(evidence: list[Evidence], page: NoticePage) -> set[int]:
+def _pictures(evidence: list[Evidence], page: NoticeText) -> set[int]:
     """The attachments read from pictures that the evidence quotes."""
     return {
         e.attachment
         for e in evidence
         if e.attachment is not None
-        and isinstance(info := page.attachments[e.attachment].info, ReadAttachment)
+        and isinstance(info := page.attachments[e.attachment], ReadAttachment)
         and info.read_from_pictures
     }
 
@@ -326,7 +333,7 @@ def _identity(program: ExtractedProgram) -> tuple[int | None, int, int, str]:
 def _borne_out(
     name: str,
     entry: Entry,
-    page: NoticePage,
+    page: NoticeText,
     readings: dict[int, str],
     other: ExtractedProgram | None,
     published_on: date | None,

@@ -130,7 +130,6 @@ class AttachmentLink:
 class Notice:
     html: str
     text: str
-    hyperlinks: tuple[Hyperlink, ...]
     # In the order they appear on the page.
     attachments: list[AttachmentLink]
 
@@ -161,9 +160,17 @@ def parse_notice(body: bytes, url: str, content_type: str | None) -> Notice:
     return Notice(
         tostring(content, encoding="unicode", with_tail=False),
         "".join(text.parts),
-        tuple(text.hyperlinks),
         _attachments(root, content, base),
     )
+
+
+def read_body(html: str) -> tuple[str, tuple[Hyperlink, ...]]:
+    """A notice's words again from the HTML kept of its body, the same as when it was fetched, and
+    where the links in them are; nothing of a notice that is a file."""
+    text = _Text()
+    if html:
+        text.walk(parse_webpage(html.encode(), "text/html; charset=utf-8"))
+    return "".join(text.parts), tuple(text.hyperlinks)
 
 
 def _body(root: HtmlElement) -> HtmlElement | None:

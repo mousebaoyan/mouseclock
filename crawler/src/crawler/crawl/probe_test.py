@@ -14,8 +14,8 @@ from crawler.crawl.contract import ListedItem, ProbeReport, Usage, WorkProbe
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.fetch_test import FakeSites
 from crawler.crawl.probe import probe_source
-from crawler.crawl.rounds import StepError
 from crawler.crawl.website import Website
+from crawler.errors import StepError
 from crawler.parse.listing import ListConfig, Selectors, parse_listing
 
 BASE = "https://example.edu/list.html"

@@ -5,23 +5,37 @@ import { beijingDay } from "../programs/time.ts";
 import type { Failure } from "../sources/schemas.ts";
 import { sourceNamed } from "../sources/service.ts";
 import type { AttachmentFailure, CrawlSort, CrawlStatus, NoticeFailure } from "./schemas.ts";
-import { BUSY_MONTHS, type Purpose } from "./service.ts";
+import { awaitsExtraction, BUSY_MONTHS, type Purpose } from "./service.ts";
 
-// The crawl dashboard (design §7.5): how each source's rounds went on a day, Beijing time.
+// The crawl dashboard (design §7.5): how each source's rounds went on a day, Beijing time, and the
+// extraction of what they brought.
 
 const DAY_MS = 24 * 3600_000;
 // A site that keeps failing, or that gives nothing new for this long in the busy months, has
 // likely changed and needs its config looked at (design §7.5).
 const FAILING_ROUNDS = 2;
 const STALE_MS = 30 * DAY_MS;
-// A round can report thousands of notices or attachments it couldn't fetch, mostly for one reason;
-// the first few show it.
-const FAILURES_SHOWN = 20;
+// A source's first round can find hundreds of notices, and one can report thousands of notices or
+// attachments it couldn't fetch, mostly for one reason; the first few of each show it.
+const SHOWN = 20;
 const firstFailures = (column: "notice_failures" | "attachment_failures") =>
-  sql`jsonb_path_query_array(${sql.ref(column)}, ${`$[0 to ${FAILURES_SHOWN - 1}]`}::jsonpath)`;
-// A source's first round can find hundreds of notices; the ones with programs come first.
-const NEW_SHOWN = 20;
-const CLOCKS_APART = "1 minute";
+  sql`jsonb_path_query_array(${sql.ref(column)}, ${`$[0 to ${SHOWN - 1}]`}::jsonpath)`;
+// The programs notice `n` is about, as a row.
+const programsAbout = sql`
+  select coalesce(
+    jsonb_agg(distinct jsonb_build_object('id', p.id, 'name', p.name)), '[]'
+  ) as programs
+  from snapshots s
+  join program_versions v on v.snapshot_id = s.id
+  join programs p on p.id = v.program_id
+  where s.notice_id = n.id and p.deleted_at is null
+`;
+// The notices a round found, and those of them programs came from.
+const newCount = sql<number>`(select count(*) from notices n where n.run_id = crawl_runs.id)`;
+const usefulCount = sql<number>`(
+  select count(*) from notices n cross join lateral (${programsAbout}) as about
+  where n.run_id = crawl_runs.id and about.programs <> '[]'
+)`;
 
 export async function crawlDay(query: {
   date?: string;
@@ -32,7 +46,8 @@ export async function crawlDay(query: {
   page: number;
   per_page: number;
 }) {
-  const date = query.date ?? beijingDay(new Date());
+  const now = new Date();
+  const date = query.date ?? beijingDay(now);
   const start = new Date(`${date}T00:00:00+08:00`);
   const end = new Date(start.getTime() + DAY_MS);
 
@@ -58,17 +73,33 @@ export async function crawlDay(query: {
     select from crawl_runs
     where source_id = sources.id and started_at >= ${start} and started_at < ${end} and ${what}
   )`;
+  // How the last extraction that day of each snapshot failed, for those it did for.
+  const failedExtractions = sql`
+    select * from (
+      select distinct on (e.snapshot_id)
+        e.snapshot_id, n.source_id, n.title, e.error
+      from extractions e
+      join snapshots s on s.id = e.snapshot_id
+      join notices n on n.id = s.notice_id
+      where e.started_at >= ${start} and e.started_at < ${end} and e.finished_at is not null
+      order by e.snapshot_id, e.started_at desc
+    ) as last
+    where error is not null
+  `;
+  const extractionFailed = sql<boolean>`sources.id in (
+    select source_id from (${failedExtractions}) as failed
+  )`;
   const flags = {
     failing,
     stale,
-    failed: roundThatDay(
+    failed: sql<boolean>`(${roundThatDay(
       sql`(failure is not null or jsonb_array_length(notice_failures) > 0 or attachment_failure_count > 0)`,
-    ),
-    new: roundThatDay(sql`new_count > 0`),
+    )} or ${extractionFailed})`,
+    new: roundThatDay(sql`${newCount} > 0`),
   };
   const sortBy = {
     new: sql`(
-      select sum(new_count) from crawl_runs
+      select coalesce(sum(${newCount}), 0) from crawl_runs
       where source_id = sources.id and started_at >= ${start} and started_at < ${end}
     )`,
     usage: sql`(
@@ -82,14 +113,11 @@ export async function crawlDay(query: {
     .innerJoin("colleges", "colleges.id", "sources.college_id")
     .innerJoin("schools", "schools.id", "colleges.school_id")
     .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom("crawl_runs")
-          .select("crawl_runs.id")
-          .whereRef("crawl_runs.source_id", "=", "sources.id")
-          .where("crawl_runs.started_at", ">=", start)
-          .where("crawl_runs.started_at", "<", end),
-      ),
+      eb.or([
+        roundThatDay(sql`true`),
+        // Extraction goes on without a round, as when an admin asks for it again.
+        extractionFailed,
+      ]),
     );
   if (query.source_id !== undefined) crawled = crawled.where("sources.id", "=", query.source_id);
   if (query.q) crawled = crawled.where(sourceNamed(query.q));
@@ -105,7 +133,7 @@ export async function crawlDay(query: {
   if (query.status) listed = listed.where(flags[query.status]);
   if (query.sort) listed = listed.orderBy(sortBy[query.sort], "desc");
 
-  const [page, counts, usage, crawler] = await Promise.all([
+  const [page, counts, usage, crawler, queue] = await Promise.all([
     pageOf(listed.orderBy("failing", "desc").orderBy("stale", "desc").orderBy("sources.id"), query),
     db
       .selectFrom(
@@ -146,10 +174,15 @@ export async function crawlDay(query: {
       .select((eb) => eb.fn.max("last_seen_at").as("seen_at"))
       .where("revoked_at", "is", null)
       .executeTakeFirstOrThrow(),
+    db
+      .selectFrom("snapshots as s")
+      .select((eb) => eb.fn.countAll<number>().as("waiting"))
+      .where(awaitsExtraction(now))
+      .executeTakeFirstOrThrow(),
   ]);
 
   const ids = page.items.map((source) => source.id);
-  const [runs, sourceUsage] = await Promise.all([
+  const [runs, sourceUsage, unextracted] = await Promise.all([
     db
       .selectFrom("crawl_runs")
       .select([
@@ -160,8 +193,8 @@ export async function crawlDay(query: {
         sql<Failure | null>`failure`.as("failure"),
         "detail",
         "listed",
-        "new_count",
-        "useful_count",
+        newCount.as("new_count"),
+        usefulCount.as("useful_count"),
         firstFailures("notice_failures").$castTo<NoticeFailure[]>().as("notice_failures"),
         sql<number>`jsonb_array_length(notice_failures)`.as("notice_failure_count"),
         firstFailures("attachment_failures")
@@ -186,50 +219,38 @@ export async function crawlDay(query: {
       .where("created_at", "<", end)
       .groupBy("source_id")
       .execute(),
+    sql<{
+      snapshot_id: number;
+      source_id: number;
+      title: string;
+      error: string;
+    }>`${failedExtractions} and source_id = any(${ids}) order by snapshot_id`
+      .execute(db)
+      .then((result) => result.rows),
   ]);
 
-  // What each round saw first: the list it sent came in while it ran. Its times are the crawler's
-  // to the second, the notices' the website's, so a minute either side, short of the rounds
-  // before and after: one can start right after another at 18:00 (service.ts). A round still
-  // running, not yet reported, claims nothing.
   const runIds = runs.map((run) => run.id);
   const [found, titles] = await Promise.all([
-    sql<{ run_id: number; title: string; url: string; programs: { id: number; name: string }[] }>`
-      select r.id as run_id, seen.title, seen.url, seen.programs
-      from crawl_runs r
+    // The ones with programs first.
+    sql<{
+      run_id: number;
+      title: string;
+      url: string;
+      waiting: boolean;
+      programs: { id: number; name: string }[];
+    }>`
+      select run.id as run_id, seen.*
+      from unnest(${runIds}::integer[]) as run (id)
       cross join lateral (
-        select * from (
-          select n.id, n.title, n.url, n.published_on, coalesce((
-            select jsonb_agg(distinct jsonb_build_object('id', p.id, 'name', p.name))
-            from snapshots s
-            join program_versions v on v.snapshot_id = s.id
-            join programs p on p.id = v.program_id
-            where s.notice_id = n.id and p.deleted_at is null
-          ), '[]') as programs
-          from notices n
-          where n.source_id = r.source_id
-            and n.first_seen_at >= greatest(
-              r.started_at - ${CLOCKS_APART}::interval,
-              least(
-                coalesce((
-                  select max(earlier.finished_at) from crawl_runs earlier
-                  where earlier.source_id = r.source_id and earlier.started_at < r.started_at
-                ), '-infinity') + ${CLOCKS_APART}::interval,
-                r.started_at
-              )
-            )
-            and n.first_seen_at < least(
-              r.finished_at + ${CLOCKS_APART}::interval,
-              coalesce((
-                select min(later.started_at) from crawl_runs later
-                where later.source_id = r.source_id and later.started_at > r.started_at
-              ), 'infinity')
-            )
-        ) as notice
-        order by programs = '[]', published_on desc nulls last, id
-        limit least(r.new_count, ${NEW_SHOWN})
+        select n.title, n.url, exists (
+          select from snapshots s where s.notice_id = n.id and ${awaitsExtraction(now)}
+        ) as waiting, about.programs
+        from notices n
+        cross join lateral (${programsAbout}) as about
+        where n.run_id = run.id
+        order by about.programs = '[]', n.published_on desc nulls last, n.id
+        limit ${SHOWN}
       ) as seen
-      where r.id = any(${runIds})
     `
       .execute(db)
       .then((result) => result.rows),
@@ -257,11 +278,13 @@ export async function crawlDay(query: {
   return {
     date,
     crawler_seen_at: crawler.seen_at ? unix(crawler.seen_at) : null,
+    waiting: queue.waiting,
     usage,
     ...counts,
     ...page,
     items: page.items.map((source) => ({
       ...source,
+      ...extractionFailures(unextracted.filter((failure) => failure.source_id === source.id)),
       runs: runs
         .filter((run) => run.source_id === source.id)
         .map(({ started_at, finished_at, ...run }) => ({
@@ -270,7 +293,7 @@ export async function crawlDay(query: {
           finished_at: unix(finished_at),
           new_notices: found
             .filter((notice) => notice.run_id === run.id)
-            .map(({ title, url, programs }) => ({ title, url, programs })),
+            .map(({ title, url, waiting, programs }) => ({ title, url, waiting, programs })),
           notice_failures: run.notice_failures.map((failure) => ({
             ...failure,
             title: titleOf(source.id, failure.url),
@@ -285,5 +308,14 @@ export async function crawlDay(query: {
         output_tokens: used(source.id)?.output_tokens ?? 0,
       },
     })),
+  };
+}
+
+function extractionFailures(failures: { snapshot_id: number; title: string; error: string }[]) {
+  return {
+    extraction_failure_count: failures.length,
+    extraction_failures: failures
+      .slice(0, SHOWN)
+      .map(({ snapshot_id, title, error }) => ({ snapshot_id, title, error })),
   };
 }

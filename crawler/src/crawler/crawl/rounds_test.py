@@ -7,9 +7,6 @@ import httpx
 
 from crawler.crawl.browser import Browser, PageSession
 from crawler.crawl.contract import (
-    ExtractedFields,
-    ExtractedProgram,
-    ExtractionContext,
     ListedItem,
     PendingNotice,
     ReadAttachment,
@@ -19,27 +16,16 @@ from crawler.crawl.contract import (
     WorkSource,
 )
 from crawler.crawl.fetch import Fetcher, FetchError
-from crawler.crawl.rounds import (
-    ATTACHMENT_FAILURES_LISTED,
-    Attachment,
-    NoticePage,
-    StepError,
-    Steps,
-    crawl_source,
-)
+from crawler.crawl.notice import Attachment, NoticePage
+from crawler.crawl.rounds import ATTACHMENT_FAILURES_LISTED, Steps, crawl_source
 from crawler.crawl.website import Website
-from crawler.extraction.chat import Chat
-from crawler.extraction.chat_test import completion
-from crawler.extraction.extract import Extract
-from crawler.extraction.numbered import SelectedFields
+from crawler.errors import StepError
 
 SOURCE = WorkSource(
     id=7, url="http://a/list.htm", browser=False, keep_all=False, config=None, backfill=False
 )
 ITEMS = [ListedItem(url=f"http://a/{n}.htm", title=f"通知 {n}") for n in range(1, 5)]
-CONTEXT = ExtractionContext(published_on=None, colleges=[], programs=[])
 USAGE = [Usage(model="m", input_tokens=10, output_tokens=1)]
-CHECK_USAGE = [Usage(model="second", input_tokens=20, output_tokens=2)]
 
 
 def pending(notice_id: int, step: str) -> dict[str, Any]:
@@ -48,18 +34,13 @@ def pending(notice_id: int, step: str) -> dict[str, Any]:
 
 
 class FakeWebsite:
-    """The website's crawler API: answers `pending` to the listing, asks to extract snapshots of
-    notices not in `extracted`, refuses the extractions of snapshots in `refused`, and records
-    each call."""
+    """The website's crawler API: answers `pending` to the listing, refuses the snapshots of the
+    notices in `refused`, and records each call."""
 
     def __init__(
-        self,
-        pending: list[dict[str, Any]],
-        extracted: frozenset[int],
-        refused: frozenset[int] = frozenset(),
+        self, pending: list[dict[str, Any]], refused: frozenset[int] = frozenset()
     ) -> None:
         self.pending = pending
-        self.extracted = extracted
         self.refused = refused
         self.calls: list[tuple[str, Any]] = []
 
@@ -69,24 +50,14 @@ class FakeWebsite:
         body: Any = json.loads(request.content) if sent_json else request.content
         self.calls.append((f"{request.method} {path}", body))
         if path.endswith("/listing"):
-            return httpx.Response(200, json={"new_count": 2, "pending": self.pending})
+            return httpx.Response(200, json={"pending": self.pending})
         if match := re.fullmatch(r"/notices/(\d+)/snapshot", path):
             notice = int(match[1])
-            return httpx.Response(
-                200,
-                json={
-                    "snapshot_id": notice * 10,
-                    "missing_files": list(range(len(body["attachments"]))),
-                    "extraction": None
-                    if notice in self.extracted
-                    else CONTEXT.model_dump(mode="json"),
-                },
-            )
-        match = re.fullmatch(r"/snapshots/(\d+)/extraction", path)
-        if match and int(match[1]) in self.refused:
-            return httpx.Response(
-                400, json={"error": {"code": "invalid_request", "message": "招收类型有重复"}}
-            )
+            if notice in self.refused:
+                error = {"code": "invalid_request", "message": "附件太多"}
+                return httpx.Response(400, json={"error": error})
+            missing = list(range(len(body["attachments"])))
+            return httpx.Response(200, json={"snapshot_id": notice * 10, "missing_files": missing})
         return httpx.Response(204)
 
     def run(self, steps: Steps) -> None:
@@ -134,40 +105,13 @@ def page(text: str, files: int = 0) -> NoticePage:
         )
         for n in range(files)
     ]
-    return NoticePage(html=f"<p>{text}</p>", text=text, hyperlinks=(), attachments=attachments)
-
-
-async def extract(
-    _title: str, _page: NoticePage, _context: ExtractionContext, usage: list[Usage]
-) -> list[ExtractedProgram]:
-    program = ExtractedProgram(
-        college_id=1,
-        cohort=2028,
-        kind="winter_camp",
-        name="冬令营",
-        role="call",
-        fields=ExtractedFields(),
-    )
-    usage += USAGE
-    return [program]
-
-
-async def check(
-    _title: str,
-    _page: NoticePage,
-    _context: ExtractionContext,
-    programs: list[ExtractedProgram],
-    usage: list[Usage],
-) -> list[ExtractedProgram]:
-    usage += CHECK_USAGE
-    return [program.model_copy(update={"checked": ["new"]}) for program in programs]
+    return NoticePage(html=f"<p>{text}</p>", text=text, attachments=attachments)
 
 
 def test_a_round_screens_the_new_fetches_what_needs_it_and_reports() -> None:
-    # 1 and 2 are new; 3 is a program still open, whose page hasn't changed; 4 has gone.
+    # 1 and 2 are new; 3 is a program still open; 4 has gone.
     site = FakeWebsite(
-        [pending(1, "screen"), pending(2, "screen"), pending(3, "fetch"), pending(4, "fetch")],
-        extracted=frozenset({3}),
+        [pending(1, "screen"), pending(2, "screen"), pending(3, "fetch"), pending(4, "fetch")]
     )
 
     behind_captcha = Attachment(
@@ -188,11 +132,11 @@ def test_a_round_screens_the_new_fetches_what_needs_it_and_reports() -> None:
     ) -> NoticePage | None:
         url = notice.url
         if url == "http://a/3.htm":
-            # Its pictures were read again, but there is nothing new to extract.
+            # Pictures were read in it.
             usage.append(Usage(model="deepseek-flash", input_tokens=6000, output_tokens=1000))
         return {"http://a/1.htm": with_files, "http://a/3.htm": page("夏令营")}.get(url)
 
-    site.run(Steps(list_items, screen, read, extract, check))
+    site.run(Steps(list_items, screen, read))
 
     assert [call for call, _ in site.calls] == [
         "POST /sources/7/listing",
@@ -200,7 +144,6 @@ def test_a_round_screens_the_new_fetches_what_needs_it_and_reports() -> None:
         # In the website's order: what was screened in goes among the rest, not after them.
         "POST /notices/1/snapshot",
         "PUT /snapshots/10/attachments/0",
-        "POST /snapshots/10/extraction",
         "POST /notices/3/snapshot",
         "POST /notices/4/removed",
         "POST /runs",
@@ -225,17 +168,16 @@ def test_a_round_screens_the_new_fetches_what_needs_it_and_reports() -> None:
         "detail": "返回的是网页",
     }
     assert site.called("PUT /snapshots/10/attachments/0") == [b"%PDF"]
-    # The website gets the programs as the second model's check left them.
-    [extraction] = site.called("POST /snapshots/10/extraction")
-    assert extraction["programs"][0]["checked"] == ["new"]
+    [snapshot] = site.called("POST /notices/3/snapshot")
+    assert snapshot["usage"] == [
+        {"model": "deepseek-flash", "input_tokens": 6000, "output_tokens": 1000}
+    ]
     [run] = site.called("POST /runs")
     assert run == {
         "source_id": 7,
         "started_at": 1_800_000_000,
         "finished_at": 1_800_000_000,
         "listed": 4,
-        "new_count": 2,
-        "useful_count": 1,
         "notice_failures": [],
         "attachment_failures": [
             {
@@ -246,20 +188,13 @@ def test_a_round_screens_the_new_fetches_what_needs_it_and_reports() -> None:
             }
         ],
         "attachment_failure_count": 1,
-        "usage": [
-            {
-                "purpose": "extraction",
-                "model": "deepseek-flash",
-                "input_tokens": 6000,
-                "output_tokens": 1000,
-            }
-        ],
+        "usage": [],
     }
 
 
 def test_a_round_lists_the_first_attachments_not_read_and_counts_them_all() -> None:
     notices = [3, 5, 6]
-    site = FakeWebsite([pending(n, "fetch") for n in notices], extracted=frozenset(notices))
+    site = FakeWebsite([pending(n, "fetch") for n in notices])
     unread = [
         Attachment(
             UnreadAttachment(
@@ -273,9 +208,9 @@ def test_a_round_lists_the_first_attachments_not_read_and_counts_them_all() -> N
     async def read(
         _pages: PageSession, _source: WorkSource, _notice: PendingNotice, _usage: list[Usage]
     ) -> NoticePage | None:
-        return NoticePage(html="", text="通知", hyperlinks=(), attachments=unread)
+        return NoticePage(html="", text="通知", attachments=unread)
 
-    site.run(Steps(list_items, screen, read, extract, check))
+    site.run(Steps(list_items, screen, read))
 
     [run] = site.called("POST /runs")
     assert len(run["attachment_failures"]) == ATTACHMENT_FAILURES_LISTED
@@ -287,106 +222,8 @@ def test_a_round_lists_the_first_attachments_not_read_and_counts_them_all() -> N
     assert run["attachment_failure_count"] == 3 * 34
 
 
-def test_real_extractor_is_wired_into_a_round_with_notice_title_and_usage() -> None:
-    site = FakeWebsite([pending(1, "fetch")], frozenset())
-    context = ExtractionContext.model_validate(
-        {
-            "published_on": "2026-06-01",
-            "colleges": [{"id": 12, "name": "计算机学院"}],
-            "programs": [],
-        }
-    )
-    fields = dict.fromkeys(SelectedFields.model_fields)
-    fields["apply"] = {
-        "value": {"start": None, "end": {"date_id": "D1", "edge": "first"}, "rolling": None},
-        "evidence": ["S1"],
-        "confidence": 0.95,
-    }
-
-    def model(request: httpx.Request) -> httpx.Response:
-        payload = json.loads(request.content)
-        assert json.loads(payload["messages"][2]["content"])["title"] == "t"
-        return httpx.Response(
-            200,
-            json=completion(
-                json.dumps(
-                    {
-                        "programs": [
-                            {
-                                "college_id": 12,
-                                "program_id": None,
-                                "cohort": 2027,
-                                "kind": "summer_camp",
-                                "role": "call",
-                                "name": "夏令营",
-                                "fields": fields,
-                                "unresolved_dates": [],
-                            }
-                        ]
-                    }
-                ),
-                input_tokens=200,
-                output_tokens=50,
-            ),
-        )
-
-    def website(request: httpx.Request) -> httpx.Response:
-        response = site.handle(request)
-        if request.url.path.endswith("/snapshot"):
-            body = response.json()
-            body["extraction"] = context.model_dump(mode="json")
-            return httpx.Response(200, json=body)
-        return response
-
-    # Reading the picture went before the extraction and the check after, and their usage goes
-    # with it.
-    picture = Attachment(
-        ReadAttachment(
-            name="日程.png",
-            url="http://a/日程.png",
-            content_type="image/png",
-            text="日程",
-            read_from_pictures=True,
-        ),
-        b"png",
-    )
-
-    async def read(
-        _pages: PageSession, _source: WorkSource, _notice: PendingNotice, usage: list[Usage]
-    ) -> NoticePage:
-        notice = page("报名截止6月30日24点。")
-        notice.attachments.append(picture)
-        usage.append(Usage(model="deepseek-flash", input_tokens=6000, output_tokens=1000))
-        return notice
-
-    async def run() -> None:
-        async with (
-            Chat("local-test", httpx.MockTransport(model)) as llm,
-            Fetcher(httpx.MockTransport(lambda _: httpx.Response(500))) as fetcher,
-            Website("http://site", "token", httpx.MockTransport(website)) as client,
-        ):
-            await crawl_source(
-                SOURCE,
-                Browser(fetcher),
-                client,
-                Steps(list_items, screen, read, Extract(llm), check),
-            )
-
-    asyncio.run(run())
-    [posted] = site.called("POST /snapshots/10/extraction")
-    assert posted["programs"][0]["college_id"] == 12
-    assert posted["programs"][0]["fields"]["apply"]["value"] == {
-        "end": {"date": "2026-06-30", "time": "24:00"}
-    }
-    assert posted["usage"] == [
-        {"model": "deepseek-flash", "input_tokens": 6000, "output_tokens": 1000},
-        {"model": "deepseek-flash", "input_tokens": 200, "output_tokens": 50},
-        {"model": "second", "input_tokens": 20, "output_tokens": 2},
-    ]
-
-
 def test_notices_that_fail_are_reported_and_the_round_goes_on() -> None:
-    site = FakeWebsite([pending(n, "fetch") for n in range(1, 5)], extracted=frozenset())
+    site = FakeWebsite([pending(n, "fetch") for n in range(1, 6)], refused=frozenset({4}))
 
     async def read(
         _pages: PageSession, _source: WorkSource, notice: PendingNotice, usage: list[Usage]
@@ -402,9 +239,9 @@ def test_notices_that_fail_are_reported_and_the_round_goes_on() -> None:
             raise FetchError("unreachable", "http://a/files/application.pdf")
         return page("冬令营")
 
-    site.run(Steps(list_items, screen, read, extract, check))
+    site.run(Steps(list_items, screen, read))
 
-    assert len(site.called("POST /snapshots/40/extraction")) == 1
+    assert len(site.called("POST /notices/5/snapshot")) == 1
     [run] = site.called("POST /runs")
     assert run["notice_failures"] == [
         {"url": "http://a/1.htm", "failure": "timeout", "detail": "http://a/1.htm"},
@@ -414,37 +251,16 @@ def test_notices_that_fail_are_reported_and_the_round_goes_on() -> None:
             "failure": "unreachable",
             "detail": "http://a/files/application.pdf",
         },
+        # What the website refuses fails only its notice.
+        {"url": "http://a/4.htm", "failure": "error", "detail": "网站拒收: 附件太多"},
     ]
     assert run["usage"] == [
         {"purpose": "extraction", "model": "m", "input_tokens": 10, "output_tokens": 1}
     ]
 
 
-def test_an_extraction_the_website_refuses_fails_only_its_notice() -> None:
-    site = FakeWebsite(
-        [pending(1, "fetch"), pending(2, "fetch")], extracted=frozenset(), refused=frozenset({10})
-    )
-
-    async def read(
-        _pages: PageSession, _source: WorkSource, _notice: PendingNotice, _usage: list[Usage]
-    ) -> NoticePage:
-        return page("冬令营")
-
-    site.run(Steps(list_items, screen, read, extract, check))
-
-    assert len(site.called("POST /snapshots/20/extraction")) == 1
-    [run] = site.called("POST /runs")
-    assert run["notice_failures"] == [
-        {"url": "http://a/1.htm", "failure": "error", "detail": "网站拒收: 招收类型有重复"}
-    ]
-    assert run["usage"] == [
-        {"purpose": "extraction", "model": "m", "input_tokens": 10, "output_tokens": 1},
-        {"purpose": "extraction", "model": "second", "input_tokens": 20, "output_tokens": 2},
-    ]
-
-
 def test_notices_screening_failed_for_are_reported_and_the_round_goes_on() -> None:
-    site = FakeWebsite([pending(1, "screen"), pending(2, "fetch")], extracted=frozenset())
+    site = FakeWebsite([pending(1, "screen"), pending(2, "fetch")])
 
     async def failing(
         _source: WorkSource, _notices: list[PendingNotice], usage: list[Usage]
@@ -458,12 +274,11 @@ def test_notices_screening_failed_for_are_reported_and_the_round_goes_on() -> No
     ) -> NoticePage | None:
         return page("冬令营")
 
-    site.run(Steps(list_items, failing, read, extract, check))
+    site.run(Steps(list_items, failing, read))
 
     assert [call for call, _ in site.calls] == [
         "POST /sources/7/listing",
         "POST /notices/2/snapshot",
-        "POST /snapshots/20/extraction",
         "POST /runs",
     ]
     [run] = site.called("POST /runs")
@@ -487,8 +302,8 @@ def test_a_list_that_cant_be_read_ends_the_round_with_the_reason() -> None:
         raise AssertionError
 
     for list_step, failure in [(unreachable, "unreachable"), (empty, "no_items")]:
-        site = FakeWebsite([], extracted=frozenset())
-        site.run(Steps(list_step, unused, unused, unused, unused))
+        site = FakeWebsite([])
+        site.run(Steps(list_step, unused, unused))
 
         assert [call for call, _ in site.calls] == ["POST /runs"]
         [run] = site.called("POST /runs")

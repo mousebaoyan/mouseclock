@@ -7,7 +7,7 @@ from pydantic import BaseModel, TypeAdapter
 from crawler.crawl.fetch import Fetcher
 from crawler.parse import ParseError
 from crawler.parse.indexing import Hyperlink
-from crawler.parse.notice import parse_notice
+from crawler.parse.notice import parse_notice, read_body
 
 
 class Page(BaseModel):
@@ -48,11 +48,12 @@ async def read_page(url: str, path: Path, fetcher: Fetcher, *, reuse_only: bool)
         notice = parse_notice(response.body, response.url, response.content_type)
     except ParseError as error:
         raise PageError(str(error)) from error
+    text, hyperlinks = read_body(notice.html)
     page = Page(
         url=url,
         final_url=response.url,
-        text=notice.text,
-        hyperlinks=notice.hyperlinks,
+        text=text,
+        hyperlinks=hyperlinks,
         fetched_at=datetime.now(UTC),
     )
     await asyncio.to_thread(save_page, page, path)

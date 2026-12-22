@@ -3,7 +3,7 @@ import logging
 import time
 
 from crawler.crawl.contract import PendingNotice, ScreeningResult, Usage, WorkSource
-from crawler.crawl.rounds import StepError
+from crawler.errors import StepError
 from crawler.screening.system_one import Call, SystemOne
 
 # Calibrated on this model's labeled titles (design §8.1); changing the model requires

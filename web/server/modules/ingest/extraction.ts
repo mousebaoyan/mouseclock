@@ -1,11 +1,11 @@
-import { sql, type Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import type { DB } from "../../../db/types.ts";
-import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import type { Doubt, Part } from "../programs/project.ts";
 import {
   addVersion,
   createProgram,
+  dropAsked,
   holdForReview,
   lockPrograms,
   rebuild,
@@ -20,9 +20,9 @@ import {
   type StoredValue,
   type TimeValue,
 } from "../programs/schemas.ts";
-import { deadlineOf, startOf } from "../programs/time.ts";
-import type { ExtractedProgram, Usage } from "./schemas.ts";
-import { extractionContext, noticeYear, recordUsage } from "./service.ts";
+import { applyOf } from "../programs/service.ts";
+import { beijingYear, deadlineOf, startOf } from "../programs/time.ts";
+import type { ExtractedProgram } from "./schemas.ts";
 
 // Fields less sure than this wait on the review page (design §8.3); the extraction experiments
 // will settle the number (design §8.5).
@@ -58,81 +58,110 @@ function fromPictures(docs: Docs, evidence: Evidence[]) {
   );
 }
 
-// Checks an extraction and adds each of its programs to the one it is about as a version (design
-// §8.3, §8.4). Whatever can't go on the table as it is waits on the review page.
-export async function recordExtraction(
-  snapshotId: number,
-  programs: ExtractedProgram[],
-  usage: Usage[],
-) {
-  await db.transaction().execute(async (trx) => {
-    const snapshot = await trx
-      .selectFrom("snapshots as s")
-      .innerJoin("notices as n", "n.id", "s.notice_id")
-      .select(["s.id", "s.extracted_at", "s.notice_id", "n.source_id", "n.published_on"])
-      .where("s.id", "=", snapshotId)
-      .forUpdate("s")
-      .executeTakeFirst();
-    if (!snapshot) throw new AppError(404, "not_found", "快照不存在");
-    // Sent again after a lost response: the first one counted.
-    if (snapshot.extracted_at) return;
+// The cohorts a notice can be about run from the year it was published to two years on
+// (design §8.3); a notice listed without a date counts as published today.
+function noticeYear(publishedOn: string | null) {
+  return publishedOn === null ? beijingYear(new Date()) : Number(publishedOn.slice(0, 4));
+}
 
-    const docs = await docsOf(trx, snapshotId);
-    for (const program of programs) assertUnresolved(docs, program);
-    const context = await extractionContext(trx, snapshot.source_id, snapshot.published_on);
-    const year = noticeYear(snapshot.published_on);
-    const placed = await resumePrograms(trx, snapshot.notice_id, context.programs, programs);
-    // One may have been merged into another on the review page since the candidates were read.
-    const named = await lockPrograms(
-      trx,
-      context.programs.filter((c) => placed.some((p) => p.program_id === c.id)).map((c) => c.id),
-    );
-    const misplaced = ({ college_id, cohort, program_id }: ExtractedProgram) => {
-      if (!context.colleges.some((c) => c.id === college_id)) return "unknown_college";
-      if (cohort < year || cohort > year + 2) return "implausible_cohort";
-      return program_id === undefined || named.some((p) => p.id === program_id)
-        ? null
-        : "unknown_program";
-    };
-    for (const program of placed) {
-      const reason = misplaced(program);
-      if (reason) {
-        await holdForReview(trx, [{ reason, snapshot_id: snapshotId, payload: program }]);
-      } else await mergeProgram(trx, snapshot, docs, context.programs, program);
-    }
-    // A snapshot no program came from and nothing waits for review on keeps its words but not its
-    // files, which nobody needs (design §7.4).
-    await trx
-      .updateTable("attachments")
-      .set({ data: null })
-      .where("snapshot_id", "=", snapshotId)
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb.selectFrom("program_versions").select("id").where("snapshot_id", "=", snapshotId),
-          ),
+// What extraction checks a notice against (design §8.2): the colleges of the school, and the
+// school's programs of the cohorts it can be about.
+export async function extractionContext(
+  trx: Kysely<DB>,
+  sourceId: number,
+  publishedOn: string | null,
+) {
+  const { school_id } = await trx
+    .selectFrom("sources")
+    .innerJoin("colleges", "colleges.id", "sources.college_id")
+    .select("colleges.school_id")
+    .where("sources.id", "=", sourceId)
+    .executeTakeFirstOrThrow();
+  const year = noticeYear(publishedOn);
+  const colleges = await trx
+    .selectFrom("colleges")
+    .select(["id", "name"])
+    .where("school_id", "=", school_id)
+    .orderBy("id")
+    .execute();
+  const programs = await trx
+    .selectFrom("programs as p")
+    .innerJoin("colleges as c", "c.id", "p.college_id")
+    .select([
+      "p.id",
+      "p.college_id",
+      "p.cohort",
+      "p.name",
+      sql<Kind>`p.kind`.as("kind"),
+      applyOf("p.fields").as("apply"),
+    ])
+    .where("c.school_id", "=", school_id)
+    .where("p.deleted_at", "is", null)
+    .where("p.cohort", ">=", year)
+    .where("p.cohort", "<=", year + 2)
+    .orderBy("p.id")
+    .execute();
+  return { published_on: publishedOn, colleges, programs };
+}
+
+// Checks an extraction and adds each of its programs to the one it is about as a version (design
+// §8.3, §8.4). Whatever can't go on the table as it is waits on the review page. Extracted again,
+// a snapshot's version of a program says what this extraction does, and a program this one leaves
+// out keeps what the earlier one said.
+export async function addExtraction(
+  trx: Transaction<DB>,
+  snapshot: { id: number; notice_id: number; source_id: number; published_on: string | null },
+  programs: ExtractedProgram[],
+) {
+  const docs = await docsOf(trx, snapshot.id);
+  for (const program of programs) assertUnresolved(docs, program);
+  const context = await extractionContext(trx, snapshot.source_id, snapshot.published_on);
+  const year = noticeYear(snapshot.published_on);
+  const placed = await resumePrograms(trx, snapshot.notice_id, context.programs, programs);
+  await dropAsked(
+    trx,
+    snapshot.id,
+    placed.flatMap((p) => p.program_id ?? []),
+  );
+  // One may have been merged into another on the review page since the candidates were read.
+  const named = await lockPrograms(
+    trx,
+    context.programs.filter((c) => placed.some((p) => p.program_id === c.id)).map((c) => c.id),
+  );
+  const misplaced = ({ college_id, cohort, program_id }: ExtractedProgram) => {
+    if (!context.colleges.some((c) => c.id === college_id)) return "unknown_college";
+    if (cohort < year || cohort > year + 2) return "implausible_cohort";
+    return program_id === undefined || named.some((p) => p.id === program_id)
+      ? null
+      : "unknown_program";
+  };
+  for (const program of placed) {
+    const reason = misplaced(program);
+    if (reason) {
+      await holdForReview(trx, [{ reason, snapshot_id: snapshot.id, payload: program }]);
+    } else await mergeProgram(trx, snapshot, docs, context.programs, program);
+  }
+  // A snapshot no program came from and nothing waits for review on keeps its words but not its
+  // files, which nobody needs (design §7.4).
+  await trx
+    .updateTable("attachments")
+    .set({ data: null })
+    .where("snapshot_id", "=", snapshot.id)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb.selectFrom("program_versions").select("id").where("snapshot_id", "=", snapshot.id),
         ),
-      )
-      .where((eb) =>
-        eb.not(
-          eb.exists(
-            eb.selectFrom("review_items").select("id").where("snapshot_id", "=", snapshotId),
-          ),
+      ),
+    )
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb.selectFrom("review_items").select("id").where("snapshot_id", "=", snapshot.id),
         ),
-      )
-      .execute();
-    await trx
-      .updateTable("snapshots")
-      .set({ extracted_at: new Date() })
-      .where("id", "=", snapshotId)
-      .execute();
-    await recordUsage(
-      trx,
-      "extraction",
-      { source_id: snapshot.source_id, snapshot_id: snapshotId },
-      usage,
-    );
-  });
+      ),
+    )
+    .execute();
 }
 
 const collegeAndCohort = (p: { college_id: number; cohort: number }) =>

@@ -146,12 +146,6 @@
       "ListingResult": {
         "type": "object",
         "properties": {
-          "new_count": {
-            "type": "integer",
-            "minimum": -2147483648,
-            "maximum": 2147483647,
-            "description": "这次交的条目里新的有几条"
-          },
           "pending": {
             "type": "array",
             "items": {
@@ -160,7 +154,6 @@
           }
         },
         "required": [
-          "new_count",
           "pending"
         ]
       },
@@ -192,7 +185,7 @@
               "screen",
               "fetch"
             ],
-            "description": "screen：还没初筛；fetch：要抓正文，初筛通过、最新一份快照还没抽取的，或者项目还没截止、这一轮还没抓过的"
+            "description": "screen：还没初筛；fetch：要抓正文，初筛通过、还没抓过的，或者项目还没截止、这一轮还没抓过的"
           }
         },
         "required": [
@@ -335,23 +328,182 @@
               "maximum": 2147483647
             },
             "description": "还没上传文件的附件序号"
-          },
-          "extraction": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExtractionContext"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "不为空就要抽取：对照这些学院和项目，交到 /crawler/snapshots/{id}/extraction"
           }
         },
         "required": [
           "snapshot_id",
-          "missing_files",
-          "extraction"
+          "missing_files"
+        ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "properties": {
+          "fetched_at": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8640000000000
+          },
+          "html": {
+            "type": "string",
+            "maxLength": 10485760
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2097152
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInfo"
+            },
+            "maxItems": 50
+          },
+          "usage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "maxItems": 5000,
+            "description": "读图片的模型调用"
+          }
+        },
+        "required": [
+          "fetched_at",
+          "html",
+          "text",
+          "attachments",
+          "usage"
+        ],
+        "additionalProperties": false
+      },
+      "AttachmentInfo": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ReadAttachment"
+          },
+          {
+            "$ref": "#/components/schemas/UnreadAttachment"
+          }
+        ]
+      },
+      "ReadAttachment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "format": "uri"
+          },
+          "content_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2097152
+          },
+          "read_from_pictures": {
+            "type": "boolean",
+            "description": "文字里有 LLM 从图片或扫描页读出来的部分"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "content_type",
+          "text",
+          "read_from_pictures"
+        ],
+        "additionalProperties": false
+      },
+      "UnreadAttachment": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "format": "uri"
+          },
+          "content_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "failure": {
+            "$ref": "#/components/schemas/AttachmentFailureKind"
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "具体原因，比如 HTTP 403"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "content_type",
+          "failure"
+        ],
+        "additionalProperties": false
+      },
+      "AttachmentFailureKind": {
+        "type": "string",
+        "enum": [
+          "download_failed",
+          "too_large",
+          "unreadable"
+        ],
+        "description": "download_failed：没下载成，比如超时、HTTP 403、返回的是网页；too_large：超过 10MB；unreadable：文件读不出来，文件照样上传"
+      },
+      "ExtractionTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "snapshot_id": {
+            "type": "integer",
+            "minimum": -2147483648,
+            "maximum": 2147483647
+          },
+          "title": {
+            "type": "string",
+            "description": "通知的标题"
+          },
+          "html": {
+            "type": "string",
+            "description": "正文；为空是通知就是一个文件"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentInfo"
+            }
+          },
+          "context": {
+            "$ref": "#/components/schemas/ExtractionContext"
+          }
+        },
+        "required": [
+          "id",
+          "snapshot_id",
+          "title",
+          "html",
+          "attachments",
+          "context"
         ]
       },
       "ExtractionContext": {
@@ -547,128 +699,6 @@
           "month"
         ],
         "additionalProperties": false
-      },
-      "Snapshot": {
-        "type": "object",
-        "properties": {
-          "fetched_at": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 8640000000000
-          },
-          "html": {
-            "type": "string",
-            "maxLength": 10485760
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 2097152
-          },
-          "attachments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AttachmentInfo"
-            },
-            "maxItems": 50
-          }
-        },
-        "required": [
-          "fetched_at",
-          "html",
-          "text",
-          "attachments"
-        ],
-        "additionalProperties": false
-      },
-      "AttachmentInfo": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/ReadAttachment"
-          },
-          {
-            "$ref": "#/components/schemas/UnreadAttachment"
-          }
-        ]
-      },
-      "ReadAttachment": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "url": {
-            "type": "string",
-            "maxLength": 2000,
-            "format": "uri"
-          },
-          "content_type": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "text": {
-            "type": "string",
-            "maxLength": 2097152
-          },
-          "read_from_pictures": {
-            "type": "boolean",
-            "description": "文字里有 LLM 从图片或扫描页读出来的部分"
-          }
-        },
-        "required": [
-          "name",
-          "url",
-          "content_type",
-          "text",
-          "read_from_pictures"
-        ],
-        "additionalProperties": false
-      },
-      "UnreadAttachment": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "url": {
-            "type": "string",
-            "maxLength": 2000,
-            "format": "uri"
-          },
-          "content_type": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "failure": {
-            "$ref": "#/components/schemas/AttachmentFailureKind"
-          },
-          "detail": {
-            "type": "string",
-            "maxLength": 1000,
-            "description": "具体原因，比如 HTTP 403"
-          }
-        },
-        "required": [
-          "name",
-          "url",
-          "content_type",
-          "failure"
-        ],
-        "additionalProperties": false
-      },
-      "AttachmentFailureKind": {
-        "type": "string",
-        "enum": [
-          "download_failed",
-          "too_large",
-          "unreadable"
-        ],
-        "description": "download_failed：没下载成，比如超时、HTTP 403、返回的是网页；too_large：超过 10MB；unreadable：文件读不出来，文件照样上传"
       },
       "Extraction": {
         "type": "object",
@@ -1343,6 +1373,30 @@
         ],
         "additionalProperties": false
       },
+      "FailedExtraction": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "原因"
+          },
+          "usage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Usage"
+            },
+            "maxItems": 5000
+          }
+        },
+        "required": [
+          "error",
+          "usage"
+        ],
+        "additionalProperties": false,
+        "description": "没抽取成；下一轮开始后再领"
+      },
       "Run": {
         "type": "object",
         "properties": {
@@ -1374,17 +1428,6 @@
             "minimum": 0,
             "maximum": 2147483647
           },
-          "new_count": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2147483647
-          },
-          "useful_count": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 2147483647,
-            "description": "新通知里抽取出项目的"
-          },
           "notice_failures": {
             "type": "array",
             "items": {
@@ -1414,7 +1457,7 @@
               "$ref": "#/components/schemas/RunUsage"
             },
             "maxItems": 5000,
-            "description": "没随初筛或抽取交上来的模型调用：中途失败的，读了图片却不用再抽取的"
+            "description": "没随初筛或快照交上来的模型调用：中途失败的"
           }
         },
         "required": [
@@ -1422,8 +1465,6 @@
           "started_at",
           "finished_at",
           "listed",
-          "new_count",
-          "useful_count",
           "notice_failures",
           "usage"
         ],
@@ -1752,7 +1793,7 @@
         },
         "responses": {
           "200": {
-            "description": "快照的编号、还缺的附件文件，要抽取时附上对照",
+            "description": "快照的编号、还缺的附件文件",
             "content": {
               "application/json": {
                 "schema": {
@@ -1859,11 +1900,110 @@
             }
           }
         }
+      },
+      "get": {
+        "summary": "取一个附件的文件",
+        "security": [
+          {
+            "crawlerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": -2147483648,
+              "maximum": 2147483647
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "required": true,
+            "name": "position",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "附件的文件",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "抓取节点令牌无效或已作废",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "附件不存在，或没有保存文件",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
-    "/crawler/snapshots/{id}/extraction": {
+    "/crawler/extractions": {
       "post": {
-        "summary": "交抽取的结果",
+        "summary": "领一份要抽取的快照",
+        "description": "按进队的先后；同一所学校一次只发一份，交了结果才发下一份",
+        "security": [
+          {
+            "crawlerToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "要抽取的快照和抽取要对照的学院、项目",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractionTask"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "现在没有"
+          },
+          "401": {
+            "description": "抓取节点令牌无效或已作废",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/crawler/extractions/{id}": {
+      "put": {
+        "summary": "交抽取的结果，或者没抽取成的原因",
         "description": "网站按总体设计 §8.3 检查、§8.4 归并；过不了检查的进审核页。重复交只算第一次",
         "security": [
           {
@@ -1886,7 +2026,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Extraction"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Extraction"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FailedExtraction"
+                  }
+                ]
               }
             }
           }
@@ -1906,7 +2053,7 @@
             }
           },
           "404": {
-            "description": "快照不存在",
+            "description": "没有领过这次抽取",
             "content": {
               "application/json": {
                 "schema": {

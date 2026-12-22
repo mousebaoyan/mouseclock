@@ -1,4 +1,4 @@
-import { recordExtraction } from "../server/modules/ingest/extraction.ts";
+import { finishExtraction } from "../server/modules/ingest/queue.ts";
 import {
   recordListing,
   recordRun,
@@ -18,6 +18,7 @@ import {
   setLogo,
 } from "../server/modules/sources/service.ts";
 import { fakeUsers } from "../test/fake-mousehole.ts";
+import { startExtraction } from "../test/programs.ts";
 import type { z } from "zod";
 import type { SchoolInput } from "../server/modules/sources/schemas.ts";
 
@@ -277,11 +278,12 @@ for (const school of SCHOOLS) {
     for (const [n, plan] of plans.entries()) {
       const notice = pending[n];
       const { text, fields } = write(college.name, plan);
-      const snapshot = await recordSnapshot(notice.id, {
+      const { snapshot_id } = await recordSnapshot(notice.id, {
         fetched_at: new Date(),
         html: html(text),
         text,
         attachments: [],
+        usage: USAGE,
       });
       const program: ExtractedProgram = {
         college_id: collegeId,
@@ -291,7 +293,10 @@ for (const school of SCHOOLS) {
         role: "call",
         fields,
       };
-      await recordExtraction(snapshot.snapshot_id, [program], USAGE);
+      await finishExtraction(await startExtraction(snapshot_id), {
+        programs: [program],
+        usage: USAGE,
+      });
     }
 
     // The first college extends its winter camp's deadline, so that program has two versions.
@@ -317,15 +322,15 @@ for (const school of SCHOOLS) {
         [{ notice_id: notice.id, score: 0.8, screened_in: true }],
         USAGE,
       );
-      const snapshot = await recordSnapshot(notice.id, {
+      const { snapshot_id } = await recordSnapshot(notice.id, {
         fetched_at: new Date(),
         html: html(text),
         text,
         attachments: [],
+        usage: USAGE,
       });
-      await recordExtraction(
-        snapshot.snapshot_id,
-        [
+      await finishExtraction(await startExtraction(snapshot_id), {
+        programs: [
           {
             program_id: winter.id,
             college_id: collegeId,
@@ -342,8 +347,8 @@ for (const school of SCHOOLS) {
             },
           },
         ],
-        USAGE,
-      );
+        usage: USAGE,
+      });
     }
 
     // The second college's call gives its dates in a file its site wouldn't let the crawler
@@ -363,7 +368,7 @@ for (const school of SCHOOLS) {
         USAGE,
       );
       const text = `${college.name}2027年预推免招生简章\n报名时间和方式见附件。\n招生简章.pdf`;
-      const snapshot = await recordSnapshot(notice.id, {
+      const { snapshot_id } = await recordSnapshot(notice.id, {
         fetched_at: new Date(),
         html: html(text),
         text,
@@ -376,10 +381,10 @@ for (const school of SCHOOLS) {
             detail: "HTTP 403",
           },
         ],
+        usage: USAGE,
       });
-      await recordExtraction(
-        snapshot.snapshot_id,
-        [
+      await finishExtraction(await startExtraction(snapshot_id), {
+        programs: [
           {
             college_id: collegeId,
             cohort: 2027,
@@ -390,8 +395,8 @@ for (const school of SCHOOLS) {
             checked: ["no_deadline", "new"],
           },
         ],
-        USAGE,
-      );
+        usage: USAGE,
+      });
     }
 
     // A round a day for the last three days and an hour ago; one site has been refusing since
@@ -405,8 +410,6 @@ for (const school of SCHOOLS) {
         finished_at: new Date(started.getTime() + 40_000),
         ...(refused ? { failure: "http_status" as const, detail: "HTTP 403" } : {}),
         listed: refused ? 0 : items.length,
-        new_count: refused || ago < 3 ? 0 : items.length,
-        useful_count: refused || ago < 3 ? 0 : plans.length,
         notice_failures:
           i === 1 && ago < 1
             ? [3, 4].map((n) => ({

@@ -1,12 +1,13 @@
-"""Ask the website for work every minute and run sources and probes concurrently; on SIGTERM,
-stop asking and exit once the tasks in progress are done."""
+"""Ask the website for work every minute and run sources and probes concurrently, while extraction
+works through the snapshots waiting for it; on SIGTERM, stop asking and exit once the tasks in
+progress are done."""
 
 import asyncio
 import logging
 import os
 import signal
 import sys
-from collections.abc import Coroutine, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from contextlib import closing, suppress
 from pathlib import Path
 from typing import Annotated
@@ -15,7 +16,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, ValidationError
 
 from crawler.crawl.browser import Browser
-from crawler.crawl.contract import WorkProbe, WorkSource
+from crawler.crawl.contract import ExtractionTask, WorkProbe, WorkSource
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.listing import list_items
 from crawler.crawl.notice import ReadNotice
@@ -28,6 +29,7 @@ from crawler.extraction.check import Check
 from crawler.extraction.extract import Extract
 from crawler.extraction.pictures import ReadPicture
 from crawler.extraction.probe import ProbeConfig
+from crawler.extraction.queue import Checking, Extracting, extract_notice
 from crawler.log import JsonFormatter
 from crawler.screening.screen import Screen
 from crawler.screening.system_one import SystemOne
@@ -62,6 +64,25 @@ def load_config(environ: Mapping[str, str]) -> Config:
         raise SystemExit(1) from None
 
 
+async def _ask[T](ask: Callable[[], Awaitable[T]]) -> T | None:
+    """What the website hands out; None when asking failed, to be asked again next minute."""
+    try:
+        return await ask()
+    except (httpx.HTTPError, ValidationError) as error:
+        # By kind only: the text may carry the token (development §4). A website that no longer
+        # matches this crawler is asked again next minute, like one that's down.
+        status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+        logger.warning(
+            "Asking for work failed", extra={"error": type(error).__name__, "status": status}
+        )
+        return None
+
+
+async def _next_minute(stopping: asyncio.Event) -> None:
+    with suppress(TimeoutError):
+        await asyncio.wait_for(stopping.wait(), POLL)
+
+
 async def serve(
     website: Website,
     browser: Browser,
@@ -81,29 +102,38 @@ async def serve(
             rounds.create_task(job).add_done_callback(lambda _: running.discard(key))
 
         while True:
-            try:
-                work = await website.work()
-            except (httpx.HTTPError, ValidationError) as error:
-                # By kind only: the text may carry the token (development §4). A website that no
-                # longer matches this crawler is asked again next minute, like one that's down.
-                status = (
-                    error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
-                )
-                logger.warning(
-                    "Asking for work failed",
-                    extra={"error": type(error).__name__, "status": status},
-                )
-            else:
+            if (work := await _ask(website.work)) is not None:
                 for source in work.sources:
                     if ("source", source.id) not in running:
                         start(("source", source.id), _crawl(source, browser, website, steps))
                 for probe in work.probes:
                     if ("probe", probe.id) not in running:
                         start(("probe", probe.id), _probe(probe, browser, website, generate))
-            with suppress(TimeoutError):
-                await asyncio.wait_for(stopping.wait(), POLL)
+            await _next_minute(stopping)
             if stopping.is_set():
                 break
+
+
+async def extract_notices(
+    website: Website, extract: Extracting, check: Checking, stopping: asyncio.Event
+) -> None:
+    """Takes the notices waiting for extraction one after another; several of these run at once."""
+    while not stopping.is_set():
+        if (task := await _ask(website.next_extraction)) is None:
+            await _next_minute(stopping)
+        else:
+            # In a task of its own, so that only the extraction's own log lines carry its id.
+            await asyncio.create_task(_extract(task, website, extract, check))
+
+
+async def _extract(
+    task: ExtractionTask, website: Website, extract: Extracting, check: Checking
+) -> None:
+    try:
+        await extract_notice(task, website, extract, check)
+    except Exception:
+        # An outage of the website; it hands the notice out again once the lease runs out.
+        logger.exception("Extraction not reported")
 
 
 async def _crawl(source: WorkSource, browser: Browser, website: Website, steps: Steps) -> None:
@@ -127,7 +157,7 @@ async def _run(config: Config) -> None:
     stopping = asyncio.Event()
 
     def stop() -> None:
-        logger.info("Stopping once the rounds in progress are done")
+        logger.info("Stopping once the rounds and extractions in progress are done")
         stopping.set()
 
     asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop)
@@ -147,10 +177,14 @@ async def _run(config: Config) -> None:
                     list_items=list_items,
                     screen=Screen(system_one, config.model_concurrency),
                     read=ReadNotice(ReadPicture(llm), readings),
-                    extract=Extract(llm),
-                    check=Check(llm, second),
                 )
-                await serve(website, browser, steps, stopping, ProbeConfig(llm).generate)
+                extract, check = Extract(llm), Check(llm, second)
+                async with asyncio.TaskGroup() as tasks:
+                    tasks.create_task(
+                        serve(website, browser, steps, stopping, ProbeConfig(llm).generate)
+                    )
+                    for _ in range(config.model_concurrency):
+                        tasks.create_task(extract_notices(website, extract, check, stopping))
     finally:
         await system_one.close()
 

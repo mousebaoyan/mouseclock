@@ -29,7 +29,7 @@ class PendingNotice(BaseModel):
     step: Annotated[
         Literal["screen", "fetch"],
         Field(
-            description="screen：还没初筛；fetch：要抓正文，初筛通过、最新一份快照还没抽取的，或者项目还没截止、这一轮还没抓过的"
+            description="screen：还没初筛；fetch：要抓正文，初筛通过、还没抓过的，或者项目还没截止、这一轮还没抓过的"
         ),
     ]
 
@@ -64,6 +64,32 @@ class Usage(BaseModel):
 
 
 type MissingFile = Annotated[int, Field(ge=-2147483648, le=2147483647)]
+
+
+class SnapshotResult(BaseModel):
+    snapshot_id: Annotated[int, Field(ge=-2147483648, le=2147483647)]
+    missing_files: Annotated[list[MissingFile], Field(description="还没上传文件的附件序号")]
+
+
+class ReadAttachment(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=500, min_length=1)]
+    url: Annotated[str, Field(max_length=2000)]
+    content_type: Annotated[str, Field(max_length=200, min_length=1)]
+    text: Annotated[str, Field(max_length=2097152)]
+    read_from_pictures: Annotated[
+        bool, Field(description="文字里有 LLM 从图片或扫描页读出来的部分")
+    ]
+
+
+type AttachmentFailureKind = Annotated[
+    Literal["download_failed", "too_large", "unreadable"],
+    Field(
+        description="download_failed：没下载成，比如超时、HTTP 403、返回的是网页；too_large：超过 10MB；unreadable：文件读不出来，文件照样上传"
+    ),
+]
 
 
 class CollegeRef(BaseModel):
@@ -106,27 +132,6 @@ class TimeToMonth(BaseModel):
     ] = None
 
 
-class ReadAttachment(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    name: Annotated[str, Field(max_length=500, min_length=1)]
-    url: Annotated[str, Field(max_length=2000)]
-    content_type: Annotated[str, Field(max_length=200, min_length=1)]
-    text: Annotated[str, Field(max_length=2097152)]
-    read_from_pictures: Annotated[
-        bool, Field(description="文字里有 LLM 从图片或扫描页读出来的部分")
-    ]
-
-
-type AttachmentFailureKind = Annotated[
-    Literal["download_failed", "too_large", "unreadable"],
-    Field(
-        description="download_failed：没下载成，比如超时、HTTP 403、返回的是网页；too_large：超过 10MB；unreadable：文件读不出来，文件照样上传"
-    ),
-]
-
-
 type ValueItem = Annotated[str, Field(max_length=500, min_length=1)]
 
 
@@ -147,6 +152,14 @@ class UnresolvedDate(BaseModel):
     field: Literal["apply.start", "apply.end", "event.start", "event.end", "dates"]
     text: Annotated[str, Field(max_length=2000, min_length=1)]
     evidence: Annotated[list[Evidence], Field(max_length=20, min_length=1)]
+
+
+class FailedExtraction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    error: Annotated[str, Field(description="原因", max_length=1000, min_length=1)]
+    usage: Annotated[list[Usage], Field(max_length=5000)]
 
 
 type Failure = Annotated[
@@ -222,9 +235,6 @@ class Error(BaseModel):
 
 
 class ListingResult(BaseModel):
-    new_count: Annotated[
-        int, Field(description="这次交的条目里新的有几条", ge=-2147483648, le=2147483647)
-    ]
     pending: list[PendingNotice]
 
 
@@ -243,9 +253,6 @@ class Screening(BaseModel):
     usage: Annotated[list[Usage], Field(max_length=5000)]
 
 
-type TimeValue = TimeToMinute | TimeToDay | TimeToMonth
-
-
 class UnreadAttachment(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -257,6 +264,9 @@ class UnreadAttachment(BaseModel):
     detail: Annotated[str | None, Field(description="具体原因，比如 HTTP 403", max_length=1000)] = (
         None
     )
+
+
+type TimeValue = TimeToMinute | TimeToDay | TimeToMonth
 
 
 class ApplyUrl(BaseModel):
@@ -425,8 +435,6 @@ class Run(BaseModel):
         None
     )
     listed: Annotated[int, Field(ge=0, le=2147483647)]
-    new_count: Annotated[int, Field(ge=0, le=2147483647)]
-    useful_count: Annotated[int, Field(description="新通知里抽取出项目的", ge=0, le=2147483647)]
     notice_failures: Annotated[list[NoticeFailure], Field(max_length=5000)]
     attachment_failures: Annotated[
         list[AttachmentFailure] | None,
@@ -441,16 +449,16 @@ class Run(BaseModel):
     ] = 0
     usage: Annotated[
         list[RunUsage],
-        Field(
-            description="没随初筛或抽取交上来的模型调用：中途失败的，读了图片却不用再抽取的",
-            max_length=5000,
-        ),
+        Field(description="没随初筛或快照交上来的模型调用：中途失败的", max_length=5000),
     ]
 
 
 class Work(BaseModel):
     sources: list[WorkSource]
     probes: list[WorkProbe]
+
+
+type AttachmentInfo = ReadAttachment | UnreadAttachment
 
 
 class ApplyValue(BaseModel):
@@ -460,9 +468,6 @@ class ApplyValue(BaseModel):
     start: TimeValue | None = None
     end: TimeValue | None = None
     rolling: Annotated[Literal[True] | None, Field(description="额满即止、先到先审")] = None
-
-
-type AttachmentInfo = ReadAttachment | UnreadAttachment
 
 
 class Apply(BaseModel):
@@ -528,15 +533,6 @@ class ExtractedFields(BaseModel):
     contacts: Contacts | None = None
 
 
-class ProgramCandidate(BaseModel):
-    id: Annotated[int, Field(ge=-2147483648, le=2147483647)]
-    college_id: Annotated[int, Field(ge=-2147483648, le=2147483647)]
-    cohort: Annotated[int, Field(ge=-2147483648, le=2147483647)]
-    kind: Literal["winter_camp", "summer_camp", "pre_recommendation", "september_round"]
-    name: str
-    apply: ApplyValue | None
-
-
 class Snapshot(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -545,6 +541,16 @@ class Snapshot(BaseModel):
     html: Annotated[str, Field(max_length=10485760)]
     text: Annotated[str, Field(max_length=2097152)]
     attachments: Annotated[list[AttachmentInfo], Field(max_length=50)]
+    usage: Annotated[list[Usage], Field(description="读图片的模型调用", max_length=5000)]
+
+
+class ProgramCandidate(BaseModel):
+    id: Annotated[int, Field(ge=-2147483648, le=2147483647)]
+    college_id: Annotated[int, Field(ge=-2147483648, le=2147483647)]
+    cohort: Annotated[int, Field(ge=-2147483648, le=2147483647)]
+    kind: Literal["winter_camp", "summer_camp", "pre_recommendation", "september_round"]
+    name: str
+    apply: ApplyValue | None
 
 
 class ExtractedProgram(BaseModel):
@@ -587,12 +593,10 @@ class Extraction(BaseModel):
     usage: Annotated[list[Usage], Field(max_length=5000)]
 
 
-class SnapshotResult(BaseModel):
+class ExtractionTask(BaseModel):
+    id: Annotated[int, Field(ge=-2147483648, le=2147483647)]
     snapshot_id: Annotated[int, Field(ge=-2147483648, le=2147483647)]
-    missing_files: Annotated[list[MissingFile], Field(description="还没上传文件的附件序号")]
-    extraction: Annotated[
-        ExtractionContext | None,
-        Field(
-            description="不为空就要抽取：对照这些学院和项目，交到 /crawler/snapshots/{id}/extraction"
-        ),
-    ]
+    title: Annotated[str, Field(description="通知的标题")]
+    html: Annotated[str, Field(description="正文；为空是通知就是一个文件")]
+    attachments: list[AttachmentInfo]
+    context: ExtractionContext

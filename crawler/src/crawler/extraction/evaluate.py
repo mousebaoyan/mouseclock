@@ -14,10 +14,10 @@ from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
 from crawler.crawl.contract import ExtractionContext
 from crawler.crawl.fetch import Fetcher, FetchError
-from crawler.crawl.rounds import NoticePage, StepError
+from crawler.errors import StepError
 from crawler.extraction.chat import API_URL, MODEL, Chat, Completion
 from crawler.extraction.diagnostics import date_coverage
-from crawler.extraction.extract import Extract
+from crawler.extraction.extract import Extract, NoticeText
 from crawler.extraction.metrics import Evaluation
 from crawler.extraction.pages import Page, PageError, read_page
 from crawler.extraction.schema import Extraction, Notice, Program
@@ -266,7 +266,7 @@ async def evaluate(options: Options) -> int:
                 try:
                     programs = await Extract(Replay(calls, notice.url))(
                         notice.title,
-                        NoticePage("", page.text, hyperlinks=page.hyperlinks, attachments=[]),
+                        NoticeText(page.text, hyperlinks=page.hyperlinks, attachments=[]),
                         context,
                         [],
                     )

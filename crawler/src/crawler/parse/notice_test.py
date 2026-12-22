@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from crawler.parse import ParseError
-from crawler.parse.notice import AttachmentLink, parse_notice
+from crawler.parse.notice import AttachmentLink, parse_notice, read_body
 
 FIXTURES = Path(__file__).parent / "fixtures" / "notice"
 URL = "https://example.edu.cn/info/1001/101.htm"
@@ -137,6 +137,8 @@ def test_site_system_templates_keep_the_body_and_its_attachments_in_order(
     notice = parse_notice((FIXTURES / f"{name}.html").read_bytes(), URL, None)
     assert notice.text == text
     assert notice.attachments == [AttachmentLink(*attachment) for attachment in attachments]
+    # Extraction reads the words again from the HTML kept.
+    assert read_body(notice.html)[0] == text
 
 
 @pytest.mark.parametrize(
@@ -228,7 +230,9 @@ def test_links_keep_where_their_words_are_and_resolve_against_the_final_address(
     )
     notice = parse_notice(page.encode("gbk"), "https://example.edu.cn/info/1001/101.htm", None)
     assert notice.text == "请在报名系统填报\uff0c或发邮件至yz@example.edu.cn。打印"
-    assert [(notice.text[link.start : link.end], link.href) for link in notice.hyperlinks] == [
+    text, hyperlinks = read_body(notice.html)
+    assert text == notice.text
+    assert [(text[link.start : link.end], link.href) for link in hyperlinks] == [
         ("报名系统", "https://example.edu.cn/info/apply/"),
         ("yz@example.edu.cn", "mailto:yz@example.edu.cn"),
     ]
@@ -246,7 +250,8 @@ def test_links_too_broken_to_read_are_skipped_and_the_rest_kept() -> None:
         AttachmentLink("简章.pdf", "https://example.edu.cn/files/b.pdf"),
         AttachmentLink("报名表.doc", "https://example.edu.cn/files/c.doc"),
     ]
-    assert [link.href for link in notice.hyperlinks] == ["https://example.edu.cn/files/b.pdf"]
+    _, hyperlinks = read_body(notice.html)
+    assert [link.href for link in hyperlinks] == ["https://example.edu.cn/files/b.pdf"]
 
 
 @pytest.mark.parametrize(

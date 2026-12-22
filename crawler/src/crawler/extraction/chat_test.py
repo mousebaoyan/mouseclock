@@ -7,7 +7,7 @@ import httpx
 import pytest
 from pydantic import JsonValue
 
-from crawler.crawl.rounds import StepError
+from crawler.errors import StepError
 from crawler.extraction.chat import Chat, Completion, make_request
 
 

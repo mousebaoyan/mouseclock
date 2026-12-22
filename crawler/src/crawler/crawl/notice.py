@@ -3,11 +3,13 @@ import logging
 import mimetypes
 import re
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from crawler.crawl.browser import PageSession
 from crawler.crawl.contract import (
     AttachmentFailureKind,
+    AttachmentInfo,
     Failure,
     PendingNotice,
     ReadAttachment,
@@ -17,7 +19,7 @@ from crawler.crawl.contract import (
 )
 from crawler.crawl.fetch import FetchError, Response
 from crawler.crawl.readings import Readings
-from crawler.crawl.rounds import Attachment, NoticePage, StepError
+from crawler.errors import StepError
 from crawler.parse import ParseError
 from crawler.parse.files import file_parts
 from crawler.parse.image import Picture
@@ -41,6 +43,22 @@ _FETCH_FAILURES: dict[Failure, str] = {
     "too_many_redirects": "重定向次数过多",
 }
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Attachment:
+    info: AttachmentInfo
+    # None when the file couldn't be downloaded; the snapshot lists it all the same.
+    data: bytes | None
+
+
+@dataclass(frozen=True)
+class NoticePage:
+    html: str
+    # The words of the notice; extraction quotes them, so they are what the reader sees.
+    text: str
+    # In the order they appear; evidence refers to them by position.
+    attachments: list[Attachment]
 
 
 class ReadNotice:
@@ -71,7 +89,7 @@ class ReadNotice:
             names = [file_name(response.url), file_name(url)]
             suffix = next(PurePosixPath(n).suffix for n in names if FILE_NAME.search(n))
             link = AttachmentLink(pending.title[: 500 - len(suffix)] + suffix, url)
-            return NoticePage("", "", (), [await self._read(link, response.body, usage)])
+            return NoticePage("", "", [await self._read(link, response.body, usage)])
         if file:
             # Named like a file but a page, such as a viewer: opened as any other, which a source
             # needing a browser renders.
@@ -93,7 +111,7 @@ class ReadNotice:
             await self._attachment(pages, link, response.url, usage)
             for link in notice.attachments[:MAX_ATTACHMENTS]
         ]
-        return NoticePage(notice.html, notice.text, notice.hyperlinks, attachments)
+        return NoticePage(notice.html, notice.text, attachments)
 
     # Listed whatever happens to the file, so the positions evidence refers to stay put; one not
     # read says why, and a broken file is kept all the same (design §7.4).

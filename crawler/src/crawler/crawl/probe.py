@@ -7,8 +7,8 @@ from pydantic import ValidationError
 from crawler.crawl.browser import Browser
 from crawler.crawl.contract import ProbeReport, Usage, WorkProbe
 from crawler.crawl.fetch import FetchError
-from crawler.crawl.rounds import StepError
 from crawler.crawl.website import Website
+from crawler.errors import StepError
 from crawler.log import current_probe
 from crawler.parse import ParseError
 from crawler.parse.listing import ListConfig, parse_listing

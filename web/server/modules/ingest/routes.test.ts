@@ -1,9 +1,11 @@
 import { testClient } from "hono/testing";
 import { beforeAll, expect, test } from "vitest";
+import { startExtraction } from "../../../test/programs.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import type { AttachmentFailureKind } from "../programs/schemas.ts";
 import type { ExtractedProgram } from "./schemas.ts";
+import { finishExtraction } from "./queue.ts";
 import { storeAttachmentFile, takeWork } from "./service.ts";
 import { createCrawlerToken } from "./tokens.ts";
 
@@ -56,6 +58,7 @@ async function snapshot(noticeId: number, attachmentText?: string, readFromPictu
         fetched_at: 1780000000,
         html: "<p>正文</p>",
         text: "正文",
+        usage: [],
         attachments:
           attachmentText === undefined
             ? []
@@ -93,8 +96,6 @@ test("a due source is handed out once until its round is reported, its failed ca
     started_at: now - 60,
     finished_at: now,
     listed: 0,
-    new_count: 0,
-    useful_count: 0,
     notice_failures: [],
     usage: [
       { purpose: "screening" as const, model: "SemIf", input_tokens: 30, output_tokens: 1 },
@@ -134,6 +135,41 @@ test("a due source is handed out once until its round is reported, its failed ca
   expect(await handedOut()).toMatchObject([{ backfill: false }]);
 });
 
+test("what a round cut short found counts for the next one reported", async () => {
+  const source = await newSource("cut.edu.cn");
+  const now = Math.floor(Date.now() / 1000);
+  const report = async (startedAt: number, failure?: "timeout") => {
+    const json = {
+      source_id: source.id,
+      started_at: startedAt,
+      finished_at: startedAt + 30,
+      ...(failure && { failure }),
+      listed: 0,
+      notice_failures: [],
+      usage: [],
+    };
+    expect((await api.runs.$post({ json }, crawler)).status).toBe(204);
+  };
+  await list(source.id, [{ url: "https://cut.edu.cn/1.htm", title: "夏令营通知" }]);
+  await report(now - 120, "timeout");
+  await list(source.id, [{ url: "https://cut.edu.cn/2.htm", title: "推免通知" }]);
+  await report(now - 60);
+  await report(now);
+  const runs = await db
+    .selectFrom("crawl_runs")
+    .select((eb) => [
+      eb
+        .selectFrom("notices")
+        .select((n) => n.fn.countAll<number>().as("found"))
+        .whereRef("notices.run_id", "=", "crawl_runs.id")
+        .as("found"),
+    ])
+    .where("source_id", "=", source.id)
+    .orderBy("started_at")
+    .execute();
+  expect(runs.map((run) => run.found)).toEqual([0, 2, 0]);
+});
+
 test("a round that couldn't read its list leaves reading back to the next", async () => {
   const source = await newSource("back.edu.cn");
   const handedOut = async () => (await work()).sources.filter((s) => s.id === source.id);
@@ -145,8 +181,6 @@ test("a round that couldn't read its list leaves reading back to the next", asyn
       finished_at: startedAt + 30,
       ...(failure && { failure, detail: "500" }),
       listed: 0,
-      new_count: 0,
-      useful_count: 0,
       notice_failures: [],
       usage: [],
     };
@@ -234,10 +268,10 @@ test("listing again finds nothing new and hands back what is unfinished", async 
     { url: "https://b.edu.cn/1.htm", title: "夏令营通知", published_on: "2026-05-19" },
     { url: "https://b.edu.cn/2.htm", title: "运动会通知" },
   ];
-  expect(await list(source.id, items)).toMatchObject({
-    new_count: 2,
-    pending: [{ step: "screen" }, { step: "screen" }],
-  });
+  expect((await list(source.id, items)).pending).toMatchObject([
+    { step: "screen" },
+    { step: "screen" },
+  ]);
   const { pending } = await list(source.id, items);
   const [camp, games] = pending;
   expect(pending).toHaveLength(2);
@@ -256,25 +290,10 @@ test("listing again finds nothing new and hands back what is unfinished", async 
     crawler,
   );
   expect(screening.status).toBe(204);
-  expect(await list(source.id, items)).toEqual({
-    new_count: 0,
-    pending: [{ ...camp, step: "fetch" }],
-  });
+  expect(await list(source.id, items)).toEqual({ pending: [{ ...camp, step: "fetch" }] });
 
-  expect(await snapshot(camp.id)).toMatchObject({ extraction: { published_on: "2026-05-19" } });
-  await db
-    .updateTable("snapshots")
-    .set({ extracted_at: new Date() })
-    .where("notice_id", "=", camp.id)
-    .execute();
-  expect(await list(source.id, items)).toEqual({ new_count: 0, pending: [] });
-
-  // The page changed and extracting it failed: unfinished, though the earlier one was extracted.
-  expect(await snapshot(camp.id, "新表")).toMatchObject({ extraction: {} });
-  expect(await list(source.id, items)).toEqual({
-    new_count: 0,
-    pending: [{ ...camp, step: "fetch" }],
-  });
+  await snapshot(camp.id);
+  expect(await list(source.id, items)).toEqual({ pending: [] });
 });
 
 test("a renamed notice takes the new name, screened again if screening kept it out", async () => {
@@ -299,7 +318,6 @@ test("a renamed notice takes the new name, screened again if screening kept it o
   );
   expect(screening.status).toBe(204);
   expect(await list(source.id, items)).toEqual({
-    new_count: 0,
     pending: [{ ...kept, step: "fetch" }],
   });
 
@@ -308,7 +326,6 @@ test("a renamed notice takes the new name, screened again if screening kept it o
     { ...items[1], title: "推免生报名通知" },
   ];
   expect(await list(source.id, renamed)).toEqual({
-    new_count: 0,
     pending: [
       { ...out, title: renamed[0].title, step: "screen" },
       { ...kept, title: renamed[1].title, step: "fetch" },
@@ -323,14 +340,17 @@ test("a page listed over http one day and https the next is one notice", async (
   ]);
   expect(
     await list(source.id, [{ url: "https://scheme.edu.cn/1.htm", title: "推免通知（更新）" }]),
-  ).toEqual({ new_count: 0, pending: [{ ...pending[0], title: "推免通知（更新）" }] });
+  ).toEqual({ pending: [{ ...pending[0], title: "推免通知（更新）" }] });
 
   // Listed both ways at once, the first is the one.
   const both = await list(source.id, [
     { url: "https://scheme.edu.cn/2.htm", title: "夏令营通知" },
     { url: "http://scheme.edu.cn/2.htm", title: "夏令营通知" },
   ]);
-  expect(both.new_count).toBe(1);
+  expect(both.pending.map((notice) => notice.url)).toEqual([
+    "http://scheme.edu.cn/1.htm",
+    "https://scheme.edu.cn/2.htm",
+  ]);
 });
 
 test("a listing hands back the earliest published first, though a page shows the latest first", async () => {
@@ -356,7 +376,7 @@ test("the same words make no new snapshot, changed attachment text or its readin
   const noticeId = pending[0].id;
 
   const first = await snapshot(noticeId, "表");
-  expect(first).toMatchObject({ missing_files: [0], extraction: { colleges: [{}] } });
+  expect(first).toMatchObject({ missing_files: [0] });
   expect(await snapshot(noticeId, "表")).toEqual(first);
   const changed = await snapshot(noticeId, "新表");
   expect(changed.snapshot_id).not.toBe(first.snapshot_id);
@@ -392,7 +412,7 @@ test("an attachment not read says why, and a snapshot is new when that changes",
     const res = await api.notices[":id"].snapshot.$post(
       {
         param: { id: String(noticeId) },
-        json: { fetched_at: 1780000000, html: "<p>正文</p>", text: "正文", attachments },
+        json: { fetched_at: 1780000000, html: "<p>正文</p>", text: "正文", attachments, usage: [] },
       },
       crawler,
     );
@@ -432,7 +452,7 @@ test("an attachment not read says why, and a snapshot is new when that changes",
   expect(swapped.snapshot_id).not.toBe(both.snapshot_id);
 });
 
-test("a file read before keeps its reading while it won't download, once extracted", async () => {
+test("a file read before keeps its reading while it won't download", async () => {
   const source = await newSource("flaky.edu.cn");
   const { pending } = await list(source.id, [
     { url: "https://flaky.edu.cn/1.htm", title: "推免通知" },
@@ -451,6 +471,7 @@ test("a file read before keeps its reading while it won't download, once extract
           html: "<p>正文</p>",
           text: "正文",
           attachments: [{ name: "细则.png", url, content_type: "image/png", ...outcome }],
+          usage: [],
         },
       },
       crawler,
@@ -461,29 +482,25 @@ test("a file read before keeps its reading while it won't download, once extract
   const read = { text: "9月11日截止", read_from_pictures: true };
   const timeout = { failure: "download_failed" as const, detail: "请求超时" };
 
-  const first = await post("https://flaky.edu.cn/a.png", read);
-  // Not extracted yet: extracting now would see the page without the file.
   const unread = await post("https://flaky.edu.cn/a.png", timeout);
-  expect(unread.snapshot_id).not.toBe(first.snapshot_id);
-  const again = await post("https://flaky.edu.cn/a.png", read);
-  expect(again.snapshot_id).not.toBe(unread.snapshot_id);
-  await db
-    .updateTable("snapshots")
-    .set({ extracted_at: new Date() })
-    .where("id", "=", again.snapshot_id)
-    .execute();
-  const kept = { snapshot_id: again.snapshot_id, extraction: null };
-  expect(await post("https://flaky.edu.cn/a.png", timeout)).toMatchObject(kept);
+  const first = await post("https://flaky.edu.cn/a.png", read);
+  expect(first.snapshot_id).not.toBe(unread.snapshot_id);
+  expect(await post("https://flaky.edu.cn/a.png", timeout)).toEqual(first);
   // Over http, not https, it is the same file.
-  expect(await post("http://flaky.edu.cn/a.png", read)).toMatchObject(kept);
+  expect(await post("http://flaky.edu.cn/a.png", read)).toEqual(first);
 });
 
 async function extract(snapshotId: number, programs: ExtractedProgram[]) {
-  const res = await api.snapshots[":id"].extraction.$post(
-    { param: { id: String(snapshotId) }, json: { programs, usage: [] } },
-    crawler,
-  );
-  expect(res.status).toBe(204);
+  await finishExtraction(await startExtraction(snapshotId), { programs, usage: [] });
+}
+
+async function collegeOf(sourceId: number) {
+  const source = await db
+    .selectFrom("sources")
+    .select("college_id")
+    .where("id", "=", sourceId)
+    .executeTakeFirstOrThrow();
+  return source.college_id;
 }
 
 test("files stay with snapshots programs came from or that went to review, not the rest", async () => {
@@ -501,6 +518,7 @@ test("files stay with snapshots programs came from or that went to review, not t
           fetched_at: 1780000000,
           html: "<p>正文</p>",
           text: "正文",
+          usage: [],
           attachments: [
             {
               name: "简章.pdf",
@@ -533,10 +551,9 @@ test("files stay with snapshots programs came from or that went to review, not t
     snapshots.push(posted);
   }
   const [called, unplaced, about] = snapshots;
-  if (!called.extraction) throw new Error("no extraction asked for");
   const deadline = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
   const program: ExtractedProgram = {
-    college_id: called.extraction.colleges[0].id,
+    college_id: await collegeOf(source.id),
     cohort: Number(deadline.slice(0, 4)) + 1,
     kind: "summer_camp",
     name: "夏令营",
@@ -575,7 +592,7 @@ test("files stay with snapshots programs came from or that went to review, not t
   // Extracted again finding nothing, a snapshot keeps the files its versions stand on.
   await db
     .updateTable("snapshots")
-    .set({ extracted_at: null })
+    .set({ queued_at: new Date() })
     .where("id", "=", called.snapshot_id)
     .execute();
   await extract(called.snapshot_id, []);
@@ -595,8 +612,6 @@ test("a round's attachments not read are kept with it, none when it lists none",
     source_id: source.id,
     finished_at: now,
     listed: 1,
-    new_count: 1,
-    useful_count: 0,
     notice_failures: [],
     usage: [],
   };
@@ -651,35 +666,25 @@ test("a notice of a program still open comes back to be fetched once a day", asy
     },
     crawler,
   );
-  const { snapshot_id, extraction } = await snapshot(notice.id);
-  if (!extraction) throw new Error("no extraction asked for");
+  const { snapshot_id } = await snapshot(notice.id);
+  const collegeId = await collegeOf(source.id);
   const deadline = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
-  const extracted = await api.snapshots[":id"].extraction.$post(
+  await extract(snapshot_id, [
     {
-      param: { id: String(snapshot_id) },
-      json: {
-        programs: [
-          {
-            college_id: extraction.colleges[0].id,
-            cohort: Number(deadline.slice(0, 4)) + 1,
-            kind: "winter_camp",
-            name: "冬令营",
-            role: "call",
-            fields: {
-              apply: {
-                value: { end: { date: deadline } },
-                evidence: [{ quote: "正文" }],
-                confidence: 0.9,
-              },
-            },
-          },
-        ],
-        usage: [],
+      college_id: collegeId,
+      cohort: Number(deadline.slice(0, 4)) + 1,
+      kind: "winter_camp",
+      name: "冬令营",
+      role: "call",
+      fields: {
+        apply: {
+          value: { end: { date: deadline } },
+          evidence: [{ quote: "正文" }],
+          confidence: 0.9,
+        },
       },
     },
-    crawler,
-  );
-  expect(extracted.status).toBe(204);
+  ]);
   expect((await list(source.id, items)).pending).toEqual([]);
 
   const dayAgo = new Date(Date.now() - 25 * 3600_000);
@@ -690,7 +695,7 @@ test("a notice of a program still open comes back to be fetched once a day", asy
   await db
     .updateTable("programs")
     .set({ apply_deadline: dayAgo })
-    .where("college_id", "=", extraction.colleges[0].id)
+    .where("college_id", "=", collegeId)
     .execute();
   expect((await list(source.id, items)).pending).toEqual([]);
 });

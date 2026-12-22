@@ -70,6 +70,24 @@ export async function holdForReview(trx: Transaction<DB>, items: ReviewItem[]) {
     .execute();
 }
 
+// A snapshot extracted again: what the earlier extraction asked once, of a program it couldn't
+// place or a time of one of `programIds`, is asked anew if it still stands. Whether a program is a
+// duplicate stays to be told, and what project() asks comes and goes by itself.
+export async function dropAsked(trx: Transaction<DB>, snapshotId: number, programIds: number[]) {
+  await trx
+    .deleteFrom("review_items")
+    .where("snapshot_id", "=", snapshotId)
+    .where("reason", "not in", [...ASKED, "possible_duplicate"])
+    .where((eb) =>
+      eb.or([
+        eb("program_id", "is", null),
+        ...(programIds.length > 0 ? [eb("program_id", "in", programIds)] : []),
+      ]),
+    )
+    .where("status", "=", "pending")
+    .execute();
+}
+
 function notFound(): never {
   throw new AppError(404, "not_found", "项目不存在");
 }
@@ -126,23 +144,26 @@ export async function createProgram(
   return id;
 }
 
+// What a snapshot says of a program; extracted again, it says this instead, and what people decided
+// about the values it still gives stands.
 export async function addVersion(
   trx: Transaction<DB>,
   programId: number,
-  { fields, doubts, ...said }: Omit<Version, "id" | "number" | "published_on" | "at">,
+  { snapshot_id, fields, doubts, ...said }: Omit<Version, "id" | "number" | "published_on" | "at">,
 ) {
+  const reading = { ...said, fields: JSON.stringify(fields), doubts: JSON.stringify(doubts) };
   const { id } = await trx
     .insertInto("program_versions")
     .values({
       program_id: programId,
+      snapshot_id,
       number: sql<number>`(
         select coalesce(max(number), 0) + 1 from program_versions where program_id = ${programId}
       )`,
-      ...said,
-      fields: JSON.stringify(fields),
-      doubts: JSON.stringify(doubts),
+      ...reading,
       changes: [],
     })
+    .onConflict((oc) => oc.columns(["program_id", "snapshot_id"]).doUpdateSet(reading))
     .returning("id")
     .executeTakeFirstOrThrow();
   return id;

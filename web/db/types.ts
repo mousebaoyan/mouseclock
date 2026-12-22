@@ -113,11 +113,9 @@ export interface CrawlRuns {
   finished_at: Timestamp;
   id: Generated<number>;
   listed: number;
-  new_count: number;
   notice_failures: Generated<Json>;
   source_id: number;
   started_at: Timestamp;
-  useful_count: number;
 }
 
 export interface DeadlineReminders {
@@ -174,6 +172,14 @@ export interface EmailSettings {
   enabled: boolean;
   kind: string;
   user_id: number;
+}
+
+export interface Extractions {
+  error: string | null;
+  finished_at: Timestamp | null;
+  id: Generated<number>;
+  snapshot_id: number;
+  started_at: Timestamp;
 }
 
 export interface Feedback {
@@ -259,6 +265,7 @@ export interface Notices {
   id: Generated<number>;
   published_on: string | null;
   removed_at: Timestamp | null;
+  run_id: number | null;
   screened_in: boolean | null;
   screening_score: number | null;
   source_id: number;
@@ -340,11 +347,11 @@ export interface Sessions {
 }
 
 export interface Snapshots {
-  extracted_at: Timestamp | null;
   fetched_at: Timestamp;
   html: string;
   id: Generated<number>;
   notice_id: number;
+  queued_at: Timestamp | null;
   text: string;
 }
 
@@ -422,6 +429,7 @@ export interface DB {
   email_rules: EmailRules;
   email_settings: EmailSettings;
   emails: Emails;
+  extractions: Extractions;
   feedback: Feedback;
   follows: Follows;
   inclusion_requests: InclusionRequests;

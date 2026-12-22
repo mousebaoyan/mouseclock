@@ -2,6 +2,16 @@ import { mergeProgram } from "../server/modules/ingest/extraction.ts";
 import type { ExtractedProgram } from "../server/modules/ingest/schemas.ts";
 import { db } from "../server/platform/db.ts";
 
+// An extraction of a snapshot under way, as if the crawler had taken it from the queue.
+export async function startExtraction(snapshotId: number) {
+  const { id } = await db
+    .insertInto("extractions")
+    .values({ snapshot_id: snapshotId, started_at: new Date() })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return id;
+}
+
 let notices = 0;
 
 // A notice of the source saying `program`, added the way an extraction of it is; its quotes stand

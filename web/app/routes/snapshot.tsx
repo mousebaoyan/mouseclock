@@ -1,12 +1,15 @@
 import type { InferResponseType } from "hono/client";
+import { data, Form, useNavigation, useRouteLoaderData } from "react-router";
 import { cn } from "cn";
 import { attachmentFailureText } from "~/components/crawl";
+import { FormMessage } from "~/components/form";
 import { ExternalLink } from "~/components/icons";
 import { Page, Panel } from "~/components/page";
 import { DateTime } from "~/components/time";
-import { buttonVariants } from "~/components/ui/button";
+import { Button, buttonVariants } from "~/components/ui/button";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi } from "../api.ts";
+import type { loader as rootLoader } from "../root.tsx";
 import type { Route } from "./+types/snapshot.ts";
 
 type Snapshot = InferResponseType<ReturnType<typeof createApi>["snapshots"][":id"]["$get"], 200>;
@@ -22,9 +25,21 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   return { snapshot };
 }
 
-export default function SnapshotPage({ loaderData }: Route.ComponentProps) {
+// Has it extracted again.
+export async function action({ params, context }: Route.ActionArgs) {
+  const res = await context
+    .get(apiContext)
+    .snapshots[":id"].extraction.$post({ param: { id: params.id } });
+  if (res.status !== 204) {
+    return data({ error: (await res.json()).error.message, saved: false }, res.status);
+  }
+  return data({ error: undefined, saved: true });
+}
+
+export default function SnapshotPage({ loaderData, actionData }: Route.ComponentProps) {
   const { snapshot } = loaderData;
   const { notice } = snapshot;
+  const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
   return (
     <Page
       title={notice.title}
@@ -57,6 +72,7 @@ export default function SnapshotPage({ loaderData }: Route.ComponentProps) {
             <p className="text-[13px] leading-relaxed text-muted-foreground">
               快照仅保留原文的文字、表格和链接，不含图片与样式
             </p>
+            {me?.can.admin && <ExtractAgain result={actionData} />}
             {notice.removed && (
               <p className="mt-3 rounded-xl bg-warning/8 px-3.5 py-2.5 text-[13px] text-warning">
                 原文已被删除
@@ -99,6 +115,19 @@ export default function SnapshotPage({ loaderData }: Route.ComponentProps) {
         </aside>
       </div>
     </Page>
+  );
+}
+
+// For an admin, when what was extracted from it is wrong, or extracting it failed (design §8.2).
+function ExtractAgain({ result }: { result?: { error?: string; saved: boolean } }) {
+  const busy = useNavigation().state !== "idle";
+  return (
+    <Form method="post" preventScrollReset className="mt-3 space-y-3">
+      <Button size="sm" variant="outline" disabled={busy || result?.saved}>
+        重新抽取
+      </Button>
+      <FormMessage error={result?.error} saved={result?.saved && "已排队，抽取完成后更新项目"} />
+    </Form>
   );
 }
 

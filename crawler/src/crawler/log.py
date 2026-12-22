@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 # Each round runs in its own task, so the value stays with that round's lines.
 crawl_round: ContextVar[tuple[int, int] | None] = ContextVar("crawl_round", default=None)
 current_probe: ContextVar[int | None] = ContextVar("current_probe", default=None)
+current_extraction: ContextVar[int | None] = ContextVar("current_extraction", default=None)
 
 _RECORD_ATTRIBUTES = frozenset(vars(logging.makeLogRecord({}))) | {"message"}
 
@@ -25,6 +26,8 @@ class JsonFormatter(logging.Formatter):
             entry["source_id"], entry["started_at"] = current
         if (probe_id := current_probe.get()) is not None:
             entry["probe_id"] = probe_id
+        if (extraction_id := current_extraction.get()) is not None:
+            entry["extraction_id"] = extraction_id
         # What the call passed as `extra`.
         entry |= {
             key: value for key, value in vars(record).items() if key not in _RECORD_ATTRIBUTES
