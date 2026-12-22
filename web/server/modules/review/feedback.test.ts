@@ -277,6 +277,14 @@ test("three people finding a program wrong dispute it until an admin reviews it"
   expect((await detail()).disputed).toBe(true);
   expect((await resolve(dispute.id)).status).toBe(409);
   expect((await open()).map((d) => d.feedback.length)).toEqual([3]);
+
+  // The navigation counts what each of them finds on the review page.
+  const count = async (as: typeof admin) => {
+    const res = await api.me.$get({}, as);
+    if (res.status !== 200) throw new Error("Profile failed");
+    return (await res.json()).waiting_reviews;
+  };
+  expect([await count(admin), await count(editor), await count(member)]).toEqual([4, 3, 0]);
 });
 
 test("a deleted program's feedback waiting closes, and what was withdrawn stays so", async () => {

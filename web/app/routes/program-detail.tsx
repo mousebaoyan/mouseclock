@@ -1,24 +1,17 @@
 import type { InferResponseType } from "hono/client";
 import { useId, type ReactNode } from "react";
-import {
-  data,
-  Form,
-  Link,
-  redirect,
-  useNavigation,
-  useRouteLoaderData,
-  useSearchParams,
-} from "react-router";
+import { data, Form, Link, redirect, useRouteLoaderData, useSearchParams } from "react-router";
 import { ApplicationForm } from "~/components/application";
 import { Dropdown, menuItem } from "~/components/disclosure";
-import { Field, FormMessage } from "~/components/form";
+import { FormMessage } from "~/components/form";
 import { Ellipsis, ExternalLink } from "~/components/icons";
 import { Facts, Page, Panel } from "~/components/page";
 import { CollegeLink } from "~/components/college-link";
 import { SchoolLogo } from "~/components/school-logo";
 import { FeedbackForm, FeedbackLink, WaitingFeedback, type Feedback } from "~/components/feedback";
 import { MembersOnly } from "~/components/members-only";
-import { currentOf, type Program } from "~/components/field-input";
+import { type Program, valueOf } from "~/components/field-input";
+import { DeleteForm, MergeForm } from "~/components/program-remove";
 import { EditForm, EditLink } from "~/components/program-edit";
 import { EditHistory } from "~/components/program-history";
 import { ApplyDeadline, ApplyStart, Missing, ProgramStatus } from "~/components/program";
@@ -136,6 +129,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     if (res.status === 204) return redirect(`/programs/${params.id}#feedback`);
     return data({ intent, group: null, error: (await res.json()).error.message }, res.status);
   }
+  if (intent === "merge") {
+    const into = Number(formText(form, "into"));
+    const res = await api.programs[":id"].merge.$post({ param, json: { into } });
+    if (res.status === 204) return redirect(`/programs/${into}`);
+    return data({ intent, group: null, error: (await res.json()).error.message }, res.status);
+  }
   if (intent === "delete") {
     const json = { reason: formText(form, "reason") };
     const res = await api.programs[":id"].$delete({ param, json });
@@ -176,8 +175,18 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
     ({ parts }) => parts.length > 0 || can?.edit,
   );
   const applyValue = applyOf(program.fields);
-  const applyUrl = currentOf(program, "apply_url");
+  const applyUrl = valueOf(program.fields, "apply_url");
   const eventTime = formatWindow(windowIn(program.fields, "event"), thisYear);
+  const cancelRemoval = (
+    <Link
+      to="."
+      replace
+      preventScrollReset
+      className={buttonVariants({ variant: "outline", size: "sm" })}
+    >
+      取消
+    </Link>
+  );
   const formError = (group: string) =>
     actionData?.intent === "edit" && actionData.group === group ? actionData.error : undefined;
   const feedbackError = (group: string) =>
@@ -280,14 +289,19 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
                     </Link>
                   )}
                   {can?.admin && (
-                    <Link
-                      to="?delete"
-                      replace
-                      preventScrollReset
-                      className={cn(menuItem, "text-destructive")}
-                    >
-                      删除项目
-                    </Link>
+                    <>
+                      <Link to="?remove=merge" replace preventScrollReset className={menuItem}>
+                        合并到其他项目
+                      </Link>
+                      <Link
+                        to="?remove=delete"
+                        replace
+                        preventScrollReset
+                        className={cn(menuItem, "text-destructive")}
+                      >
+                        删除项目
+                      </Link>
+                    </>
                   )}
                 </Dropdown>
               </div>
@@ -324,8 +338,23 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
           有几个人反馈这里可能有错，请以原文为准
         </p>
       )}
-      {can?.admin && search.has("delete") && (
-        <DeleteForm error={actionData?.intent === "delete" ? actionData.error : undefined} />
+      {can?.admin && search.get("remove") === "merge" && (
+        <div className="card p-4 sm:p-5">
+          <MergeForm
+            programId={program.id}
+            cancel={cancelRemoval}
+            error={actionData?.intent === "merge" ? actionData.error : undefined}
+          />
+        </div>
+      )}
+      {can?.admin && search.get("remove") === "delete" && (
+        <div className="card p-4 sm:p-5">
+          <DeleteForm
+            programId={program.id}
+            cancel={cancelRemoval}
+            error={actionData?.intent === "delete" ? actionData.error : undefined}
+          />
+        </div>
       )}
       {editing === "program" && (
         <EditForm group="program" program={program} error={formError("program")} />
@@ -672,42 +701,5 @@ function groupValue(group: string, parts: ProgramField[], thisYear: number) {
     <List items={part.value} />
   ) : (
     show(part)
-  );
-}
-
-// For a program that shouldn't be there, such as one made from a notice that isn't about
-// admissions. The address asks for the confirmation, as for revoking someone's edits.
-function DeleteForm({ error }: { error?: string }) {
-  const busy = useNavigation().state !== "idle";
-  return (
-    <Form method="post" preventScrollReset className="card space-y-3 p-4 sm:p-5">
-      <input type="hidden" name="intent" value="delete" />
-      <p className="text-[13px] text-muted-foreground">
-        删除后项目不再显示，待审核条目一并关闭；版本、快照和修改记录保留
-      </p>
-      <Field label="删除理由">
-        <input
-          name="reason"
-          required
-          maxLength={500}
-          placeholder="例如：不属于招生通知"
-          className="field"
-        />
-      </Field>
-      <FormMessage error={error} />
-      <div className="flex gap-2">
-        <Button size="sm" variant="destructive" disabled={busy}>
-          {busy ? "正在删除…" : "确认删除"}
-        </Button>
-        <Link
-          to="."
-          replace
-          preventScrollReset
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
-          取消
-        </Link>
-      </div>
-    </Form>
   );
 }

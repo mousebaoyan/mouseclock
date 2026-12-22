@@ -32,7 +32,7 @@
 
 | 方法 | 路径 | 说明 | 权限 |
 | --- | --- | --- | --- |
-| GET | `/me` | 自己的资料：`id`、`display_name`、`avatar_url`（鼠洞上的绝对地址，没有为 `null`）、`level`、`role`、`frozen`、`muted`、`muted_until`（禁言到什么时候，没禁言或永久禁言为 `null`）、`unseen_messages`（没看过的消息条数，顶栏的铃铛用），以及 `can`：`edit`、`admin`、`owner`，按[总体设计 §6.2](design.md#62-权限) 算好，页面据此显示按钮 | 已登录，冻结了也可以 |
+| GET | `/me` | 自己的资料：`id`、`display_name`、`avatar_url`（鼠洞上的绝对地址，没有为 `null`）、`level`、`role`、`frozen`、`muted`、`muted_until`（禁言到什么时候，没禁言或永久禁言为 `null`）、`unseen_messages`（没看过的消息条数，顶栏的铃铛用）、`waiting_reviews`（审核页有几条在等，管理员的算上争议，不能审核的为 0），以及 `can`：`edit`、`admin`、`owner`，按[总体设计 §6.2](design.md#62-权限) 算好，页面据此显示按钮 | 已登录，冻结了也可以 |
 | POST | `/auth/logout` | 退出当前会话；没有登录时也返回成功 | 访客 |
 
 ## 3. 接口清单（草案）
@@ -70,11 +70,13 @@
 | | `GET /edits` | 全站最近的修改，「修改记录」页用，分页 |
 | 审核 | `GET /review-items?reason=` | 抽取拿不准的字段和归并，一次列一种，带各种的条数；L3 以上，只认网页会话 |
 | | `POST /review-items/{id}/accept`、`POST /review-items/{id}/reject` | 通过或驳回，效果见[总体设计 §12.2](design.md#122-审核)；通过时，对不上的项目要从这所学校里选好放到哪，可能重复的选出原来的那个；用不上的选择返回 400，通过后哪段时间的开始晚于结束返回 `400 reversed_window` |
+| | `POST /review-items/{id}/correct` | 在条目里直接改正：带 `{ changes }`，写法同 `PATCH /programs/{id}`，算一次人工修改，依据是这条通知的链接，同时关掉条目；没写截止的要补上截止或额满即止。L3 以上，只认网页会话 |
 | | `GET /feedback` | 待处理的反馈，先提的在前，分页，审核页用：每条带这一处现在的值和来源（`current_version`），提了以后又变过的标出来（`changed`）。L3 以上，只认网页会话 |
 | | `POST /feedback/{id}/accept`、`POST /feedback/{id}/reject` | 处理反馈（[总体设计 §12.2](design.md#122-审核)）：修改申请通过就照申请改，只说有问题的是「已改正」；驳回和「没问题」要带 `{ note }`。L3 以上，只认网页会话；处理自己提的返回 `403 own_feedback`，照申请改完哪段时间的开始晚于结束返回 `400 reversed_window` |
 | | `POST /programs/{id}/verify` | 标记已核对，L3 以上，只认网页会话 |
 | | `GET /disputes` | 有争议的项目和上次复核以后的反馈，各带现在的状态，审核页用；管理员 |
 | | `POST /disputes/{id}/resolve` | 复核这条争议，管理员，只认网页会话：带 `{ result, note }`，`result` 是改正了 `corrected` 还是确认没错 `confirmed`；这个项目待处理的反馈照它一起关掉（[总体设计 §12.3](design.md#123-争议)）。已经复核过的返回 `409 already_resolved` |
+| | `GET /programs/{id}/merge-targets`、`POST /programs/{id}/merge` | 合并到其他项目，管理员，只认网页会话：列出这所学校的别的项目；带 `{ into }` 把这个项目并进所选的，效果见[总体设计 §12.2](design.md#122-审核)，记进操作日志 |
 | | `DELETE /programs/{id}` | 删除项目，管理员，只认网页会话：带 `{ reason }`，理由必填。软删除，版本、快照和记录都留着，它待审的条目一起关掉，记进操作日志 |
 | 求收录 | `GET /inclusion-requests?status=`、`POST /inclusion-requests` | 列表、提交（[总体设计 §10.1](design.md#101-求收录)）：学院已收录的返回 `409 already_included`；有人提过、还没收录的算同求，返回那一条。列表里关注着这个学院的也算同求：`votes` 每人算一次，`mine` 是自己同求了或关注着，`following` 是关注着 |
 | | `PUT`、`DELETE /inclusion-requests/{id}/vote` | 同求、撤回；撤回只撤自己点的那一票，关注算的那一票取消关注才撤 |

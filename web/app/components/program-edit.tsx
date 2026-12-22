@@ -1,6 +1,6 @@
 import { Form, Link, useNavigation } from "react-router";
 import { placesOf } from "../../server/modules/programs/fields.ts";
-import { DatesInputs, FieldInputs, type Program } from "./field-input.tsx";
+import { DatesInputs, FieldInputs, placesNow, type Program } from "./field-input.tsx";
 import { Field, FormMessage } from "./form.tsx";
 import { Button, buttonVariants } from "./ui/button.tsx";
 
@@ -33,9 +33,9 @@ export function EditForm({
       <input type="hidden" name="intent" value="edit" />
       <input type="hidden" name="group" value={group} />
       {group === "dates" ? (
-        <DatesInputs program={program} />
+        <DatesInputs now={placesNow(program)} />
       ) : (
-        <FieldInputs fields={placesOf(group)} program={program} />
+        <FieldInputs fields={placesOf(group)} now={placesNow(program)} />
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="修改理由">

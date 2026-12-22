@@ -260,6 +260,9 @@ const Me = z
     muted: z.boolean(),
     muted_until: UnixSeconds.nullable().openapi({ description: "没禁言或永久禁言为 null" }),
     unseen_messages: Int.openapi({ description: "没看过的消息条数，顶栏的铃铛用" }),
+    waiting_reviews: Int.openapi({
+      description: "审核页有几条在等，导航用，管理员的算上争议；不能审核的为 0",
+    }),
     can: z
       .object({ edit: z.boolean(), admin: z.boolean(), owner: z.boolean() })
       .openapi({ description: "按总体设计 §6.2 算好的权限，页面据此显示按钮" }),
@@ -280,13 +283,18 @@ export const accountsRoutes = createRouter()
     async (c) => {
       const viewer = c.var.viewer;
       if (!viewer) throw new AppError(401, "login_required", "请先登录");
-      const { muted_until, ...profile } = await profileOf(viewer.id);
+      const { muted_until, waiting_reviews, open_disputes, ...profile } = await profileOf(
+        viewer.id,
+      );
       return c.json(
         {
           id: viewer.id,
           ...profile,
           muted: viewer.muted,
           muted_until: viewer.muted && muted_until ? unix(muted_until) : null,
+          waiting_reviews:
+            (can(viewer, "edit") ? waiting_reviews : 0) +
+            (can(viewer, "admin") ? open_disputes : 0),
           can: {
             edit: can(viewer, "edit"),
             admin: can(viewer, "admin"),

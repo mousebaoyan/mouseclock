@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { editChanges, fieldValue, FormError } from "./program-edit.server.ts";
+import { correctionOf, editChanges, fieldValue, FormError } from "./program-edit.server.ts";
 
 function form(...inputs: [string, string][]) {
   const data = new FormData();
@@ -13,6 +13,10 @@ const row = (was: string, label: string, start: string, end: string): [string, s
   ["start", start],
   ["end", end],
 ];
+
+function shown(field: string, value: unknown): [string, string] {
+  return ["shown", JSON.stringify({ field, value })];
+}
 
 test("a group's form asks for every place of it, cleared where it is left empty", () => {
   expect(
@@ -31,6 +35,50 @@ test("a group's form asks for every place of it, cleared where it is left empty"
 test("a field's value isn't taken from an input of the form's own with its name", () => {
   const feedback = form(["kind", "edit"], ["value:kind", "pre_recommendation"]);
   expect(fieldValue("kind", feedback)).toBe("pre_recommendation");
+});
+
+test("a correction asks for the places its form names, and the other dates when they are there", () => {
+  const end = { date: "2026-06-30" };
+  const apply: [string, string][] = [
+    ["place", "apply:start"],
+    ["place", "apply:end"],
+    ["value:apply:start", ""],
+    ["value:apply:end", "2026-06-30"],
+  ];
+  const changes = [
+    { field: "apply:start", value: null },
+    { field: "apply:end", value: end },
+  ];
+  expect(correctionOf(form(...apply))).toEqual(changes);
+  expect(correctionOf(form(...apply, ...row("", "初试", "", "2026-06-30")))).toEqual([
+    ...changes,
+    { field: "dates:初试", value: { end } },
+  ]);
+});
+
+test("a place left as the form showed it isn't sent, whatever it is by then", () => {
+  const apply = [
+    shown("apply:start", { date: "2026-06-01" }),
+    shown("apply:end", null),
+    shown("apply:rolling", null),
+  ];
+  const start: [string, string] = ["value:apply:start", "2026-06-01"];
+  const end = { field: "apply:end", value: { date: "2026-06-30" } };
+  expect(editChanges("apply", form(...apply, start, ["value:apply:end", "2026-06-30"]))).toEqual([
+    end,
+  ]);
+  expect(() => editChanges("apply", form(...apply, start))).toThrow(FormError);
+  expect(
+    editChanges(
+      "dates",
+      form(
+        shown("dates:初试", { start: { date: "2026-07-01" } }),
+        shown("dates:复试", { end: { date: "2026-07-05" } }),
+        ...row("初试", "初试", "2026-07-01", ""),
+        ...row("复试", "复试", "", "2026-07-06"),
+      ),
+    ),
+  ).toEqual([{ field: "dates:复试", value: { end: { date: "2026-07-06" } } }]);
 });
 
 test("the other dates are renamed, cleared and added by their rows", () => {

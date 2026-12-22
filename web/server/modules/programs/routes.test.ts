@@ -557,7 +557,7 @@ test("versions list their notices, what each changed and the attachments", async
   await db
     .insertInto("attachments")
     .values(
-      [0, 1].map((position) => ({
+      [0, 1, 2].map((position) => ({
         snapshot_id: snapshot,
         position,
         name: `附件${position}.pdf`,
@@ -565,9 +565,16 @@ test("versions list their notices, what each changed and the attachments", async
         content_type: "application/pdf",
         text: "",
         read_from_pictures: false,
-        ...(position === 0
-          ? { data: Buffer.from("%PDF") }
-          : { failure: "download_failed", detail: "HTTP 403" }),
+        ...[
+          { data: Buffer.from("%PDF") },
+          { failure: "download_failed", detail: "HTTP 403" },
+          // What a site names without an extension.
+          {
+            name: "640",
+            content_type: "application/octet-stream",
+            data: Buffer.from("89504e470d0a1a0a", "hex"),
+          },
+        ][position],
       })),
     )
     .execute();
@@ -593,6 +600,7 @@ test("versions list their notices, what each changed and the attachments", async
           name: "附件0.pdf",
           content_type: "application/pdf",
           size: 4,
+          picture: false,
           failure: null,
           detail: "",
         },
@@ -601,8 +609,18 @@ test("versions list their notices, what each changed and the attachments", async
           name: "附件1.pdf",
           content_type: "application/pdf",
           size: null,
+          picture: false,
           failure: "download_failed",
           detail: "HTTP 403",
+        },
+        {
+          position: 2,
+          name: "640",
+          content_type: "application/octet-stream",
+          size: 8,
+          picture: true,
+          failure: null,
+          detail: "",
         },
       ],
     },

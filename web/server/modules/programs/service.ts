@@ -317,14 +317,19 @@ export async function getProgram(id: number) {
   };
 }
 
+// How files of the pictures browsers show begin: PNG, JPEG, GIF, BMP and WebP, in hex. Sites often
+// name them without an extension, so their type says nothing.
+const PICTURES = "^(89504e470d0a1a0a|ffd8ff|47494638|424d|52494646.{8}57454250)";
+
 // A snapshot's attachments, without the files themselves.
-function attachmentsOf(snapshot: string) {
+export function attachmentsOf(snapshot: string) {
   return sql<Attachment[]>`(
     select coalesce(jsonb_agg(jsonb_build_object(
       'position', a.position,
       'name', a.name,
       'content_type', a.content_type,
       'size', octet_length(a.data),
+      'picture', coalesce(encode(substring(a.data from 1 for 12), 'hex') ~ ${PICTURES}, false),
       'failure', a.failure,
       'detail', a.detail
     ) order by a.position), '[]')

@@ -351,33 +351,48 @@ export async function resolveItem(
     .execute();
 }
 
-// A duplicate's versions go on the program kept, after its own, with what people decided about
+// A merged program's versions go on the one kept, after its own, with what people decided about
 // them and what waits on them (design §12.2). They are new to it, so what people set there is
-// asked about again where they say otherwise.
+// asked about again where they say otherwise. A snapshot is one version of a program, so of two
+// from the same one, the one kept has its own.
 export async function moveVersions(trx: Transaction<DB>, id: number, keptId: number) {
-  await trx
-    .updateTable("program_versions")
+  const moved = await trx
+    .updateTable("program_versions as v")
+    .from(
+      trx
+        .selectFrom("program_versions")
+        .select(["id", sql<number>`row_number() over (order by number)`.as("place")])
+        .where("program_id", "=", id)
+        .where("snapshot_id", "not in", (eb) =>
+          eb.selectFrom("program_versions").select("snapshot_id").where("program_id", "=", keptId),
+        )
+        .as("m"),
+    )
     .set({
       program_id: keptId,
-      number: sql<number>`number + (
+      number: sql<number>`m.place + (
         select max(number) from program_versions where program_id = ${keptId}
       )`,
       created_at: sql<Date>`default`,
     })
-    .where("program_id", "=", id)
+    .whereRef("v.id", "=", "m.id")
+    .returning("v.id")
     .execute();
+  if (moved.length === 0) return;
   await trx
     .updateTable("review_items")
     .set({ program_id: keptId })
-    .where("program_id", "=", id)
-    .where("version_id", "is not", null)
+    .where(
+      "version_id",
+      "in",
+      moved.map((version) => version.id),
+    )
     .execute();
 }
 
-// A program an admin deleted, or one merged into another on the review page (design §12.2); it
-// stays for the record, and what still waits on it has nothing left to decide. A merged one's links
-// lead to where it went, and so do those of the ones merged into it before, so a link never has to
-// be followed twice.
+// A program an admin deleted, or one merged into another (design §12.2); it stays for the record,
+// and what still waits on it has nothing left to decide. A merged one's links lead to where it went,
+// and so do those of the ones merged into it before, so a link never has to be followed twice.
 export async function deleteProgram(
   trx: Transaction<DB>,
   id: number,

@@ -205,7 +205,7 @@ export function project(facts: Facts) {
 }
 
 // The edits, but for those a person let a notice's value over since: on this program, not on the
-// duplicate its version came from (review's mergeDuplicate).
+// duplicate its version came from (review's mergeInto).
 function lastingEdits({ versions, edits, decisions }: Facts) {
   const cameAt = new Map(versions.map((version) => [version.id, version.at]));
   return edits

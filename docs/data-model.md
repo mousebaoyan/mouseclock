@@ -46,7 +46,7 @@
 | 表 | 模块 | 说明 |
 | --- | --- | --- |
 | `programs` | `programs` | 一次招生活动（[总体设计 §9.1](design.md#91-学校学院和项目)）。名称、届、类型、`fields`、几个时刻都是从版本、修改和审核的决定算出来的（[§8.4](design.md#84-归并与版本)），存在这里供查询，只由 `programs/record.ts` 的 `rebuild` 写，每算一次 `revision` 加一。`fields` 是各字段现在的值，键 → `{value, version_id}` 或 `{value, edit_id}`：来自哪个版本，或者是哪次修改设的；没有的和人清空了的不列。键是 [§8.2](design.md#82-抽取) 里的字段名；报名时间、活动时间和其他时间一部分一个键：`apply:start`、`apply:end`、`apply:rolling`，`event:start`、`event:end`、`event:mode`、`event:place`，其他时间是 `dates:` 加名称，这样后来的通知只换它写了的部分。值是抽取给的，分部分的是那一部分的值。`apply_start`、`apply_deadline` 是报名时间换算出的时刻，排序、筛选和提醒用；`closes_at` 是报名结束的时刻，算状态用，没写截止的看活动时间和届（§9.1）；`verified_by`、`verified_at` 是已核对，值变了就清掉；`merged_into` 是并进了哪个项目，它的链接跳到那里，之前并进它的也改成指向那里 |
-| `program_versions` | `programs` | 项目的版本：一条通知涉及几个项目，就是几个项目各自的版本。`role` 是这条通知对项目的作用，`name`、`cohort`、`kind` 是它说的名称、届和类型；`fields` 是这一版写了的字段，键 → `{value, evidence, confidence}`，键同 `programs.fields`；`doubts` 是入库时查出的疑点（[总体设计 §8.3](design.md#83-校验)），键 → 原因，报名通知没写截止的记成 `apply:end` → `no_deadline`。`changes` 是它改了的字段，也是算出来的。`created_at` 是成为这个项目的版本的时刻，取写入的时刻，和修改、审核的决定排先后用；合并重复的项目时挪到留下的那个，接着它的编号往后排 |
+| `program_versions` | `programs` | 项目的版本：一条通知涉及几个项目，就是几个项目各自的版本。`role` 是这条通知对项目的作用，`name`、`cohort`、`kind` 是它说的名称、届和类型；`fields` 是这一版写了的字段，键 → `{value, evidence, confidence}`，键同 `programs.fields`；`doubts` 是入库时查出的疑点（[总体设计 §8.3](design.md#83-校验)），键 → 原因，报名通知没写截止的记成 `apply:end` → `no_deadline`。`changes` 是它改了的字段，也是算出来的。`created_at` 是成为这个项目的版本的时刻，取写入的时刻，和修改、审核的决定排先后用；合并项目时挪到留下的那个，接着它的编号往后排，留下的已有同一份快照的版本的不挪 |
 
 ## 纠错与审核
 
