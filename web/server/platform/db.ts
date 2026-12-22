@@ -32,6 +32,11 @@ export function explainConflict(error: unknown, conflicts: Partial<Record<string
   return conflict ? new AppError(...conflict, error) : error;
 }
 
+// For a jsonb column, where SQL's NULL is "none".
+export function jsonb(value: string | number | boolean | object | null) {
+  return value === null ? null : JSON.stringify(value);
+}
+
 // A page of a list (api.md §1), and how many rows the whole list has.
 export async function pageOf<TB extends keyof DB, O>(
   query: SelectQueryBuilder<DB, TB, O>,

@@ -1,5 +1,5 @@
-import { mergeProgram } from "../server/modules/ingest/extraction.ts";
-import type { ExtractedProgram } from "../server/modules/ingest/schemas.ts";
+import { mergeProgram } from "../server/modules/crawl/extraction.ts";
+import type { ExtractedProgram } from "../server/modules/crawl/schemas.ts";
 import { db } from "../server/platform/db.ts";
 
 // An extraction of a snapshot under way, as if the crawler had taken it from the queue.

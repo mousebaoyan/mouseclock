@@ -5,8 +5,8 @@ import { recordAudit } from "../../platform/audit.ts";
 import { db, pageOf } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
-import { docsOf, extractionContext, mergeProgram } from "../ingest/extraction.ts";
-import type { ExtractedProgram } from "../ingest/schemas.ts";
+import { docsOf, extractionContext, mergeProgram } from "../crawl/extraction.ts";
+import type { ExtractedProgram } from "../crawl/schemas.ts";
 import { isColumn } from "../programs/fields.ts";
 import type { Current } from "../programs/project.ts";
 import {
@@ -322,7 +322,7 @@ async function hasVersion(trx: Transaction<DB>, programId: number, snapshotId: n
   return row !== undefined;
 }
 
-// A program the extraction couldn't place goes where the reviewer says, merged as ingest does.
+// A program the extraction couldn't place goes where the reviewer says, merged as an extracted one is.
 async function placeProgram(trx: Transaction<DB>, item: Item, decision: Decision) {
   const { payload, notice_id, published_on, colleges, programs } = await noticeOf(trx, item);
   let program: ExtractedProgram;

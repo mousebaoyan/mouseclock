@@ -6,15 +6,12 @@ import {
   IdParam,
   Int,
   param,
+  json,
 } from "../../platform/http.ts";
 import { followCollege, listFollows, unfollowCollege } from "./follows.ts";
 import { RequestStatus } from "./schemas.ts";
 
 // 关注学院 (design §11.4).
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const members = {
   400: errorResponse("请求格式有误"),

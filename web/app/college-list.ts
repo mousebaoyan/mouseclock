@@ -1,6 +1,6 @@
 import type { z } from "@hono/zod-openapi";
-import type { ShownTags } from "../server/modules/programs/schemas.ts";
-import { TAG_THRESHOLD } from "../server/modules/programs/tag-rules.ts";
+import type { ShownTags } from "../server/modules/schools/schemas.ts";
+import { TAG_THRESHOLD } from "../server/modules/schools/tag-rules.ts";
 import { allOf, anyOf, choices, tally } from "./facets.ts";
 import { TIERS } from "./tiers.ts";
 

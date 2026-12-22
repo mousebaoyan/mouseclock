@@ -9,6 +9,7 @@ import {
   Page,
   PageParams,
   UnixSeconds,
+  json,
 } from "../../platform/http.ts";
 import { TableProgram } from "../programs/schemas.ts";
 import {
@@ -22,10 +23,6 @@ import { EMAIL_RULES, KINDS, MESSAGE_KINDS } from "./kinds.ts";
 import { listMailAccounts, saveMailAccounts, testMailAccounts } from "./mailer.ts";
 import { listMessages, markSeen } from "./messages.ts";
 import { clearClosed, listSubscriptions, subscribe, unsubscribe } from "./subscriptions.ts";
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const Kind = z.enum(KINDS);
 const Rule = z.enum(EMAIL_RULES).openapi({ description: "默认发、默认不发、不发" });

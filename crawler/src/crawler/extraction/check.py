@@ -46,7 +46,7 @@ from crawler.parse import ParseError
 from crawler.parse.dates import find_dates
 from crawler.parse.files import file_parts
 
-# The website holds fields less sure than this for review (its ingest service's CONFIDENT).
+# The website holds fields less sure than this for review (CONFIDENT in its crawl/extraction.ts).
 CONFIDENT = 0.7
 type Entry = (
     Apply

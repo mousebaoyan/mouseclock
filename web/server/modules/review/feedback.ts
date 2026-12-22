@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Actor, Via } from "../../platform/access.ts";
 import { sql, type Transaction } from "kysely";
-import type { DB, Json } from "../../../db/types.ts";
-import { db, pageOf } from "../../platform/db.ts";
+import type { DB } from "../../../db/types.ts";
+import { db, pageOf, jsonb } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
 import { holdEditing } from "../accounts/service.ts";
@@ -65,8 +65,8 @@ export async function giveFeedback(actor: Actor, programId: number, input: Feedb
         user_id: actor.user_id,
         kind: input.kind,
         field,
-        old_value: json(old),
-        proposed_value: input.kind === "edit" ? json(input.value) : null,
+        old_value: jsonb(old),
+        proposed_value: input.kind === "edit" ? jsonb(input.value) : null,
         reason: input.reason,
         basis: input.basis,
         via: actor.via,
@@ -79,11 +79,6 @@ export async function giveFeedback(actor: Actor, programId: number, input: Feedb
     await openDispute(trx, programId);
     return { id };
   });
-}
-
-// For a jsonb column, where SQL's NULL is "none".
-function json(value: Json | null) {
-  return value === null ? null : JSON.stringify(value);
 }
 
 // Its own, while it still waits.

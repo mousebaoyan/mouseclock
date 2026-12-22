@@ -23,23 +23,23 @@
 
 | 表 | 模块 | 说明 |
 | --- | --- | --- |
-| `schools` | `sources` | 学校：名称、简称（可以有几个，只用来搜索）、层次（`c9`、`985`、`211`、`double_first_class` 中最高的一个，没有为空） |
-| `school_logos` | `sources` | 学校的校徽：图片、类型和修改时间。页面从鼠钟取校徽，不去学校的网站拿 |
-| `colleges` | `sources` | 学院（泛指招生单位，`kind` 是学院、研究所或研究生院），院校清单就是这张表。`region` 是学生就读的地区：深圳校区、中科院的研究所和学校不在一地 |
-| `sources` | `sources` | 一个通知列表页。`section` 是网站上的栏目名，页面上拿它称呼这个来源（抓取看板、学院页、来源管理），抓取节点用不到；`browser` 为真要用浏览器抓；`keep_all` 为真是全收，每条新通知都送去抽取，不看初筛的分数（总体设计 §8.1）；`config` 是抓取节点的配置，格式由抓取节点定，为空就用通用抓取；`unavailable_reason` 有值就是暂时抓不了，不再抓。`crawled_at` 是上一轮结束的时间，为空说明还没抓过；`backfill` 为真时下一轮要往回翻页补上往年的，读到了列表才改为假；`leased_until` 见抓取节点接口的租约 |
-| `source_probes` | `sources` | 管理员要试抓的地址，和抓取节点交回的条目、建议的配置或失败原因；`finished_at` 为空就是还在等 |
+| `schools` | `schools` | 学校：名称、简称（可以有几个，只用来搜索）、层次（`c9`、`985`、`211`、`double_first_class` 中最高的一个，没有为空） |
+| `school_logos` | `schools` | 学校的校徽：图片、类型和修改时间。页面从鼠钟取校徽，不去学校的网站拿 |
+| `colleges` | `schools` | 学院（泛指招生单位，`kind` 是学院、研究所或研究生院），院校清单就是这张表。`region` 是学生就读的地区：深圳校区、中科院的研究所和学校不在一地 |
+| `sources` | `crawl` | 一个通知列表页。`section` 是网站上的栏目名，页面上拿它称呼这个来源（抓取看板、学院页、来源管理），抓取节点用不到；`browser` 为真要用浏览器抓；`keep_all` 为真是全收，每条新通知都送去抽取，不看初筛的分数（总体设计 §8.1）；`config` 是抓取节点的配置，格式由抓取节点定，为空就用通用抓取；`unavailable_reason` 有值就是暂时抓不了，不再抓。`crawled_at` 是上一轮结束的时间，为空说明还没抓过；`backfill` 为真时下一轮要往回翻页补上往年的，读到了列表才改为假；`leased_until` 见抓取节点接口的租约 |
+| `source_probes` | `crawl` | 管理员要试抓的地址，和抓取节点交回的条目、建议的配置或失败原因；`finished_at` 为空就是还在等 |
 
 ## 抓取
 
 | 表 | 模块 | 说明 |
 | --- | --- | --- |
-| `crawler_tokens` | `ingest` | 抓取节点令牌，只存 SHA-256；`last_seen_at` 是最近一次领活的时间，抓取看板用 |
-| `crawl_runs` | `ingest` | 一个来源每一轮的结果，抓取看板用：`failure` 为空就是列表读到了，`detail` 写具体原因；`listed` 是列表里几条；`notice_failures` 是没抓成的通知和原因，`attachment_failures` 是抓到的通知里没读成的前 100 个附件和原因，`attachment_failure_count` 是一共几个 |
-| `notices` | `ingest` | 列表里的一条通知，`(source_id, url)` 唯一。`screening_score` 和 `screened_in` 是初筛的分数和结论，为空就是还没初筛；`run_id` 是第一次见到它的那一轮，那一轮交了结果才写上，中断的一轮见到的算给下一轮，看板上的新通知数、相关通知数都从它数；`checked_at` 是上次抓正文的时间，重抓用；`removed_at` 有值是原文已删除。抽取出项目的才有版本，没有版本的就是无关 |
-| `snapshots` | `ingest` | 某次抓到的正文，文字和上一份相同就不存新的；`queued_at` 是进抽取队列的时间，为空就是抽取过了，或者来了更新的一份、不用再抽 |
-| `extractions` | `ingest` | 抓取节点每领一次快照去抽取是一行：`finished_at` 为空是还在抽或中断了，`failure` 有值是没抽取成，写法同 `crawl_runs` |
-| `attachments` | `ingest` | 快照里的附件：名称、地址、类型、提取出的文字和文件本身。`read_from_pictures` 为真的，文字里有 LLM 从图片或扫描页读出来的部分，证据在这里的字段要审核（总体设计 §8.3）。`position` 是在页面上的顺序，证据里的 `attachment` 指的就是它；文件在抓取节点上传后才有，抽取完了、快照既没有版本也没有审核条目的不留文件（总体设计 §7.4）。`failure` 不为空的没读成（总体设计 §7.4）：`download_failed` 下载不成、`too_large` 超过 10MB、`unreadable` 读不出来（文件照样存），`detail` 写具体原因，这样的没有文字；记下原因以前存的，`failure` 为空 |
-| `model_calls` | `ingest` | 判别模型和 LLM 的用量，随产出的结果一起交来；中途失败、结果没交上来的随一轮的记录交来，`snapshot_id` 为空 |
+| `crawler_tokens` | `crawl` | 抓取节点令牌，只存 SHA-256；`last_seen_at` 是最近一次领活的时间，抓取看板用 |
+| `crawl_runs` | `crawl` | 一个来源每一轮的结果，抓取看板用：`failure` 为空就是列表读到了，`detail` 写具体原因；`listed` 是列表里几条；`notice_failures` 是没抓成的通知和原因，`attachment_failures` 是抓到的通知里没读成的前 100 个附件和原因，`attachment_failure_count` 是一共几个 |
+| `notices` | `crawl` | 列表里的一条通知，`(source_id, url)` 唯一。`screening_score` 和 `screened_in` 是初筛的分数和结论，为空就是还没初筛；`run_id` 是第一次见到它的那一轮，那一轮交了结果才写上，中断的一轮见到的算给下一轮，看板上的新通知数、相关通知数都从它数；`checked_at` 是上次抓正文的时间，重抓用；`removed_at` 有值是原文已删除。抽取出项目的才有版本，没有版本的就是无关 |
+| `snapshots` | `crawl` | 某次抓到的正文，文字和上一份相同就不存新的；`queued_at` 是进抽取队列的时间，为空就是抽取过了，或者来了更新的一份、不用再抽 |
+| `extractions` | `crawl` | 抓取节点每领一次快照去抽取是一行：`finished_at` 为空是还在抽或中断了，`failure` 有值是没抽取成，写法同 `crawl_runs` |
+| `attachments` | `crawl` | 快照里的附件：名称、地址、类型、提取出的文字和文件本身。`read_from_pictures` 为真的，文字里有 LLM 从图片或扫描页读出来的部分，证据在这里的字段要审核（总体设计 §8.3）。`position` 是在页面上的顺序，证据里的 `attachment` 指的就是它；文件在抓取节点上传后才有，抽取完了、快照既没有版本也没有审核条目的不留文件（总体设计 §7.4）。`failure` 不为空的没读成（总体设计 §7.4）：`download_failed` 下载不成、`too_large` 超过 10MB、`unreadable` 读不出来（文件照样存），`detail` 写具体原因，这样的没有文字；记下原因以前存的，`failure` 为空 |
+| `model_calls` | `crawl` | 判别模型和 LLM 的用量，随产出的结果一起交来；中途失败、结果没交上来的随一轮的记录交来，`snapshot_id` 为空 |
 
 ## 项目
 
@@ -87,7 +87,7 @@
 | --- | --- | --- |
 | `applications` | `user_id`、`program_id`、`stage`、`note`、`updated_at` | `(user_id, program_id)` 唯一，只有本人能看。`stage` 是想报 `want`、已报名 `applied`、已交材料 `submitted`、入营 `admitted`、优营 `excellent`、未通过 `failed`、放弃 `gave_up`；`note` 最多 1000 字，没写为空串。项目删了记录留着、不显示，合并时挪到留下的项目上（`deleteProgram`） |
 
-### 学院标签（`programs`）
+### 学院标签（`schools`）
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
@@ -101,7 +101,7 @@
 | `feedback` | `program_id`、`user_id`、`kind`、`field`、`old_value`、`proposed_value`、`reason`、`basis`、`status`、`via`、`created_at`、`reviewed_by`、`reviewed_at`、`review_note` | 反馈和修改申请（[总体设计 §12.1](design.md#121-反馈)）。`kind` 是只说有问题 `problem` 还是修改申请 `edit`；`field` 是 `programs.fields` 的键，或者 `name`、`cohort`、`kind`，为空是说整个项目；`old_value` 是提的时候这一处的值，审核时和现在的比，不一样就标出来；修改申请的 `proposed_value` 为空是要清空。`status` 是 `pending`、`accepted`（通过、已改正）、`rejected`（驳回、没问题）、`withdrawn`（撤回）；同一个人对同一个项目的同一处只有一条 `pending`（部分唯一索引，`field` 为空也算同一处），再提就删掉那一条、新建一条，审核的人手上的旧编号就失效了，不会通过没看过的内容；`created_at` 取写入的时刻，不取事务开始的时刻：复核时等着项目锁的反馈算在复核以后。`review_note` 只有处理了的才有，驳回的必须有。项目删了，待处理的记成 `rejected`、`review_note` 写「项目已删除」 |
 | `disputes` | `program_id`、`opened_at`、`resolved_by`、`resolved_at`、`result`、`note` | 每次争议一行，`resolved_at` 为空是还在争议中，一个项目同时只有一条；`result` 是改正了 `corrected` 还是确认没错 `confirmed`；争议的人数从上一次的 `resolved_at` 以后数，`resolved_at` 和反馈的 `created_at` 一样取写入的时刻（[总体设计 §12.3](design.md#123-争议)） |
 
-### 求收录（`sources`）
+### 求收录（`inclusion`）
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |

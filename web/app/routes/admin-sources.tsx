@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { data, Form, Link, redirect, useNavigation, useRevalidator } from "react-router";
-import { ProbeInput, SourceInput } from "../../server/modules/sources/schemas.ts";
+import { ProbeInput, SourceInput } from "../../server/modules/crawl/schemas.ts";
 import { apiContext } from "../api.server.ts";
 import { readApi } from "../api.ts";
 import {

@@ -2,9 +2,9 @@ import { sql } from "kysely";
 import type { Viewer } from "../../platform/access.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
-import { logoOf } from "../programs/service.ts";
+import { logoOf } from "../schools/service.ts";
 import { follow, unfollow } from "../reminders/follows.ts";
-import { crawled, dropUnwanted } from "./inclusion-requests.ts";
+import { crawled, dropUnwanted } from "./requests.ts";
 import type { RequestStatus } from "./schemas.ts";
 
 // 关注学院 (design §11.4) as a college's page and 院校清单 see it. The follows are reminders',

@@ -6,6 +6,7 @@ import {
   IdParam,
   Int,
   PageParams,
+  json,
 } from "../../platform/http.ts";
 import {
   acceptFeedback,
@@ -33,10 +34,6 @@ import {
 } from "./schemas.ts";
 
 // Feedback, edit requests and disputes (design §12.1–12.3).
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const readErrors = {
   400: errorResponse("请求格式有误"),

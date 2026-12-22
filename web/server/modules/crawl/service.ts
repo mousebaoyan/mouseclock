@@ -3,9 +3,16 @@ import type { DB } from "../../../db/types.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { announceNews } from "../reminders/follows.ts";
-import type { Failure, ListedItem } from "../sources/schemas.ts";
-import { finishProbe, finishSourceCrawl, leaseProbes, leaseSources } from "../sources/service.ts";
-import type { AttachmentFailure, AttachmentInfo, NoticeFailure, Usage } from "./schemas.ts";
+import type {
+  Failure,
+  ListedItem,
+  AttachmentFailure,
+  AttachmentInfo,
+  NoticeFailure,
+  Usage,
+} from "./schemas.ts";
+import { finishProbe, leaseProbes } from "./probes.ts";
+import { finishSourceCrawl, leaseSources } from "./sources.ts";
 
 // How long the crawler has to report on work before it is handed out again (api.md §6).
 const LEASE_MS = 2 * 3600_000;

@@ -7,14 +7,11 @@ import {
   Int,
   named,
   UnixSeconds,
+  json,
 } from "../../platform/http.ts";
 import { createCrawlerToken, listCrawlerTokens, revokeCrawlerToken } from "./tokens.ts";
 
 // The owner's crawler tokens, in the system settings (design §6.2).
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const CrawlerToken = z
   .object({

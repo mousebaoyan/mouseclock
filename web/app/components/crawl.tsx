@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { cn } from "cn";
 import type { AttachmentFailureKind } from "../../server/modules/programs/schemas.ts";
-import type { Failure } from "../../server/modules/sources/schemas.ts";
+import type { Failure } from "../../server/modules/crawl/schemas.ts";
 
 export const FAILURES: Record<Failure, string> = {
   timeout: "请求超时",

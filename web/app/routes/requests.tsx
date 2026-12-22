@@ -25,7 +25,7 @@ import {
   InclusionRequestInput,
   InclusionRequestPatch,
   RequestStatus,
-} from "../../server/modules/sources/schemas.ts";
+} from "../../server/modules/inclusion/schemas.ts";
 import { formText } from "../admin.server.ts";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi } from "../api.ts";

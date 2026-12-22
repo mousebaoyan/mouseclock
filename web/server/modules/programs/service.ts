@@ -3,7 +3,8 @@ import type { DB } from "../../../db/types.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
-import { tagsOf } from "./college-tags.ts";
+import { tagsOf } from "../schools/college-tags.ts";
+import { logoOf } from "../schools/service.ts";
 import { fieldLabel, formatValue, inFieldOrder } from "./fields.ts";
 import { KIND_LABELS } from "./kinds.ts";
 import { sanitizeSnapshot } from "./sanitize.ts";
@@ -26,16 +27,6 @@ export function applyOf(fields: string) {
   return sql<ApplyValue | null>`nullif(jsonb_strip_nulls(jsonb_build_object(
     'start', ${part("start")}, 'end', ${part("end")}, 'rolling', ${part("rolling")}
   )), '{}')`;
-}
-
-// The address of the emblem of the school `school` refers to, or null without one. The emblems
-// are the sources module's, but the programs show them too, and sources already builds on this
-// module, so the address is put together here. When the emblem last changed is in the address,
-// so browsers keep it until it changes.
-export function logoOf(school: string) {
-  return sql<
-    string | null
-  >`(SELECT '/api/v1/schools/' || school_id || '/logo?v=' || floor(extract(epoch FROM updated_at) * 1000)::bigint FROM school_logos WHERE school_id = ${sql.ref(school)})`;
 }
 
 // The notice a program links to as its original, on the table and its page: the latest call's,

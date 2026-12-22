@@ -8,6 +8,7 @@ import {
   Int,
   named,
   UnixSeconds,
+  json,
 } from "../../platform/http.ts";
 import {
   createApiToken,
@@ -18,10 +19,6 @@ import {
 } from "./service.ts";
 
 // One's personal tokens, in 「我的 · Agent」 (design §13): only the web makes and revokes them.
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const Scope = z.enum(SCOPES).openapi({
   description: "`read` 只能查询；`personal` 还能订阅、关注、记报名、提交反馈和修改申请",

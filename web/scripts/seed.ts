@@ -1,26 +1,22 @@
-import { finishExtraction } from "../server/modules/ingest/queue.ts";
+import { finishExtraction } from "../server/modules/crawl/queue.ts";
 import {
   recordListing,
   recordRun,
   recordScreening,
   recordSnapshot,
-} from "../server/modules/ingest/service.ts";
-import type { ExtractedProgram } from "../server/modules/ingest/schemas.ts";
+} from "../server/modules/crawl/service.ts";
+import type { ExtractedProgram } from "../server/modules/crawl/schemas.ts";
 import type { ExtractedFields, Kind } from "../server/modules/programs/schemas.ts";
 import type { Actor } from "../server/platform/access.ts";
 import { beijingDay } from "../server/modules/programs/time.ts";
 import { db } from "../server/platform/db.ts";
 import { endSession, login, resolveSession } from "../server/modules/accounts/service.ts";
-import {
-  createCollege,
-  createSchool,
-  createSource,
-  setLogo,
-} from "../server/modules/sources/service.ts";
+import { createCollege, createSchool, setLogo } from "../server/modules/schools/service.ts";
+import { createSource } from "../server/modules/crawl/sources.ts";
 import { fakeUsers } from "../test/fake-mousehole.ts";
 import { startExtraction } from "../test/programs.ts";
 import type { z } from "zod";
-import type { SchoolInput } from "../server/modules/sources/schemas.ts";
+import type { SchoolInput } from "../server/modules/schools/schemas.ts";
 
 // Made-up schools, notices and programs for working on pages locally (`pnpm seed`), entered the
 // way the crawler's results are, so they go through the same checks and merging. Sites are under

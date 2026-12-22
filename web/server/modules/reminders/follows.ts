@@ -4,7 +4,7 @@ import type { Role } from "../programs/schemas.ts";
 import { sendMessages } from "./messages.ts";
 
 // 关注学院 (design §11.4): a college's followers hear of its new notices. Following one goes
-// through sources/follows.ts, which also counts it as asking for a college not crawled yet.
+// through inclusion/follows.ts, which also counts it as asking for a college not crawled yet.
 
 export async function follow(trx: Transaction<DB>, userId: number, collegeId: number) {
   await trx
@@ -29,7 +29,7 @@ const ROLE_WORDS: Record<Role, string> = { call: "报名", update: "补充", res
 const NEWS_WITHIN_DAYS = 30;
 
 // What a source brought that its colleges' followers haven't heard of: each notice with programs
-// in it, once for each of their colleges, after a round (ingest's recordRun), or the one notice a
+// in it, once for each of their colleges, after a round (crawl's recordRun), or the one notice a
 // held program of was just accepted from. One a round failed to screen or extract is told of when
 // a later one does. Not those a source's first round read reaches back for, mostly past years',
 // nor past ones found again once applying is over, as when a source is read back further or a site

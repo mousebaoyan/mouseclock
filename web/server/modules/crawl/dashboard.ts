@@ -2,9 +2,14 @@ import { sql, type RawBuilder } from "kysely";
 import { db, pageOf } from "../../platform/db.ts";
 import { unix } from "../../platform/http.ts";
 import { beijingDay } from "../programs/time.ts";
-import type { Failure } from "../sources/schemas.ts";
-import { sourceNamed } from "../sources/service.ts";
-import type { AttachmentFailure, CrawlSort, CrawlStatus, NoticeFailure } from "./schemas.ts";
+import type {
+  Failure,
+  AttachmentFailure,
+  CrawlSort,
+  CrawlStatus,
+  NoticeFailure,
+} from "./schemas.ts";
+import { sourceNamed } from "./sources.ts";
 import { awaitsExtraction, BUSY_MONTHS, type Purpose } from "./service.ts";
 
 // The crawl dashboard (design §7.5): how each source's rounds went on a day, Beijing time, and the

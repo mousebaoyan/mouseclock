@@ -20,7 +20,7 @@ import { apiContext, type createApi } from "../api.server.ts";
 import { readApi, readIfMember } from "../api.ts";
 import { forgetTable } from "../table-cache.ts";
 import { currentCohort, useNow } from "../time.ts";
-import { TAG_THRESHOLD } from "../../server/modules/programs/tag-rules.ts";
+import { TAG_THRESHOLD } from "../../server/modules/schools/tag-rules.ts";
 import { beijingYear } from "../../server/modules/programs/time.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import type { Route } from "./+types/college-detail.ts";
