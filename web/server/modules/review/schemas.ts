@@ -1,31 +1,23 @@
 import { z } from "@hono/zod-openapi";
 import { VIAS } from "../../platform/access.ts";
 import { Int, named, Page, PageParams, UnixSeconds } from "../../platform/http.ts";
+import { fieldLabel, fieldOf, isColumn, type FieldType } from "../programs/fields.ts";
 import {
   ApplyUrl,
-  ApplyValue,
   Cohort,
-  DateItem,
   DateWindow,
   DegreeList,
-  EventValue,
   Kind,
   Mode,
-  ProgramColumns,
   ProgramName,
+  StoredValue,
   Text,
   Texts,
   TimeValue,
-  StoredValue,
 } from "../programs/schemas.ts";
 
 const DisputeResult = z.enum(["corrected", "confirmed"]);
 export type DisputeResult = z.infer<typeof DisputeResult>;
-
-// A field's new value, or null to clear it.
-function edited<S extends z.ZodType>(value: S) {
-  return value.nullable().optional();
-}
 
 // Why a change is asked for or made, by a direct edit or an edit request alike.
 const Reason = z.string(named("理由")).trim().min(1).max(500);
@@ -36,36 +28,78 @@ const Basis = z
   .max(2000)
   .openapi({ description: "原文或截图的链接，或者一句说明" });
 
-// A direct edit (design §12.4): what it changes, the fields as extraction gives them, and why.
+// What each type of place can be set to (design §12.1).
+const VALUES: Record<FieldType, z.ZodType<StoredValue>> = {
+  name: ProgramName,
+  cohort: Cohort,
+  kind: Kind,
+  time: TimeValue,
+  flag: z.literal(true),
+  url: ApplyUrl,
+  mode: Mode,
+  text: Text,
+  list: Texts,
+  degrees: DegreeList,
+  window: DateWindow,
+};
+
+// One of the other dates is `dates:` and its label as DateItem trims it: 1–50 characters, with no
+// space at either end.
+function typeOf(field: string) {
+  if (field.startsWith("dates:") && !/^dates:\S(?:[\s\S]{0,48}\S)?$/.test(field)) return undefined;
+  return field === "dates" ? undefined : fieldOf(field)?.type;
+}
+
+const FieldName = z
+  .string()
+  .refine((field) => typeOf(field) !== undefined, "不知道说的是哪一处")
+  .openapi({
+    description:
+      "哪一处：字段的键（分部分的字段一部分一个，比如 apply:end、dates:初试），或者 name、cohort、kind",
+  });
+const NewValue = StoredValue.nullable().openapi({ description: "改成什么，为空是清空" });
+
+// The change with its value checked by the place's type.
+function checked<T extends { field: string; value: StoredValue | null }>(
+  change: T,
+  ctx: z.RefinementCtx,
+): T {
+  if (change.value === null) {
+    if (!isColumn(change.field)) return change;
+    ctx.addIssue({
+      code: "custom",
+      path: ["value"],
+      message: `${fieldLabel(change.field)}不能清空`,
+    });
+    return z.NEVER;
+  }
+  const type = typeOf(change.field);
+  const parsed = type && VALUES[type].safeParse(change.value);
+  if (parsed?.success) return { ...change, value: parsed.data };
+  ctx.addIssue({
+    code: "custom",
+    path: ["value"],
+    message: `${fieldLabel(change.field)}的写法不对`,
+  });
+  return z.NEVER;
+}
+
+// A direct edit (design §12.4): what it changes and why.
 export const ProgramEdit = z
   .strictObject({
-    ...ProgramColumns.shape,
-    apply: edited(ApplyValue),
-    apply_url: edited(ApplyUrl),
-    event: edited(EventValue),
-    dates: edited(
-      z
-        .array(DateItem)
-        .min(1)
-        .max(30)
-        .refine(
-          (dates) => new Set(dates.map((date) => date.label)).size === dates.length,
-          "其他时间的名称有重复",
-        ),
-    ),
-    degrees: edited(DegreeList),
-    majors: edited(Texts),
-    requirements: edited(Texts),
-    materials: edited(Texts),
-    assessment: edited(Texts),
-    quota: edited(Text),
-    benefits: edited(Texts),
-    contacts: edited(Texts),
+    changes: z
+      .array(z.strictObject({ field: FieldName, value: NewValue }).transform(checked))
+      .min(1)
+      .max(100)
+      .refine(
+        (changes) => new Set(changes.map(({ field }) => field)).size === changes.length,
+        "同一处改了两次",
+      ),
     reason: Reason,
     basis: Basis,
   })
   .openapi("ProgramEdit");
-export type ProgramEdit = z.infer<typeof ProgramEdit>;
+export type ProgramEdit = z.output<typeof ProgramEdit>;
 
 export const Edit = z
   .object({
@@ -122,73 +156,24 @@ export const EditRevokedUser = z
   })
   .openapi("EditRevokedUser");
 
-// What a part of a program can be changed to, a part each for the fields made of parts, the way
-// programs and edits keep them (design §12.1).
-const PART_VALUES = new Map<string, z.ZodType<StoredValue>>([
-  ["name", ProgramName],
-  ["cohort", Cohort],
-  ["kind", Kind],
-  ["apply:start", TimeValue],
-  ["apply:end", TimeValue],
-  ["apply:rolling", z.literal(true)],
-  ["apply_url", ApplyUrl],
-  ["event:start", TimeValue],
-  ["event:end", TimeValue],
-  ["event:mode", Mode],
-  ["event:place", Text],
-  ["degrees", DegreeList],
-  ["majors", Texts],
-  ["requirements", Texts],
-  ["materials", Texts],
-  ["assessment", Texts],
-  ["quota", Text],
-  ["benefits", Texts],
-  ["contacts", Texts],
-]);
-
-// One of the other dates is `dates:` and its label as DateItem trims it: 1–50 characters, with no
-// space at either end.
-function partValue(field: string) {
-  return /^dates:\S(?:[\s\S]{0,48}\S)?$/.test(field) ? DateWindow : PART_VALUES.get(field);
-}
-
-const FeedbackField = z
-  .string()
-  .refine((field) => partValue(field) !== undefined, "不知道说的是哪一处")
-  .openapi({
-    description:
-      "说的是哪一处：字段的键（分部分的字段一部分一个，比如 apply:end、dates:初试），或者 name、cohort、kind",
-  });
-
 // A problem pointed out, or an edit asked for (design §12.1).
 export const FeedbackInput = z
   .union([
     z.strictObject({
       kind: z.literal("problem"),
-      field: FeedbackField.nullable().openapi({ description: "为空是说整个项目" }),
+      field: FieldName.nullable().openapi({ description: "为空是说整个项目" }),
       reason: Reason.openapi({ description: "哪里不对" }),
       basis: Basis.nullable().default(null),
     }),
     z.strictObject({
       kind: z.literal("edit"),
-      field: FeedbackField,
-      value: StoredValue.nullable().openapi({ description: "改成什么，为空是清空" }),
+      field: FieldName,
+      value: NewValue,
       reason: Reason,
       basis: Basis,
     }),
   ])
-  .transform((input, ctx) => {
-    if (input.kind === "problem") return input;
-    if (input.value === null) {
-      if (!Object.hasOwn(ProgramColumns.shape, input.field)) return input;
-      ctx.addIssue({ code: "custom", path: ["value"], message: "名称、届和类型不能清空" });
-      return z.NEVER;
-    }
-    const parsed = partValue(input.field)?.safeParse(input.value);
-    if (parsed?.success) return { ...input, value: parsed.data };
-    ctx.addIssue({ code: "custom", path: ["value"], message: "改成的值写法不对" });
-    return z.NEVER;
-  })
+  .transform((input, ctx) => (input.kind === "edit" ? checked(input, ctx) : input))
   .openapi("FeedbackInput");
 export type FeedbackInput = z.output<typeof FeedbackInput>;
 

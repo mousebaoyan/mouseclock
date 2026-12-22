@@ -1,101 +1,37 @@
-import { KINDS } from "../server/modules/programs/kinds.ts";
+import { fieldLabel, fieldOf, placesOf } from "../server/modules/programs/fields.ts";
 import type { StoredValue, TimeValue } from "../server/modules/programs/schemas.ts";
-import type { ProgramEdit } from "../server/modules/review/schemas.ts";
 import { formText } from "./admin.server.ts";
-import { fieldLabel, LISTS } from "./fields.ts";
 import { parseTime, TIME_HINT } from "./time.ts";
 
-type Values = Omit<ProgramEdit, "reason" | "basis">;
+type Change = { field: string; value: StoredValue | null };
 
 // What people typed that can't be sent as it is, said so they can fix it.
 export class FormError extends Error {}
 
-// The values an edit form (components/program-edit.tsx) sets. A field left empty is cleared.
-export function editValues(field: string, form: FormData): Values {
-  const text = (name: string) => formText(form, name).trim();
-  const time = (name: string, label: string) => timeOf(text(name), label);
-  const all = (name: string) =>
-    form.getAll(name).map((value) => (typeof value === "string" ? value.trim() : ""));
-  if (field === "program") {
-    return {
-      name: text("name"),
-      cohort: Number(text("cohort")),
-      kind: KINDS.find((kind) => kind === text("kind")),
-    };
-  }
-  if (field === "apply") {
-    const start = time("start", "报名开始");
-    const end = time("end", "报名截止");
-    const rolling = form.has("rolling") ? (true as const) : undefined;
-    return { apply: start || end || rolling ? { start, end, rolling } : null };
-  }
-  if (field === "event") {
-    const event = {
-      start: time("start", "活动开始"),
-      end: time("end", "活动结束"),
-      mode: (["online", "offline", "hybrid"] as const).find((mode) => mode === text("mode")),
-      place: text("place") || undefined,
-    };
-    return { event: Object.values(event).some(Boolean) ? event : null };
-  }
-  if (field === "dates") {
-    const starts = all("start");
-    const ends = all("end");
-    const dates = all("label").flatMap((label, i) => {
-      const start = timeOf(starts[i], `「${label}」的开始`);
-      const end = timeOf(ends[i], `「${label}」的结束`);
-      if (!label && !start && !end) return [];
-      if (!label) throw new FormError("每个时间都要写上名称，比如「初试」");
-      if (!start && !end) throw new FormError(`「${label}」要写开始或结束的时间`);
-      return [{ label, start, end }];
-    });
-    return { dates: dates.length > 0 ? dates : null };
-  }
-  if (field === "degrees") {
-    const degrees = (["master", "direct_phd"] as const).filter((degree) =>
-      all("degrees").includes(degree),
-    );
-    return { degrees: degrees.length > 0 ? degrees : null };
-  }
-  const values: Values = {};
-  if (field === "apply_url" || field === "quota") {
-    values[field] = text("value") || null;
-    return values;
-  }
-  const list = LISTS.find((name) => name === field);
-  if (!list) throw new FormError("不能改这一项");
-  const items = text("value")
-    .split("\n")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  values[list] = items.length > 0 ? items : null;
-  return values;
+// What an edit form asks of each place of its group; the API leaves out those that stay the same.
+export function editChanges(group: string, form: FormData): Change[] {
+  return group === "dates"
+    ? dateChanges(form)
+    : placesOf(group).map((field) => ({ field, value: fieldValue(field, form) }));
 }
 
-function timeOf(text: string, label: string): TimeValue | undefined {
-  if (!text) return undefined;
-  const value = parseTime(text);
-  if (!value) throw new FormError(`${label}的写法不对，${TIME_HINT}`);
-  return value;
-}
-
-// The value a feedback form (components/feedback.tsx) asks one part to be; left empty, cleared.
-export function feedbackValue(field: string, form: FormData): StoredValue | null {
-  const text = formText(form, "value").trim();
-  const label = fieldLabel(field);
-  if (field.startsWith("dates:")) {
-    const start = timeOf(formText(form, "start").trim(), `「${label}」的开始`);
-    const end = timeOf(formText(form, "end").trim(), `「${label}」的结束`);
-    return start ? { start, end } : end ? { end } : null;
+// What a place's inputs (components/field-input.tsx) say it should be; left empty, cleared.
+export function fieldValue(field: string, form: FormData): StoredValue | null {
+  const type = fieldOf(field)?.type;
+  const name = `value:${field}`;
+  const text = formText(form, name).trim();
+  if (type === "time") return timeIn(text, fieldLabel(field)) ?? null;
+  if (type === "window") {
+    const [start, end] = ["start", "end"].map((edge) => formText(form, `${name}.${edge}`));
+    return windowIn(fieldLabel(field), start, end);
   }
-  if (field.endsWith(":start") || field.endsWith(":end")) return timeOf(text, label) ?? null;
-  if (field === "apply:rolling") return form.has("value") ? true : null;
-  if (field === "cohort") return text ? Number(text) : null;
-  if (field === "degrees") {
-    const degrees = form.getAll("degrees").filter((value) => typeof value === "string");
-    return degrees.length > 0 ? degrees : null;
+  if (type === "flag") return form.has(name) ? true : null;
+  if (type === "cohort") return text ? Number(text) : null;
+  if (type === "degrees") {
+    const chosen = form.getAll(name).filter((value) => typeof value === "string");
+    return chosen.length > 0 ? chosen : null;
   }
-  if (LISTS.some((list) => list === field)) {
+  if (type === "list") {
     const items = text
       .split("\n")
       .map((item) => item.trim())
@@ -103,4 +39,38 @@ export function feedbackValue(field: string, form: FormData): StoredValue | null
     return items.length > 0 ? items : null;
   }
   return text || null;
+}
+
+// A date renamed is its old name cleared and its new one set.
+function dateChanges(form: FormData): Change[] {
+  const all = (name: string) =>
+    form.getAll(name).map((value) => (typeof value === "string" ? value.trim() : ""));
+  const [starts, ends] = [all("start"), all("end")];
+  const set = all("label").flatMap((label, i) => {
+    const value = windowIn(label, starts[i], ends[i]);
+    if (!label && !value) return [];
+    if (!label) throw new FormError("每个时间都要写上名称，比如「初试」");
+    if (!value) throw new FormError(`「${label}」要写开始或结束的时间`);
+    return [{ field: `dates:${label}`, value }];
+  });
+  if (new Set(set.map(({ field }) => field)).size < set.length) {
+    throw new FormError("其他时间的名称有重复");
+  }
+  const cleared = all("was")
+    .map((label) => `dates:${label}`)
+    .filter((field) => field !== "dates:" && !set.some((change) => change.field === field));
+  return [...set, ...cleared.map((field) => ({ field, value: null }))];
+}
+
+function windowIn(label: string, startText: string, endText: string) {
+  const start = timeIn(startText.trim(), `「${label}」的开始`);
+  const end = timeIn(endText.trim(), `「${label}」的结束`);
+  return start ? { start, end } : end ? { end } : null;
+}
+
+function timeIn(text: string, label: string): TimeValue | undefined {
+  if (!text) return undefined;
+  const value = parseTime(text);
+  if (!value) throw new FormError(`${label}的写法不对，${TIME_HINT}`);
+  return value;
 }

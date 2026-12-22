@@ -1,15 +1,14 @@
 import { isDeepStrictEqual } from "node:util";
-import { inFieldOrder } from "./fields.ts";
+import { fieldLabel, groupLabel, groupOf, inFieldOrder, isColumn } from "./fields.ts";
 import {
   ProgramColumns,
-  type DateWindow,
   type Evidence,
   type Kind,
   type Role,
   type StoredValue,
   type TimeValue,
 } from "./schemas.ts";
-import { inOrder } from "./time.ts";
+import { inOrder, timeOf, windowOf } from "./time.ts";
 
 // What a program is, worked out from what is known of it (design §8.4): what each notice said, what
 // people changed and what they decided on the review page. Nothing here is kept but as a copy of
@@ -138,7 +137,7 @@ export function project(facts: Facts) {
   const fields = new Map<string, Current>();
   const changes = new Map(versions.map((version): [number, string[]] => [version.id, []]));
   const questions: Question[] = [];
-  for (const key of inFieldOrder(new Set([...claims.keys(), ...pins.keys()]))) {
+  for (const key of inFieldOrder(new Set([...claims.keys(), ...pins.keys()]), (field) => field)) {
     const pin = pins.get(key);
     const now = standing(key);
     if (pin && !isColumn(key) && pin.new_value !== null) {
@@ -197,12 +196,6 @@ export function project(facts: Facts) {
   };
 }
 
-const COLUMNS: string[] = ProgramColumns.keyof().options;
-
-export function isColumn(field: string) {
-  return COLUMNS.includes(field);
-}
-
 // The edits, but for those a person let a notice's value over since: on this program, not on the
 // duplicate its version came from (review's mergeDuplicate).
 function lastingEdits({ versions, edits, decisions }: Facts) {
@@ -234,10 +227,10 @@ function decisionOn(decisions: Decision[], version: Version, key: string | null)
 // A day without its time, where the field has a time of that day, says nothing new: taking it would
 // move a 12:00 deadline to the end of the day.
 function vaguer(value: StoredValue, now: StoredValue | null | undefined): boolean {
-  const [day, time] = [timeOf(value), timeOf(now ?? null)];
+  const [day, time] = [timeOf(value), timeOf(now)];
   if (day && time) return dayOf(day, time);
   // A window with an end like that and the rest the same.
-  const [window, was] = [dateOf(value), dateOf(now ?? null)];
+  const [window, was] = [windowOf(value), windowOf(now)];
   if (!window || !was) return false;
   const ends = (["start", "end"] as const).filter(
     (end) => !isDeepStrictEqual(window[end], was[end]),
@@ -272,35 +265,22 @@ function isNews({ version, value }: Claim, pin: Edit) {
   );
 }
 
-const WINDOWS: Record<string, string> = { apply: "报名时间", event: "活动时间" };
-
 // The windows by their keys: both ends of the application and the event, or the other date.
 function windowsOf(...keys: Iterable<string>[]) {
   const dates = new Set(keys.flatMap((some) => [...some]).filter((k) => k.startsWith("dates:")));
   return [
-    ...Object.keys(WINDOWS).map((field) => [`${field}:start`, `${field}:end`]),
+    ["apply:start", "apply:end"],
+    ["event:start", "event:end"],
     ...[...dates].map((key) => [key]),
   ];
 }
 
 function startsAfterEnd(keys: string[], valueOf: (key: string) => StoredValue | null) {
   const [start, end] = keys.map(valueOf);
-  const window = keys.length === 1 ? dateOf(start) : { start: timeOf(start), end: timeOf(end) };
+  const window = keys.length === 1 ? windowOf(start) : { start: timeOf(start), end: timeOf(end) };
   return window !== undefined && !inOrder(window);
 }
 
 export function windowName(key: string) {
-  return key.startsWith("dates:") ? key.slice("dates:".length) : WINDOWS[key.split(":")[0]];
-}
-
-export function timeOf(value: StoredValue | null): TimeValue | undefined {
-  return isObject(value) && ("date" in value || "month" in value) ? value : undefined;
-}
-
-function dateOf(value: StoredValue | null): { start?: TimeValue; end?: TimeValue } | undefined {
-  return isObject(value) && !("date" in value || "month" in value) ? value : undefined;
-}
-
-function isObject(value: StoredValue | null): value is TimeValue | DateWindow {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return key.startsWith("dates:") ? fieldLabel(key) : groupLabel(groupOf(key));
 }

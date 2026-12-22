@@ -2,7 +2,7 @@ import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { Link, useRouteLoaderData } from "react-router";
 import type { createApi } from "../api.server.ts";
-import { formatValue } from "../fields.ts";
+import { formatValue } from "../../server/modules/programs/fields.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import type { action } from "../routes/review.tsx";
 import { FEEDBACK_STATUSES, FeedbackBody } from "./feedback.tsx";

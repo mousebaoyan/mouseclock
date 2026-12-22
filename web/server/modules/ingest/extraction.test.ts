@@ -446,7 +446,7 @@ test("a window is checked with the end a person set, which the version doesn't c
     {
       param: { id: String(program.id) },
       json: {
-        apply: { start: { date: "2026-06-10" }, end: APPLY.value.end },
+        changes: [{ field: "apply:start", value: { date: "2026-06-10" } }],
         reason: "原文写的",
         basis: "https://reversed-edit.edu.cn/1.htm",
       },
@@ -784,7 +784,11 @@ test("a program made before its call takes the call's name, unless a person has 
   const edit = await v1.programs[":id"].$patch(
     {
       param: { id: String(named.id) },
-      json: { name: "软件学院夏令营", reason: "名单的标题", basis: "https://named.edu.cn/1.htm" },
+      json: {
+        changes: [{ field: "name", value: "软件学院夏令营" }],
+        reason: "名单的标题",
+        basis: "https://named.edu.cn/1.htm",
+      },
     },
     editor,
   );
@@ -1161,7 +1165,11 @@ test("a notice's value let over an edit on a duplicate stays over it once merged
     v1.programs[":id"].$patch(
       {
         param: { id: String(copy.id) },
-        json: { quota, reason: "原文写的", basis: "https://overridden.edu.cn/1.htm" },
+        json: {
+          changes: [{ field: "quota", value: quota }],
+          reason: "原文写的",
+          basis: "https://overridden.edu.cn/1.htm",
+        },
       },
       editor,
     );
@@ -1272,7 +1280,11 @@ test("accepting a conflict puts the version's value over a person's", async () =
   const edit = await v1.programs[":id"].$patch(
     {
       param: { id: String(program.id) },
-      json: { quota: "20 人", reason: "原文写的", basis: "https://r2.edu.cn/1.htm" },
+      json: {
+        changes: [{ field: "quota", value: "20 人" }],
+        reason: "原文写的",
+        basis: "https://r2.edu.cn/1.htm",
+      },
     },
     editor,
   );
@@ -1291,7 +1303,8 @@ test("accepting a conflict puts the version's value over a person's", async () =
   expect((await accept(conflict.id)).status).toBe(204);
   const shown = await v1.programs[":id"].$get({ param: { id: String(program.id) } }, member);
   if (shown.status !== 200) throw new Error("Detail failed");
-  expect((await shown.json()).fields.quota).toMatchObject({
+  const { fields } = await shown.json();
+  expect(fields.find(({ field }) => field === "quota")).toMatchObject({
     value: "30 人",
     version: { number: 2 },
   });
@@ -1356,7 +1369,11 @@ test("a duplicate is merged into the original and deleted", async () => {
   const edited = await v1.programs[":id"].$patch(
     {
       param: { id: String(duplicate.id) },
-      json: { quota: "20 人", reason: "原文写的", basis: "https://r4.edu.cn/1.htm" },
+      json: {
+        changes: [{ field: "quota", value: "20 人" }],
+        reason: "原文写的",
+        basis: "https://r4.edu.cn/1.htm",
+      },
     },
     editor,
   );

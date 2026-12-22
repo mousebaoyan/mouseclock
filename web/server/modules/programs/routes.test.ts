@@ -336,7 +336,11 @@ test("a cohort downloads as the table's columns for a spreadsheet, or as JSON wi
       {
         id,
         notice: { url: `https://college.example/notices/${id}-0` },
-        fields: { apply_url: { value: "https://yz.example/apply", evidence: quote } },
+        fields: [
+          { field: "apply:start", label: "报名开始" },
+          { field: "apply:end", label: "报名截止" },
+          { field: "apply_url", value: "https://yz.example/apply", evidence: quote },
+        ],
       },
     ],
   });
@@ -393,7 +397,7 @@ test("a change committed after a later one still changes the tag", async () => {
   expect(after.status).toBe(200);
 });
 
-test("a program's page puts each field back together, every part with its evidence", async () => {
+test("a program's page has its fields in order, every part with its evidence", async () => {
   const seeded = await college();
   const id = await program(seeded, {
     notices: [
@@ -472,36 +476,65 @@ test("a program's page puts each field back together, every part with its eviden
     disputed: false,
     verified: { by: "鼠鼠", at: now.getTime() / 1000 },
     notice: { ...first.notice, published_on: "2026-05-01", removed: false },
-    fields: {
-      apply: {
-        start: {
-          value: { date: "2026-05-10" },
-          ...said("5 月 10 日至 6 月 1 日报名"),
-          version: first,
-        },
-        end: { value: { date: "2026-06-05" }, ...said("延长至 6 月 5 日"), version: second },
+    fields: [
+      {
+        field: "apply:start",
+        label: "报名开始",
+        value: { date: "2026-05-10" },
+        ...said("5 月 10 日至 6 月 1 日报名"),
+        version: first,
       },
-      event: {
-        start: { value: { month: "2026-07" }, ...said("7 月线下"), version: first },
-        mode: { value: "offline", ...said("7 月线下"), version: first },
+      {
+        field: "apply:end",
+        label: "报名截止",
+        value: { date: "2026-06-05" },
+        ...said("延长至 6 月 5 日"),
+        version: second,
       },
-      dates: [
-        {
-          label: "材料截止",
-          value: { end: { date: "2026-06-03" } },
-          ...said("材料 6 月 3 日前寄到，名单 6 月下旬公布"),
-          version: first,
-        },
-        {
-          label: "公布名单",
-          value: { end: { month: "2026-06", part: "late" } },
-          ...said("材料 6 月 3 日前寄到，名单 6 月下旬公布"),
-          version: first,
-        },
-      ],
-      majors: { value: ["计算机科学与技术"], ...said("招收计算机科学与技术", 0), version: first },
-      quota: { value: "20 人", evidence: [], confidence: null, version: null },
-    },
+      {
+        field: "event:start",
+        label: "活动开始",
+        value: { month: "2026-07" },
+        ...said("7 月线下"),
+        version: first,
+      },
+      {
+        field: "event:mode",
+        label: "活动形式",
+        value: "offline",
+        ...said("7 月线下"),
+        version: first,
+      },
+      {
+        field: "dates:材料截止",
+        label: "材料截止",
+        value: { end: { date: "2026-06-03" } },
+        ...said("材料 6 月 3 日前寄到，名单 6 月下旬公布"),
+        version: first,
+      },
+      {
+        field: "dates:公布名单",
+        label: "公布名单",
+        value: { end: { month: "2026-06", part: "late" } },
+        ...said("材料 6 月 3 日前寄到，名单 6 月下旬公布"),
+        version: first,
+      },
+      {
+        field: "majors",
+        label: "招收专业",
+        value: ["计算机科学与技术"],
+        ...said("招收计算机科学与技术", 0),
+        version: first,
+      },
+      {
+        field: "quota",
+        label: "招收名额",
+        value: "20 人",
+        evidence: [],
+        confidence: null,
+        version: null,
+      },
+    ],
   });
 });
 

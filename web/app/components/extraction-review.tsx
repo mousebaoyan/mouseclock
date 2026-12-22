@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { cn } from "cn";
 import type { createApi } from "../api.server.ts";
-import { fieldLabel, formatValue } from "../fields.ts";
+import { fieldLabel, formatValue } from "../../server/modules/programs/fields.ts";
 import type { action } from "../routes/review.tsx";
 import { formatApply } from "../../server/modules/programs/time.ts";
 import { attachmentFailureText } from "./crawl.tsx";

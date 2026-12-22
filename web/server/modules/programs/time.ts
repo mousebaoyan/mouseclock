@@ -1,4 +1,20 @@
-import type { ApplyValue, TimeValue } from "./schemas.ts";
+import type { ApplyValue, DateWindow, StoredValue, TimeValue } from "./schemas.ts";
+
+// A stored value as a time, or as a window with a start, an end or both; undefined if it is
+// something else.
+export function timeOf(value: StoredValue | null | undefined): TimeValue | undefined {
+  return isObject(value) && ("date" in value || "month" in value) ? value : undefined;
+}
+
+export function windowOf(
+  value: StoredValue | null | undefined,
+): { start?: TimeValue; end?: TimeValue } | undefined {
+  return isObject(value) && !("date" in value || "month" in value) ? value : undefined;
+}
+
+function isObject(value: StoredValue | null | undefined): value is TimeValue | DateWindow {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 // Beijing has kept UTC+8 all year since 1991.
 function beijing(year: number, month: number, day: number, hour = 0, minute = 0) {

@@ -4,19 +4,20 @@ import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
 import { tagsOf } from "./college-tags.ts";
+import { fieldLabel, formatValue, inFieldOrder } from "./fields.ts";
 import { KIND_LABELS } from "./kinds.ts";
 import { sanitizeSnapshot } from "./sanitize.ts";
 import type {
   ApplyValue,
   Attachment,
-  DateWindow,
   Kind,
   ProgramFields,
   ProgramFilters,
   Role,
+  StoredValue,
 } from "./schemas.ts";
 import { matchesSearch } from "./search.ts";
-import { formatApply, startOf, statusOf } from "./time.ts";
+import { formatApply, startOf, statusOf, windowOf } from "./time.ts";
 
 // The apply field put back together from its parts, null without any; `fields` is the column holding
 // the program's fields.
@@ -151,7 +152,10 @@ export async function exportPrograms(cohort: number) {
     .orderBy("p.apply_deadline", (order) => order.asc().nullsLast())
     .orderBy("p.id")
     .execute();
-  return { cohort, programs: rows.map((row) => ({ ...tableProgram(row), fields: row.fields })) };
+  return {
+    cohort,
+    programs: rows.map((row) => ({ ...tableProgram(row), fields: inOrder(row.fields) })),
+  };
 }
 
 // The table's columns, for a spreadsheet.
@@ -159,15 +163,18 @@ export function exportCsv(
   { programs }: Awaited<ReturnType<typeof exportPrograms>>,
   thisYear: number,
 ) {
-  const rows = programs.map((p) => [
-    p.school.name,
-    p.college.name,
-    KIND_LABELS[p.kind],
-    p.name,
-    formatApply(p.apply, thisYear),
-    p.fields.apply_url?.value ?? "",
-    p.notice.url,
-  ]);
+  const rows = programs.map((p) => {
+    const url = p.fields.find(({ field }) => field === "apply_url");
+    return [
+      p.school.name,
+      p.college.name,
+      KIND_LABELS[p.kind],
+      p.name,
+      formatApply(p.apply, thisYear),
+      url ? formatValue(url.field, url.value, thisYear) : "",
+      p.notice.url,
+    ];
+  });
   const header = ["学校", "学院", "类型", "名称", "报名时间", "报名入口", "原文链接"];
   // A byte order mark, so Excel reads it as UTF-8 (design §13).
   return `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;
@@ -201,41 +208,43 @@ export function inDeadlineOrder<T>(
   ];
 }
 
-// A program's fields put back together (design §8.2), the parts of a field under it. Each part
-// has its evidence from the version it came from, one a person set none. `program` is the program's
-// table in the query.
+type Field = ProgramFields[number];
+
+// A program's fields, each with its evidence from the version it came from, one a person set none.
+// `program` is the program's table in the query.
 function fieldsOf(program: string) {
-  return sql<ProgramFields>`(
-    select coalesce(jsonb_object_agg(field, value), '{}')
-    from (
-      -- Each aggregate runs on every field, so the one for parts skips the rows without.
-      select field, case
-        when field in ('apply', 'event') then jsonb_object_agg(sub, part) filter (where sub is not null)
-        when field = 'dates' then jsonb_agg(part || jsonb_build_object('label', sub))
-        else jsonb_agg(part) -> 0 -- a field of one row
-      end as value
-      from (
-        select
-          split_part(f.key, ':', 1) as field,
-          nullif(substr(f.key, strpos(f.key, ':') + 1), f.key) as sub,
-          jsonb_build_object(
-            'value', f.part -> 'value',
-            'evidence', coalesce(v.fields -> f.key -> 'evidence', '[]'),
-            'confidence', v.fields -> f.key -> 'confidence',
-            'version', case when v.id is not null then jsonb_build_object(
-              'number', v.number,
-              'snapshot_id', v.snapshot_id,
-              'notice', jsonb_build_object('title', n.title, 'url', n.url)
-            ) end
-          ) as part
-        from jsonb_each(${sql.ref(`${program}.fields`)}) as f (key, part)
-        left join program_versions as v on v.id = (f.part ->> 'version_id')::integer
-        left join snapshots as sn on sn.id = v.snapshot_id
-        left join notices as n on n.id = sn.notice_id
-      ) as part
-      group by field
-    ) as field
+  return sql<Omit<Field, "label">[]>`(
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'field', f.key,
+      'value', f.part -> 'value',
+      'evidence', coalesce(v.fields -> f.key -> 'evidence', '[]'),
+      'confidence', v.fields -> f.key -> 'confidence',
+      'version', case when v.id is not null then jsonb_build_object(
+        'number', v.number,
+        'snapshot_id', v.snapshot_id,
+        'notice', jsonb_build_object('title', n.title, 'url', n.url)
+      ) end
+    )), '[]')
+    from jsonb_each(${sql.ref(`${program}.fields`)}) as f (key, part)
+    left join program_versions as v on v.id = (f.part ->> 'version_id')::integer
+    left join snapshots as sn on sn.id = v.snapshot_id
+    left join notices as n on n.id = sn.notice_id
   )`;
+}
+
+// By name, the other dates in order of time, worked out as the table's instants are.
+function inOrder(fields: Omit<Field, "label">[]): Field[] {
+  const named = fields.map(({ field, ...rest }) => ({ field, label: fieldLabel(field), ...rest }));
+  const byTime = named.toSorted(
+    (a, b) => earliest(a.value) - earliest(b.value) || a.label.localeCompare(b.label, "zh-CN"),
+  );
+  return inFieldOrder(byTime, ({ field }) => field);
+}
+
+function earliest(value: StoredValue) {
+  const { start, end } = windowOf(value) ?? {};
+  const time = start ?? end;
+  return time ? startOf(time).getTime() : 0;
 }
 
 function notFound(): never {
@@ -313,18 +322,8 @@ export async function getProgram(id: number) {
       published_on: row.notice_published_on,
       removed: row.notice_removed_at !== null,
     },
-    // The other dates in order of time, worked out as the table's instants are.
-    fields: {
-      ...row.fields,
-      dates: row.fields.dates?.toSorted(
-        (a, b) => earliest(a.value) - earliest(b.value) || a.label.localeCompare(b.label, "zh-CN"),
-      ),
-    },
+    fields: inOrder(row.fields),
   };
-}
-
-function earliest(window: DateWindow) {
-  return startOf("start" in window ? window.start : window.end).getTime();
 }
 
 // A snapshot's attachments, without the files themselves.
