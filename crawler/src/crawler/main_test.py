@@ -7,8 +7,7 @@ from typing import Any, Never
 import httpx
 import pytest
 
-from crawler.crawl.browser import Browser, PageSession
-from crawler.crawl.contract import (
+from crawler.contract import (
     ExtractedProgram,
     ListedItem,
     ProbeReport,
@@ -16,16 +15,17 @@ from crawler.crawl.contract import (
     WorkProbe,
     WorkSource,
 )
+from crawler.crawl.browser import Browser, PageSession
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.probe_test import BODY, CONFIG
 from crawler.crawl.rounds import Steps
-from crawler.crawl.website import Website
 from crawler.errors import StepError
 from crawler.extraction.chat import Chat
 from crawler.extraction.chat_test import completion
 from crawler.extraction.probe import ProbeConfig
 from crawler.log import JsonFormatter
 from crawler.main import extract_notices, load_config, serve
+from crawler.website import Website
 
 
 async def unused(*_: object) -> Never:

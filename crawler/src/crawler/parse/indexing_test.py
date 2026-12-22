@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from crawler.crawl.contract import TimeToDay, TimeToMinute
+from crawler.contract import TimeToDay, TimeToMinute
 from crawler.parse.indexing import Document, Hyperlink, index_documents
 
 PUBLISHED = date(2027, 6, 1)

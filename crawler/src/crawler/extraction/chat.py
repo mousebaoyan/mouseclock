@@ -11,7 +11,7 @@ from typing import Annotated, Self
 import httpx
 from pydantic import BaseModel, Field, JsonValue, ValidationError
 
-from crawler.crawl.contract import Usage
+from crawler.contract import Usage
 from crawler.errors import StepError
 
 API_URL = "https://chat.ecnu.edu.cn/open/api/v1/chat/completions"

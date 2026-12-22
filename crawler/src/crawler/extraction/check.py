@@ -15,7 +15,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
-from crawler.crawl.contract import (
+from crawler.contract import (
     Apply,
     ApplyUrl,
     Assessment,

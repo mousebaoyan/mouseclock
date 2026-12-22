@@ -2,7 +2,7 @@ import asyncio
 import logging
 import time
 
-from crawler.crawl.contract import PendingNotice, ScreeningResult, Usage, WorkSource
+from crawler.contract import PendingNotice, ScreeningResult, Usage, WorkSource
 from crawler.errors import StepError
 from crawler.screening.system_one import Call, SystemOne
 

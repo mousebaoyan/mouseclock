@@ -8,7 +8,7 @@ from lxml.html import HtmlElement
 from lxml.html.defs import block_tags, list_tags
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from crawler.crawl.contract import ListedItem
+from crawler.contract import ListedItem
 from crawler.parse import ParseError
 from crawler.parse.webpage import absolute_url, page_without_scripts
 

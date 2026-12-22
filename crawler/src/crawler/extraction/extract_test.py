@@ -5,7 +5,7 @@ from datetime import date
 import httpx
 import pytest
 
-from crawler.crawl.contract import (
+from crawler.contract import (
     ExtractedProgram,
     ExtractionContext,
     ProgramCandidate,

@@ -6,8 +6,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import ValidationError
 
+from crawler.contract import ListedItem, WorkSource
 from crawler.crawl.browser import PageSession
-from crawler.crawl.contract import ListedItem, WorkSource
 from crawler.errors import StepError
 from crawler.parse import ParseError
 from crawler.parse.listing import ListConfig, parse_listing

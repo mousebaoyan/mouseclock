@@ -12,14 +12,14 @@ import httpx
 import pytest
 from PIL import Image
 
-from crawler.crawl.browser import PageSession
-from crawler.crawl.contract import (
+from crawler.contract import (
     PendingNotice,
     ReadAttachment,
     UnreadAttachment,
     Usage,
     WorkSource,
 )
+from crawler.crawl.browser import PageSession
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.fetch_test import FakeSites
 from crawler.crawl.notice import MAX_FILE, Attachment, NoticePage, ReadNotice

@@ -5,8 +5,7 @@ from typing import Any
 
 import httpx
 
-from crawler.crawl.browser import Browser, PageSession
-from crawler.crawl.contract import (
+from crawler.contract import (
     ListedItem,
     PendingNotice,
     ReadAttachment,
@@ -15,11 +14,12 @@ from crawler.crawl.contract import (
     Usage,
     WorkSource,
 )
+from crawler.crawl.browser import Browser, PageSession
 from crawler.crawl.fetch import Fetcher, FetchError
 from crawler.crawl.notice import Attachment, NoticePage
 from crawler.crawl.rounds import ATTACHMENT_FAILURES_LISTED, Steps, crawl_source
-from crawler.crawl.website import Website
 from crawler.errors import StepError
+from crawler.website import Website
 
 SOURCE = WorkSource(
     id=7, url="http://a/list.htm", browser=False, keep_all=False, config=None, backfill=False
