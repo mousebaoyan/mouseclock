@@ -71,6 +71,52 @@ test("the order notices are read in doesn't matter, the day they came out does",
     expect(state.changes.get(list.id)).toEqual(["benefits"]);
     expect(state.changes.get(late.id)).toEqual(["quota"]);
   }
+  // What another notice says stands before a list's, however late or doubtful.
+  const doubted = version("2026-06-21", { quota: "50" }, DOUBTED);
+  expect(outcome([list, doubted])).toMatchObject({
+    values: { benefits: ["食宿"] },
+    asked: [["low_confidence", "quota", 4]],
+  });
+});
+
+test("a day without its time leaves a time of that day, but not one a person changed", () => {
+  const noon = { date: "2026-06-30", time: "12:00" };
+  const first = version("2026-05-01", { "apply:end": noon, "dates:确认参加": { end: noon } });
+  const pins = [edit("apply:end", null), edit("dates:确认参加", { end: day("2026-07-01") })];
+  const vague = version("2026-05-02", {
+    "apply:end": day("2026-06-30"),
+    "dates:确认参加": { end: day("2026-06-30") },
+  });
+  const { values, asked, state } = outcome([first, vague]);
+  expect({ values, asked }).toEqual({
+    values: { "apply:end": noon, "dates:确认参加": { end: noon } },
+    asked: [],
+  });
+  expect(state.changes.get(vague.id)).toEqual([]);
+  expect(outcome([first, vague], pins).asked).toEqual([
+    ["conflicts_edit", "apply:end", 4],
+    ["conflicts_edit", "dates:确认参加", 4],
+  ]);
+  const decided = [
+    decide(vague, "apply:end", "accepted"),
+    decide(vague, "dates:确认参加", "accepted"),
+  ];
+  expect(outcome([first, vague], pins, decided).values).toEqual(values);
+  // It says again what stood, so an older notice's doubted value or another day is of no matter.
+  const doubts = { "apply:end": "low_confidence" as const };
+  const doubted = version("2026-05-01", { "apply:end": day("2026-07-01") }, { doubts });
+  expect(outcome([first, doubted, vague]).asked).toEqual([]);
+  const set = edit("apply:end", noon);
+  const news = version("2026-05-02", { "apply:end": day("2026-07-01") });
+  const back = version("2026-05-03", { "apply:end": day("2026-06-30") });
+  expect(outcome([first, news, back], [set]).asked).toEqual([]);
+  // What it says again asks, turned around.
+  const start = edit("apply:start", day("2026-07-02"));
+  expect(outcome([first, vague], [start]).asked).toEqual([["implausible", "apply:end", 1]]);
+  // With its start told now, a window is another.
+  const window = { start: day("2026-06-28"), end: day("2026-06-30") };
+  const more = version("2026-05-03", { "dates:确认参加": window });
+  expect(outcome([first, more]).values).toMatchObject({ "dates:确认参加": window });
 });
 
 test("a doubted value is asked about until a later notice gives the field or it says nothing new", () => {
@@ -84,6 +130,9 @@ test("a doubted value is asked about until a later notice gives the field or it 
   expect(outcome([first, doubted, settled])).toMatchObject({ values: { quota: "30" }, asked: [] });
   const same = version("2026-05-02", { quota: "10" }, DOUBTED);
   expect(outcome([first, same]).asked).toEqual([]);
+  // Of two in doubt, the later one is asked about.
+  const later = version("2026-05-03", { quota: "30" }, DOUBTED);
+  expect(outcome([first, doubted, later]).asked).toEqual([["low_confidence", "quota", 5]]);
   // A list doesn't settle it: let through, the notice's stands and the list adds nothing.
   const list = version("2026-05-04", { quota: "40" }, { role: "result" });
   expect(outcome([doubted, list]).asked).toEqual([["low_confidence", "quota", 1]]);
@@ -134,6 +183,23 @@ test("what a person set stands until they let a later notice's value over it", (
   // One older than what they saw, read after it, is no news.
   const older = version("2026-04-30", { quota: "5" });
   expect(outcome([first, older], [pin]).asked).toEqual([]);
+  // One saying again what they changed is, in doubt or not; and of two, the later one.
+  const doubted = version("2026-05-03", { quota: "10" }, DOUBTED);
+  expect(outcome([first, doubted], [pin]).asked).toEqual([["low_confidence", "quota", 8]]);
+  expect(outcome([first, news, doubted], [pin]).asked).toEqual([["low_confidence", "quota", 8]]);
+});
+
+test("a value let through on a duplicate is asked about where a person set the one kept", () => {
+  const first = version("2026-05-01", { quota: "10" });
+  const merged = version("2026-05-02", { quota: "20" }, DOUBTED);
+  const pin = edit("quota", "15");
+  const accepted = decide(merged, "quota", "accepted");
+  merged.at = ++ids;
+  expect(outcome([first, merged], [pin], [accepted])).toMatchObject({
+    values: { quota: "15" },
+    asked: [["conflicts_edit", "quota", 2]],
+  });
+  expect(outcome([first, merged], [], [accepted]).values).toEqual({ quota: "20" });
 });
 
 test("a window is checked as it would stand, and what turns it around waits, let through or not", () => {
@@ -154,6 +220,27 @@ test("a window is checked as it would stand, and what turns it around waits, let
     values: { "event:start": day("2026-07-01"), "event:end": day("2026-07-03") },
     asked: [],
   });
+});
+
+test("a window's ends are checked as they are now, not as each notice came", () => {
+  const ends = (start: string | null, end: string | null) => ({
+    ...(start && { "apply:start": day(start) }),
+    ...(end && { "apply:end": day(end) }),
+  });
+  const camp = version("2026-05-01", ends("2026-06-20", "2026-06-30"));
+  const sooner = version("2026-05-02", ends(null, "2026-06-10"));
+  expect(outcome([camp, sooner]).asked).toEqual([["implausible", "apply:end", 2]]);
+  // The other end follows, and it stands after all.
+  const start = version("2026-05-03", ends("2026-06-01", null));
+  expect(outcome([camp, sooner, start])).toMatchObject({
+    values: ends("2026-06-01", "2026-06-10"),
+    asked: [],
+  });
+  // What a person sets is held against the window now, not one a notice has moved since.
+  const moved = version("2026-05-04", ends("2026-07-10", "2026-07-30"));
+  const { values, asked, state } = outcome([camp, moved], [edit("apply:start", day("2026-07-05"))]);
+  expect({ values, asked }).toEqual({ values: ends("2026-07-05", "2026-07-30"), asked: [] });
+  expect(state.reversed).toEqual([]);
 });
 
 test("a call without a deadline is asked about while the program has none", () => {

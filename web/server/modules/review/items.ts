@@ -8,7 +8,7 @@ import { unix } from "../../platform/http.ts";
 import { docsOf, mergeProgram } from "../ingest/extraction.ts";
 import type { ExtractedProgram } from "../ingest/schemas.ts";
 import { extractionContext } from "../ingest/service.ts";
-import type { Current } from "../programs/project.ts";
+import { isColumn, type Current } from "../programs/project.ts";
 import {
   assertInOrder,
   deleteProgram,
@@ -380,13 +380,18 @@ async function mergeDuplicate(trx: Transaction<DB>, reviewer: Actor, item: Item,
       "两个项目都有同一份快照的版本，没法合并，请删掉多出来的那个",
     );
   }
+  // What people set goes along where it still holds, not where a notice's value was let over it
+  // since.
+  const { edits } = await stateOf(trx, duplicateId);
+  const lasting = edits.filter((edit) => !isColumn(edit.field)).map((edit) => edit.id);
   await moveVersions(trx, duplicateId, targetId);
-  await trx
-    .updateTable("edits")
-    .set({ program_id: targetId })
-    .where("program_id", "=", duplicateId)
-    .where("field", "not in", ["name", "cohort", "kind"])
-    .execute();
+  if (lasting.length > 0) {
+    await trx
+      .updateTable("edits")
+      .set({ program_id: targetId })
+      .where("id", "in", lasting)
+      .execute();
+  }
   await dropProgram(trx, reviewer, duplicateId, targetId);
   await rebuild(trx, targetId);
 }

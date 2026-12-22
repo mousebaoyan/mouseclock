@@ -62,87 +62,110 @@ export type Question = {
   key: string | null;
 };
 
+// What starts a window after it ends: a version's value, held back for it, or, with no version,
+// both ends as people set them.
 export type Reversed = { version_id: number | null; key: string };
 
 export type State = ReturnType<typeof project>;
 
-export function project({ versions, edits, decisions }: Facts) {
-  const pins = pinsOf(edits, decisions);
-  // The fields as the notices alone give them.
-  const said = new Map<string, { value: StoredValue; version: Version }>();
-  const doubted = new Map<string, Question & { key: string }>();
-  const changes = new Map<number, string[]>();
-  // What starts a window after it ends: a version's value, held back for it, or, with no version,
-  // both ends as people set them.
-  const reversed = reversedKeys(pins.keys(), (key) => pins.get(key)?.new_value ?? null).map(
-    (key): Reversed => ({ version_id: null, key }),
-  );
+// What a version says of a field.
+type Claim = {
+  version: Version;
+  // Its version's place among them by date.
+  place: number;
+  value: StoredValue;
+  // Waits for a person's yes.
+  doubt: Doubt | null;
+  // What stood when it came, if it only says the same less exactly.
+  repeats: Claim | undefined;
+};
 
+export function project(facts: Facts) {
+  const { versions, decisions } = facts;
+  const edits = lastingEdits(facts);
+  const pins = new Map(edits.map((edit) => [edit.field, edit]));
   const byDate = versions.toSorted(
     (a, b) => (a.published_on ?? "").localeCompare(b.published_on ?? "") || a.number - b.number,
   );
-  for (const version of byDate) {
-    const taken = new Map<string, StoredValue>();
-    for (const key of inFieldOrder(Object.keys(version.fields))) {
-      const { value } = version.fields[key];
-      const now = said.get(key);
-      if (version.role === "result" ? !listAdds(key, now ?? doubted.get(key)) : vaguer(value, now))
-        continue;
+  const claims = new Map<string, Claim[]>();
+  // What the notices alone give the field.
+  const standing = (key: string) =>
+    claims.get(key)?.findLast(({ doubt, repeats }) => doubt === null && !repeats);
+  // The lists come last: they only add what the other notices don't give, and never when or where
+  // to apply, as they tell what follows the selection, such as the deadline to confirm a place.
+  const listsLast = [...byDate.entries()].toSorted(
+    ([, a], [, b]) => Number(a.role === "result") - Number(b.role === "result"),
+  );
+  for (const [place, version] of listsLast) {
+    for (const [key, { value }] of Object.entries(version.fields)) {
+      const given = claims.get(key) ?? [];
+      if (version.role === "result" && (given.length > 0 || key.startsWith("apply"))) continue;
       const decided = decisionOn(decisions, version, key);
       if (decided === "rejected") continue;
-      if (decided === undefined && Object.hasOwn(version.doubts, key)) {
-        if (!isDeepStrictEqual(value, now?.value)) {
-          doubted.set(key, { reason: version.doubts[key], version, key });
-        }
-        continue;
-      }
-      taken.set(key, value);
+      const doubt = decided === undefined ? (version.doubts[key] ?? null) : null;
+      const stood = standing(key);
+      const repeats = stood && vaguer(value, stood.value) ? stood : undefined;
+      claims.set(key, [...given, { version, place, value, doubt, repeats }]);
     }
-    // The windows as they would be, with what people set: an earlier yes is no yes to a window the
-    // value reverses now.
-    const shown = (key: string) => {
-      const pin = pins.get(key);
-      return pin ? pin.new_value : (taken.get(key) ?? said.get(key)?.value ?? null);
-    };
-    const backwards = reversedKeys(taken.keys(), shown);
-    const changed = [];
-    for (const [key, value] of taken) {
-      const pin = pins.get(key);
-      if (!pin && backwards.includes(key)) {
-        doubted.set(key, { reason: "implausible", version, key });
-        reversed.push({ version_id: version.id, key });
-        continue;
+  }
+
+  // Of a window that would start after it ends, with what people set, the end said last waits: a
+  // yes to it is none while the other end is as it is. Once that moves, it stands by itself.
+  const reversed: Reversed[] = [];
+  const shown = (key: string) => {
+    const pin = pins.get(key);
+    return pin ? pin.new_value : (standing(key)?.value ?? null);
+  };
+  for (const keys of windowsOf(claims.keys(), pins.keys())) {
+    while (startsAfterEnd(keys, shown)) {
+      const said = keys.flatMap((key) => {
+        const claim = pins.has(key) ? undefined : standing(key);
+        return claim ? [{ key, claim }] : [];
+      });
+      if (said.length === 0) {
+        reversed.push(...keys.map((key) => ({ version_id: null, key })));
+        break;
       }
-      if (version.role !== "result") doubted.delete(key);
-      const before = said.get(key)?.value;
-      if (!(pin && pin.at < version.at) && !isDeepStrictEqual(value, before)) changed.push(key);
-      said.set(key, { value, version });
+      const last = Math.max(...said.map(({ claim }) => claim.place));
+      for (const { key, claim } of said) {
+        if (claim.place < last) continue;
+        claim.doubt = "implausible";
+        reversed.push({ version_id: claim.version.id, key });
+      }
     }
-    changes.set(version.id, changed);
   }
 
   const fields = new Map<string, Current>();
-  for (const key of inFieldOrder(new Set([...said.keys(), ...pins.keys()]))) {
+  const changes = new Map(versions.map((version): [number, string[]] => [version.id, []]));
+  const questions: Question[] = [];
+  for (const key of inFieldOrder(new Set([...claims.keys(), ...pins.keys()]))) {
     const pin = pins.get(key);
-    const from = said.get(key);
+    const now = standing(key);
     if (pin && !isColumn(key) && pin.new_value !== null) {
       fields.set(key, { value: pin.new_value, edit_id: pin.id });
-    } else if (!pin && from) {
-      fields.set(key, { value: from.value, version_id: from.version.id });
+    } else if (!pin && now) {
+      fields.set(key, { value: now.value, version_id: now.version.id });
+    }
+
+    let before: StoredValue | undefined;
+    for (const { version, value, doubt, repeats } of claims.get(key) ?? []) {
+      if (doubt !== null || repeats) continue;
+      if (!(pin && pin.at < version.at) && !isDeepStrictEqual(value, before)) {
+        changes.get(version.id)?.push(key);
+      }
+      before = value;
+    }
+
+    // Only what the notices said last, when a yes to it would change the field.
+    const last = claims.get(key)?.at(-1);
+    const said = pin ? last : (last?.repeats ?? last);
+    if (
+      said &&
+      (pin ? isNews(said, pin) : said.doubt !== null && !isDeepStrictEqual(said.value, now?.value))
+    ) {
+      questions.push({ reason: said.doubt ?? "conflicts_edit", version: said.version, key });
     }
   }
-
-  const questions: Question[] = [
-    ...[...doubted.values()].filter(({ version, key }) =>
-      isNews(version, version.fields[key].value, pins.get(key)),
-    ),
-    ...inFieldOrder(pins.keys()).flatMap((key) => {
-      const from = said.get(key);
-      return from && isNews(from.version, from.value, pins.get(key))
-        ? [{ reason: "conflicts_edit" as const, version: from.version, key }]
-        : [];
-    }),
-  ];
   const call = byDate.findLast((version) => version.role === "call");
   if (
     call?.doubts["apply:end"] === "no_deadline" &&
@@ -169,6 +192,7 @@ export function project({ versions, edits, decisions }: Facts) {
     changes,
     questions,
     pins,
+    edits,
     reversed,
   };
 }
@@ -179,14 +203,21 @@ export function isColumn(field: string) {
   return COLUMNS.includes(field);
 }
 
-// Each field's latest edit, unless a person let a notice's value over it since.
-function pinsOf(edits: Edit[], decisions: Decision[]) {
-  const pins = new Map(edits.toSorted((a, b) => a.id - b.id).map((edit) => [edit.field, edit]));
-  for (const { key, status, at } of decisions) {
-    const pin = key === null ? undefined : pins.get(key);
-    if (pin && status === "accepted" && at > pin.at) pins.delete(pin.field);
-  }
-  return pins;
+// The edits, but for those a person let a notice's value over since: on this program, not on the
+// duplicate its version came from (review's mergeDuplicate).
+function lastingEdits({ versions, edits, decisions }: Facts) {
+  const cameAt = new Map(versions.map((version) => [version.id, version.at]));
+  return edits
+    .filter(
+      (edit) =>
+        !decisions.some(
+          ({ version_id, key, status, at }) =>
+            key === edit.field &&
+            status === "accepted" &&
+            at > Math.max(edit.at, cameAt.get(version_id) ?? 0),
+        ),
+    )
+    .toSorted((a, b) => a.id - b.id);
 }
 
 // The last decision on a version's field, if it was about the value the version has now.
@@ -200,20 +231,28 @@ function decisionOn(decisions: Decision[], version: Version, key: string | null)
     .at(-1)?.status;
 }
 
-// A list tells what follows the selection, such as the deadline to confirm a place: it only adds
-// what other notices don't give, and never when or where to apply.
-function listAdds(key: string, given: object | undefined) {
-  return given === undefined && !key.startsWith("apply");
-}
-
 // A day without its time, where the field has a time of that day, says nothing new: taking it would
 // move a 12:00 deadline to the end of the day.
-function vaguer(value: StoredValue, now: { value: StoredValue | null } | undefined) {
-  const day = timeOf(value);
-  const time = timeOf(now?.value ?? null);
+function vaguer(value: StoredValue, now: StoredValue | null | undefined): boolean {
+  const [day, time] = [timeOf(value), timeOf(now ?? null)];
+  if (day && time) return dayOf(day, time);
+  // A window with an end like that and the rest the same.
+  const [window, was] = [dateOf(value), dateOf(now ?? null)];
+  if (!window || !was) return false;
+  const ends = (["start", "end"] as const).filter(
+    (end) => !isDeepStrictEqual(window[end], was[end]),
+  );
   return (
-    day !== undefined &&
-    time !== undefined &&
+    ends.length > 0 &&
+    ends.every((end) => {
+      const [to, from] = [window[end], was[end]];
+      return to !== undefined && from !== undefined && dayOf(to, from);
+    })
+  );
+}
+
+function dayOf(day: TimeValue, time: TimeValue) {
+  return (
     "date" in day &&
     "time" in time &&
     !("time" in day) &&
@@ -222,34 +261,32 @@ function vaguer(value: StoredValue, now: { value: StoredValue | null } | undefin
   );
 }
 
-// Whether a version's value is one the person who set the field hasn't seen. A list's isn't put to
-// them, as it would add nothing.
-function isNews(version: Version, value: StoredValue, pin: Edit | undefined) {
+// Whether a notice's value is one the person who set the field hasn't seen, and not theirs less
+// exactly. A list's isn't put to them, as it would add nothing.
+function isNews({ version, value }: Claim, pin: Edit) {
   return (
-    !pin ||
-    (version.at > pin.at &&
-      version.role !== "result" &&
-      !isDeepStrictEqual(value, pin.new_value) &&
-      !vaguer(value, { value: pin.new_value }))
+    version.at > pin.at &&
+    version.role !== "result" &&
+    !isDeepStrictEqual(value, pin.new_value) &&
+    !vaguer(value, pin.new_value)
   );
-}
-
-// Of `keys`, those of windows that start after they end (design §8.3).
-function reversedKeys(keys: Iterable<string>, valueOf: (key: string) => StoredValue | null) {
-  return [...keys].filter((key) => {
-    const window = windowOf(key, valueOf);
-    return window !== undefined && !inOrder(window);
-  });
 }
 
 const WINDOWS: Record<string, string> = { apply: "报名时间", event: "活动时间" };
 
-// The window a key is an end of, or the other date it is.
-function windowOf(key: string, valueOf: (key: string) => StoredValue | null) {
-  if (key.startsWith("dates:")) return dateOf(valueOf(key));
-  const [field, part] = key.split(":");
-  if (!Object.hasOwn(WINDOWS, field) || (part !== "start" && part !== "end")) return undefined;
-  return { start: timeOf(valueOf(`${field}:start`)), end: timeOf(valueOf(`${field}:end`)) };
+// The windows by their keys: both ends of the application and the event, or the other date.
+function windowsOf(...keys: Iterable<string>[]) {
+  const dates = new Set(keys.flatMap((some) => [...some]).filter((k) => k.startsWith("dates:")));
+  return [
+    ...Object.keys(WINDOWS).map((field) => [`${field}:start`, `${field}:end`]),
+    ...[...dates].map((key) => [key]),
+  ];
+}
+
+function startsAfterEnd(keys: string[], valueOf: (key: string) => StoredValue | null) {
+  const [start, end] = keys.map(valueOf);
+  const window = keys.length === 1 ? dateOf(start) : { start: timeOf(start), end: timeOf(end) };
+  return window !== undefined && !inOrder(window);
 }
 
 export function windowName(key: string) {

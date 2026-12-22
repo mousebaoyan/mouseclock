@@ -8,7 +8,8 @@ import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
 import type { ExtractedFields } from "../programs/schemas.ts";
-import { editProgram } from "./service.ts";
+import { deleteProgram, lockPrograms } from "../programs/record.ts";
+import { editProgram, revokeEdits } from "./service.ts";
 
 const api = testClient(app).api.v1;
 const now = new Date("2026-05-15T04:00:00Z");
@@ -324,6 +325,41 @@ test("an admin reverts all someone's edits but the ones changed since, and stops
     target_id: target.id,
   });
   expect(audit.detail).toMatchObject({ reverted: [expect.any(Number), expect.any(Number)] });
+});
+
+test("an admin's revoke reaches the edits a merge it waited for moved on", async () => {
+  const kept = await program({ quota: field("10 人") });
+  const duplicate = await addNotice(kept.sourceId, {
+    college_id: kept.collegeId,
+    fields: { quota: field("20 人") },
+  });
+  await editIds(await edit(duplicate, { quota: "15 人" }));
+  const { id: userId } = await db
+    .selectFrom("users")
+    .select("id")
+    .where("mousehole_id", "=", fakeUsers[1].id)
+    .executeTakeFirstOrThrow();
+
+  let revoking: Promise<{ reverted: number; kept: number }> | undefined;
+  await db.transaction().execute(async (trx) => {
+    await lockPrograms(trx, [kept.id, duplicate]);
+    revoking = revokeEdits({ user_id: userId, via: "web" }, userId);
+    await vi.waitUntil(async () => {
+      const { rows } = await sql`
+        select from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'
+      `.execute(db);
+      return rows.length > 0;
+    });
+    await trx
+      .updateTable("edits")
+      .set({ program_id: kept.id })
+      .where("program_id", "=", duplicate)
+      .execute();
+    await deleteProgram(trx, duplicate, { kept_id: kept.id, user_id: userId });
+  });
+  expect(await revoking).toEqual({ reverted: 1, kept: 0 });
+  expect((await detail(kept.id)).fields.quota?.value).toBe("10 人");
 });
 
 test("an admin's revoke checks windows once all is back, not on the way", async () => {

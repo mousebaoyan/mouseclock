@@ -171,22 +171,39 @@ export async function revertEdit(actor: Actor, editId: number) {
   return { edit: toEdit(await editsQuery().where("edits.id", "=", id).executeTakeFirstOrThrow()) };
 }
 
-// An admin undoes all someone's edits, the latest first, and takes back their editing (design
-// §12.4). Edits others changed since are kept: theirs are the later word.
-export async function revokeEdits(actor: Actor, userId: number) {
-  return db.transaction().execute(async (trx) => {
-    await revokeEditing(trx, userId);
-    const all = await trx
+// Someone's edits, the latest first, with their programs, those still there, locked. A merge the
+// locks waited for has moved its duplicate's edits on, so they are read again until they stay.
+async function lockEdited(trx: Transaction<DB>, userId: number) {
+  const read = () =>
+    trx
       .selectFrom("edits")
       .select(["id", "program_id"])
       .where("user_id", "=", userId)
       .orderBy("id", "desc")
       .execute();
+  let edits = await read();
+  for (;;) {
+    await sql`savepoint edited`.execute(trx);
     const programs = await lockPrograms(
       trx,
-      all.map((edit) => edit.program_id),
+      edits.map((edit) => edit.program_id),
     );
-    const edits = all.filter((edit) => programs.some((p) => p.id === edit.program_id));
+    const now = await read();
+    if (isDeepStrictEqual(now, edits)) {
+      return edits.filter((edit) => programs.some((p) => p.id === edit.program_id));
+    }
+    edits = now;
+    // Lets go of the ones locked, as programs are locked in the order of their ids.
+    await sql`rollback to savepoint edited`.execute(trx);
+  }
+}
+
+// An admin undoes all someone's edits, the latest first, and takes back their editing (design
+// §12.4). Edits others changed since are kept: theirs are the later word.
+export async function revokeEdits(actor: Actor, userId: number) {
+  return db.transaction().execute(async (trx) => {
+    await revokeEditing(trx, userId);
+    const edits = await lockEdited(trx, userId);
     const reverted: number[] = [];
     for (const edit of edits) if (await revert(trx, actor, edit)) reverted.push(edit.id);
     await recordAudit(trx, {

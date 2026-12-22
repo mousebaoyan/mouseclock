@@ -460,8 +460,8 @@ test("a window is checked with the end a person set, which the version doesn't c
     { program_id: program.id, college_id: cs, role: "update", fields: { apply } },
   ]);
   expect(await reviewOf(second)).toEqual([
-    { reason: "implausible", key: "apply:end", program_id: program.id },
     { reason: "conflicts_edit", key: "apply:start", program_id: program.id },
+    { reason: "implausible", key: "apply:end", program_id: program.id },
   ]);
   expect(await fieldsOf(program.id)).toMatchObject({ "apply:end": APPLY.value.end });
 });
@@ -1152,6 +1152,48 @@ test("what people decided about a duplicate's fields stays decided through merge
   const fields = await fieldsOf(original.id);
   expect(fields.quota).toBe("100人");
   expect(fields.benefits).toBeUndefined();
+});
+
+test("a notice's value let over an edit on a duplicate stays over it once merged", async () => {
+  const { cs, notice, snapshot: first } = await setUp("overridden.edu.cn");
+  await extract(first, [{ college_id: cs, fields: { apply: APPLY } }]);
+  const [original] = await programsOf(cs);
+  const second = await noticeOn(notice, "2026-05-19", `${BODY}\n名额100人`);
+  await extract(second, [
+    { college_id: cs, fields: { apply: APPLY, quota: { value: "100人", ...sure("名额100人") } } },
+  ]);
+  const [, copy] = await programsOf(cs);
+  const set = (quota: string) =>
+    v1.programs[":id"].$patch(
+      {
+        param: { id: String(copy.id) },
+        json: { quota, reason: "原文写的", basis: "https://overridden.edu.cn/1.htm" },
+      },
+      editor,
+    );
+  expect((await set("90人")).status).toBe(200);
+  const third = await noticeOn(notice, "2026-05-20", `${BODY}\n名额120人`);
+  await extract(third, [
+    {
+      program_id: copy.id,
+      college_id: cs,
+      role: "update",
+      fields: { quota: { value: "120人", ...sure("名额120人") } },
+    },
+  ]);
+  const [conflict] = await pendingOf(third);
+  expect((await accept(conflict.id)).status).toBe(204);
+  const again = await set("130人");
+  if (again.status !== 200) throw new Error("Edit failed");
+  const [edit] = (await again.json()).edits;
+
+  const [duplicate] = await pendingOf(second);
+  expect((await accept(duplicate.id, { program_id: original.id })).status).toBe(204);
+  expect((await fieldsOf(original.id)).quota).toBe("130人");
+  const reverted = await v1.edits[":id"].revert.$post({ param: { id: String(edit.id) } }, editor);
+  expect(reverted.status).toBe(200);
+  expect((await fieldsOf(original.id)).quota).toBe("120人");
+  expect(await pendingOf(third)).toEqual([]);
 });
 
 test("an accepted field goes on the table from its version, a rejected one doesn't", async () => {
