@@ -2,13 +2,14 @@ import { testClient } from "hono/testing";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { fakeUsers, revoked, type FakeUser } from "../../../test/fake-mousehole.ts";
+import { addNotice } from "../../../test/programs.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login, refreshUsers } from "../accounts/service.ts";
-import { acceptReviewItem, removeProgram } from "../ingest/review-items.ts";
+import { acceptReviewItem, removeProgram } from "../review/items.ts";
+import { editProgram } from "../review/service.ts";
 import type { TimeValue } from "../programs/schemas.ts";
-import { applyStored, createProgram, setFields, toStoredFields } from "../programs/service.ts";
 import type { MessageKind } from "./kinds.ts";
 import { sendDeadlineMessages } from "./subscriptions.ts";
 
@@ -78,7 +79,7 @@ beforeEach(async () => {
   college = { id, sourceId: source.id };
 });
 
-let notices = 0;
+type Given = { start?: TimeValue; end?: TimeValue; rolling?: true; apply_url?: string };
 
 // A program, its first notice giving `deadline` and `more`.
 async function program(
@@ -86,72 +87,27 @@ async function program(
   deadline: TimeValue | null,
   more: { rolling?: true; apply_url?: string } = {},
 ) {
-  const id = await db
-    .transaction()
-    .execute((trx) =>
-      createProgram(trx, { college_id: college.id, cohort: 2027, kind: "summer_camp", name }),
-    );
-  await notice(id, "夏令营报名通知", { ...(deadline && { end: deadline }), ...more });
-  return id;
+  return notice(undefined, "夏令营报名通知", { ...(deadline && { end: deadline }), ...more }, name);
 }
 
 // A notice with a version of the program giving these fields.
 async function notice(
-  programId: number,
+  programId: number | undefined,
   title: string,
-  fields: { start?: TimeValue; end?: TimeValue; rolling?: true; apply_url?: string },
+  { apply_url, ...apply }: Given,
+  name?: string,
 ) {
-  notices += 1;
-  await db.transaction().execute(async (trx) => {
-    const { source_id } = await trx
-      .selectFrom("sources")
-      .innerJoin("programs", "programs.college_id", "sources.college_id")
-      .select("sources.id as source_id")
-      .where("programs.id", "=", programId)
-      .executeTakeFirstOrThrow();
-    const n = await trx
-      .insertInto("notices")
-      .values({
-        source_id,
-        url: `https://cs.example/${notices}`,
-        title,
-        published_on: "2026-05-01",
-      })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    const snapshot = await trx
-      .insertInto("snapshots")
-      .values({ notice_id: n.id, fetched_at: new Date(), html: "", text: "报名" })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    const { count } = await trx
-      .selectFrom("program_versions")
-      .select((eb) => eb.fn.countAll<string>().as("count"))
-      .where("program_id", "=", programId)
-      .executeTakeFirstOrThrow();
-    const version = await trx
-      .insertInto("program_versions")
-      .values({
-        program_id: programId,
-        snapshot_id: snapshot.id,
-        number: Number(count) + 1,
-        role: "call",
-        fields: {},
-        changes: [],
-      })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    const support = { evidence: [{ quote: "报名" }], confidence: 1 };
-    const { apply_url, ...apply } = fields;
-    await applyStored(
-      trx,
-      programId,
-      version.id,
-      toStoredFields({
-        ...(Object.keys(apply).length > 0 && { apply: { value: apply, ...support } }),
-        ...(apply_url && { apply_url: { value: apply_url, ...support } }),
-      }),
-    );
+  const support = { evidence: [{ quote: "报名" }], confidence: 1 };
+  return addNotice(college.sourceId, {
+    college_id: college.id,
+    program_id: programId,
+    title,
+    ...(name && { name }),
+    published_on: "2026-05-01",
+    fields: {
+      ...(Object.keys(apply).length > 0 && { apply: { value: apply, ...support } }),
+      ...(apply_url && { apply_url: { value: apply_url, ...support } }),
+    },
   });
 }
 
@@ -291,7 +247,7 @@ test("reminded three days before the deadline's day at 9 in Beijing, once, with 
     .select("body")
     .where("user_id", "=", person("鼠鼠").id)
     .executeTakeFirstOrThrow();
-  expect(email.body).toContain("通知原文：https://cs.example/");
+  expect(email.body).toContain("通知原文：https://college.example/notices/");
   expect(email.body).toContain("报名入口：https://apply.example/");
 });
 
@@ -355,11 +311,19 @@ test("a deadline that moves is told once, with what it was and why, and reminded
   await tick("2026-06-27T09:00:00");
   await tick("2026-07-02T09:00:00");
   at("2026-07-02T12:00:00");
-  await db.transaction().execute((trx) => setFields(trx, id, [["apply:end", null]]));
+  const admin = { user_id: person("管理鼠").id, via: "web" as const };
+  await editProgram(admin, id, { apply: null, reason: "写错了", basis: "https://cs.example/1" });
   await tick("2026-07-02T12:01:00");
   // Past the time to remind of it, the message about it is the reminder.
   at("2026-07-08T12:00:00");
   await notice(id, "再次延长", { end: { date: "2026-07-10", time: "12:00" } });
+  const { id: conflict } = await db
+    .selectFrom("review_items")
+    .select("id")
+    .where("program_id", "=", id)
+    .where("status", "=", "pending")
+    .executeTakeFirstOrThrow();
+  await acceptReviewItem(admin, conflict, {});
   await tick("2026-07-08T12:01:00");
   await tick("2026-07-09T12:00:00");
   await expectMessages("鼠鼠", [

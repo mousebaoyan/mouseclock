@@ -1,48 +1,30 @@
-import { isDeepStrictEqual } from "node:util";
-import { sql, type ExpressionBuilder, type Insertable, type Transaction } from "kysely";
-import type { DB, Json } from "../../../db/types.ts";
+import { sql, type ExpressionBuilder } from "kysely";
+import type { DB } from "../../../db/types.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
 import { tagsOf } from "./college-tags.ts";
+import { KIND_LABELS } from "./kinds.ts";
 import { sanitizeSnapshot } from "./sanitize.ts";
-import { matchesSearch } from "./search.ts";
 import type {
   ApplyValue,
   Attachment,
   DateWindow,
-  Evidence,
-  ExtractedFields,
   Kind,
   ProgramFields,
   ProgramFilters,
   Role,
-  TimeValue,
 } from "./schemas.ts";
-import { KIND_LABELS } from "./kinds.ts";
-import { closesAt, deadlineOf, formatApply, inOrder, startOf, statusOf } from "./time.ts";
+import { matchesSearch } from "./search.ts";
+import { formatApply, startOf, statusOf } from "./time.ts";
 
-// The apply field put back together from its parts, null when the notice gave none or people
-// cleared it. `program` is the column holding the program's id, such as "programs.id".
-export function applyOf(program: string) {
-  return sql<ApplyValue | null>`(
-    select jsonb_object_agg(split_part(field.key, ':', 2), field.value)
-    from program_fields as field
-    where field.program_id = ${sql.ref(program)} and field.key like 'apply:%'
-      and field.value <> 'null'
-  )`;
-}
-
-// The event's last stated time, its end or else its start ("event:end" sorts first), null without
-// either; `program` as for applyOf.
-export function eventEndOf(program: string) {
-  return sql<TimeValue | null>`(
-    select field.value from program_fields as field
-    where field.program_id = ${sql.ref(program)} and field.key in ('event:end', 'event:start')
-      and field.value <> 'null'
-    order by field.key
-    limit 1
-  )`;
+// The apply field put back together from its parts, null without any; `fields` is the column holding
+// the program's fields.
+export function applyOf(fields: string) {
+  const part = (key: string) => sql`${sql.ref(fields)} -> ${sql.lit(`apply:${key}`)} -> 'value'`;
+  return sql<ApplyValue | null>`nullif(jsonb_strip_nulls(jsonb_build_object(
+    'start', ${part("start")}, 'end', ${part("end")}, 'rolling', ${part("rolling")}
+  )), '{}')`;
 }
 
 // The address of the emblem of the school `school` refers to, or null without one. The emblems
@@ -70,7 +52,7 @@ export function originalNotice(eb: ExpressionBuilder<DB & { p: DB["programs"] },
     .as("notice");
 }
 
-// How many members subscribe to a program (design §11.3); `program` as for applyOf.
+// How many members subscribe to a program (design §11.3); `program` is the column holding its id.
 function subscribersOf(program: string) {
   return sql<number>`(select count(*)::int from subscriptions where program_id = ${sql.ref(program)})`;
 }
@@ -95,9 +77,9 @@ function tableQuery() {
       "p.name",
       "p.apply_start",
       "p.apply_deadline",
-      eventEndOf("p.id").as("event_end"),
+      "p.closes_at",
       sql<Kind>`p.kind`.as("kind"),
-      applyOf("p.id").as("apply"),
+      applyOf("p.fields").as("apply"),
       subscribersOf("p.id").as("subscribers"),
       disputedOf("p.id").as("disputed"),
       "s.name as school_name",
@@ -136,7 +118,7 @@ function tableProgram(row: Awaited<ReturnType<ReturnType<typeof tableQuery>["exe
     apply: row.apply,
     apply_start: row.apply_start ? unix(row.apply_start) : null,
     apply_deadline: row.apply_deadline ? unix(row.apply_deadline) : null,
-    closes_at: unix(closesAt(row.apply_deadline, row.event_end, row.cohort)),
+    closes_at: unix(row.closes_at),
     subscribers: row.subscribers,
     disputed: row.disputed,
     notice: { url: row.notice_url, published_on: row.notice_published_on },
@@ -164,7 +146,7 @@ export async function listPrograms({ cohort, q, kind, closed }: ProgramFilters) 
 // One cohort's programs to download (design §13), as the table orders them.
 export async function exportPrograms(cohort: number) {
   const rows = await tableQuery()
-    .select(fieldsOf("p.id").as("fields"))
+    .select(fieldsOf("p").as("fields"))
     .where("p.cohort", "=", cohort)
     .orderBy("p.apply_deadline", (order) => order.asc().nullsLast())
     .orderBy("p.id")
@@ -220,7 +202,8 @@ export function inDeadlineOrder<T>(
 }
 
 // A program's fields put back together (design §8.2), the parts of a field under it. Each part
-// keeps its own evidence and the version it came from. Fields people cleared are left out.
+// has its evidence from the version it came from, one a person set none. `program` is the program's
+// table in the query.
 function fieldsOf(program: string) {
   return sql<ProgramFields>`(
     select coalesce(jsonb_object_agg(field, value), '{}')
@@ -236,20 +219,19 @@ function fieldsOf(program: string) {
           split_part(f.key, ':', 1) as field,
           nullif(substr(f.key, strpos(f.key, ':') + 1), f.key) as sub,
           jsonb_build_object(
-            'value', f.value,
-            'evidence', f.evidence,
-            'confidence', f.confidence,
+            'value', f.part -> 'value',
+            'evidence', coalesce(v.fields -> f.key -> 'evidence', '[]'),
+            'confidence', v.fields -> f.key -> 'confidence',
             'version', case when v.id is not null then jsonb_build_object(
               'number', v.number,
               'snapshot_id', v.snapshot_id,
               'notice', jsonb_build_object('title', n.title, 'url', n.url)
             ) end
           ) as part
-        from program_fields as f
-        left join program_versions as v on v.id = f.version_id
+        from jsonb_each(${sql.ref(`${program}.fields`)}) as f (key, part)
+        left join program_versions as v on v.id = (f.part ->> 'version_id')::integer
         left join snapshots as sn on sn.id = v.snapshot_id
         left join notices as n on n.id = sn.notice_id
-        where f.program_id = ${sql.ref(program)} and f.value <> 'null'
       ) as part
       group by field
     ) as field
@@ -287,10 +269,10 @@ export async function getProgram(id: number) {
       "p.name",
       "p.apply_start",
       "p.apply_deadline",
-      eventEndOf("p.id").as("event_end"),
+      "p.closes_at",
       "p.verified_at",
       sql<Kind>`p.kind`.as("kind"),
-      fieldsOf("p.id").as("fields"),
+      fieldsOf("p").as("fields"),
       "s.name as school_name",
       "s.tier as school_tier",
       logoOf("s.id").as("school_logo"),
@@ -318,7 +300,7 @@ export async function getProgram(id: number) {
     name: row.name,
     apply_start: row.apply_start ? unix(row.apply_start) : null,
     apply_deadline: row.apply_deadline ? unix(row.apply_deadline) : null,
-    closes_at: unix(closesAt(row.apply_deadline, row.event_end, row.cohort)),
+    closes_at: unix(row.closes_at),
     subscribers: row.subscribers,
     disputed: row.disputed,
     verified:
@@ -446,17 +428,16 @@ export async function getAttachmentFile(snapshotId: number, position: number) {
   return { name: row.name, content_type: row.content_type, data: row.data };
 }
 
-// What the table's data is as of. It changes only with a new version, an edit or revert, what
+// What the table's data is as of. It changes only when a program is worked out anew, with what
 // admins do (reviews, deleting programs, editing schools and colleges), each of which adds a row to
-// a table that only grows, or a subscription or a college's tag. Counted rather than the highest
-// id: transactions can commit in another order than they took their ids. Subscriptions and tags
-// come and go, so the latest one made counts too: making one makes a later one, taking one back
-// lowers the count, and a merge, which moves subscriptions, is a review, as removing tags is.
+// a table that only grows, or with a subscription or a college's tag. Counted rather than the
+// highest id: transactions can commit in another order than they took their ids. Subscriptions and
+// tags come and go, so the latest one made counts too: making one makes a later one, taking one
+// back lowers the count, and a merge, which moves subscriptions, is a review, as removing tags is.
 export async function tableVersion() {
   const { rows } = await sql<{ version: string }>`
     select concat(
-      (select count(*) from program_versions), '-',
-      (select count(*) from edits), '-',
+      (select sum(revision) from programs), '-',
       (select count(*) from audit_log), '-',
       (select count(*) from subscriptions), '-',
       (select floor(extract(epoch from max(created_at)) * 1000)::bigint from subscriptions), '-',
@@ -467,363 +448,4 @@ export async function tableVersion() {
     ) as version
   `.execute(db);
   return rows[0].version;
-}
-
-// A field as program_fields keeps it. The fields made of parts are kept a row per part, keyed by
-// the field and the part: `apply:end`, `event:mode`, and `dates:` with the label of each other
-// date. Each part then carries the evidence of the version it came from, and a later notice that
-// states only some parts, such as a new deadline, replaces those and keeps the rest (design §8.4).
-export type StoredField = {
-  key: string;
-  value: Json;
-  evidence: Evidence[];
-  confidence: number;
-  checked?: true;
-};
-
-export function toStoredFields({ apply, event, dates, ...rest }: ExtractedFields): StoredField[] {
-  const byLabel = dates && {
-    ...dates,
-    value: Object.fromEntries(dates.value.map(({ label, ...time }) => [label, time])),
-  };
-  return [
-    ...partsOf("apply", apply),
-    ...partsOf("event", event),
-    ...partsOf("dates", byLabel),
-    ...Object.entries(rest).map(([key, entry]) => ({ key, ...entry })),
-  ];
-}
-
-function partsOf(
-  field: string,
-  entry:
-    | { value: Record<string, Json>; evidence: Evidence[]; confidence: number; checked?: true }
-    | undefined,
-): StoredField[] {
-  if (!entry) return [];
-  const { value, ...support } = entry;
-  return Object.entries(value).map(([part, v]) => ({
-    key: `${field}:${part}`,
-    value: v,
-    ...support,
-  }));
-}
-
-export async function createProgram(
-  trx: Transaction<DB>,
-  {
-    college_id,
-    cohort,
-    kind,
-    name,
-  }: { college_id: number; cohort: number; kind: Kind; name: string },
-) {
-  const { id } = await trx
-    .insertInto("programs")
-    .values({ college_id, cohort, kind, name })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  return id;
-}
-
-// A program made before its call was read, from a list or an update, is named after that notice;
-// the call names it, unless a person has (design §8.4).
-export async function nameAfterCall(trx: Transaction<DB>, programId: number, name: string) {
-  await trx
-    .updateTable("programs")
-    .set({ name })
-    .where("id", "=", programId)
-    .where((eb) =>
-      eb.not(
-        eb.or([
-          eb.exists(
-            eb
-              .selectFrom("program_versions")
-              .select("id")
-              .where("program_id", "=", programId)
-              .where("role", "=", "call"),
-          ),
-          eb.exists(
-            eb
-              .selectFrom("edits")
-              .select("id")
-              .where("program_id", "=", programId)
-              .where("field", "=", "name"),
-          ),
-        ]),
-      ),
-    )
-    .execute();
-}
-
-// Puts what a version says on its program, unless a person set the field: those come back as
-// conflicts for the review page (design §8.4). A value the field has already is from this version
-// now, the latest to state it, so an earlier notice read after doesn't change it. Returns the
-// keys whose value changed.
-export async function applyStored(
-  trx: Transaction<DB>,
-  programId: number,
-  versionId: number,
-  rows: StoredField[],
-) {
-  const current = await currentFields(trx, programId);
-  const changed: string[] = [];
-  const conflicts: StoredField[] = [];
-  for (const row of rows) {
-    const now = current.get(row.key);
-    const same = now !== undefined && isDeepStrictEqual(now.value, row.value);
-    if (now?.edit_id) {
-      if (!same) conflicts.push(row);
-      continue;
-    }
-    const values = {
-      value: JSON.stringify(row.value),
-      evidence: JSON.stringify(row.evidence),
-      confidence: row.confidence,
-      version_id: versionId,
-      edit_id: null,
-      updated_at: new Date(),
-    };
-    await upsertField(trx, programId, row.key, values);
-    if (!same) changed.push(row.key);
-  }
-  await afterChange(trx, programId, changed);
-  return { changed, conflicts };
-}
-
-type FieldRow = Omit<Insertable<DB["program_fields"]>, "program_id" | "key">;
-
-async function upsertField(trx: Transaction<DB>, programId: number, key: string, row: FieldRow) {
-  await trx
-    .insertInto("program_fields")
-    .values({ program_id: programId, key, ...row })
-    .onConflict((oc) => oc.columns(["program_id", "key"]).doUpdateSet(row))
-    .execute();
-}
-
-// A program people are changing, locked until the change is in.
-export async function lockProgram(trx: Transaction<DB>, id: number) {
-  const row = await trx
-    .selectFrom("programs")
-    .select(["name", "cohort", sql<Kind>`kind`.as("kind")])
-    .where("id", "=", id)
-    .where("deleted_at", "is", null)
-    .forUpdate()
-    .executeTakeFirst();
-  if (!row) notFound();
-  return row;
-}
-
-// A program's fields as they stand, locked, and where each value came from.
-export async function currentFields(trx: Transaction<DB>, programId: number) {
-  const rows = await trx
-    .selectFrom("program_fields")
-    .select(["key", "value", "version_id", "edit_id"])
-    .where("program_id", "=", programId)
-    .forUpdate()
-    .execute();
-  return new Map(rows.map((row) => [row.key, row]));
-}
-
-// Where a field's value is to come from (design §12.4): a person, whose null clears it and keeps
-// later notices from adding it back; a version, which later notices go on updating; or nowhere,
-// as before any notice stated it.
-export type FieldSource = { value: Json; edit_id: number } | { version_id: number } | null;
-
-export async function setFields(
-  trx: Transaction<DB>,
-  programId: number,
-  fields: [key: string, source: FieldSource][],
-) {
-  for (const [key, source] of fields) {
-    if (source === null) {
-      await trx
-        .deleteFrom("program_fields")
-        .where("program_id", "=", programId)
-        .where("key", "=", key)
-        .execute();
-    } else if ("edit_id" in source) {
-      await upsertField(trx, programId, key, {
-        value: JSON.stringify(source.value),
-        evidence: "[]",
-        confidence: null,
-        version_id: null,
-        edit_id: source.edit_id,
-        updated_at: new Date(),
-      });
-    } else {
-      await upsertField(trx, programId, key, {
-        ...(await versionField(trx, source.version_id, key)),
-        version_id: source.version_id,
-        edit_id: null,
-        updated_at: new Date(),
-      });
-    }
-  }
-  await afterChange(
-    trx,
-    programId,
-    fields.map(([key]) => key),
-  );
-}
-
-// Turns down what people changed if a window it touched now starts after it ends (design §12.4),
-// checked once the change is all in: an admin's revoke passes through windows out of order.
-export async function assertInOrder(trx: Transaction<DB>, programId: number, keys: string[]) {
-  const reversed = await reversedWindows(trx, programId, keys);
-  if (reversed.length > 0) {
-    throw new AppError(400, "reversed_window", `${reversed.join("、")}的开始晚于结束`);
-  }
-}
-
-const WINDOW_NAMES: Record<string, string> = { apply: "报名时间", event: "活动时间" };
-
-// The windows `keys` touch that now start after they end (design §8.3), by name: apply's and
-// event's ends are kept as parts, another date's in its one value.
-async function reversedWindows(trx: Transaction<DB>, programId: number, keys: string[]) {
-  const ends = keys.some((key) => WINDOW_ENDS.includes(key))
-    ? await storedEnds(trx, programId)
-    : new Map<string, TimeValue>();
-  const parts = Object.keys(WINDOW_NAMES)
-    .filter((field) => keys.includes(`${field}:start`) || keys.includes(`${field}:end`))
-    .filter(
-      (field) => !inOrder({ start: ends.get(`${field}:start`), end: ends.get(`${field}:end`) }),
-    )
-    .map((field) => WINDOW_NAMES[field]);
-  const dates = keys.filter((key) => key.startsWith("dates:"));
-  const others =
-    dates.length === 0
-      ? []
-      : await trx
-          .selectFrom("program_fields")
-          .select(["key", sql<{ start?: TimeValue; end?: TimeValue }>`value`.as("value")])
-          .where("program_id", "=", programId)
-          .where("key", "in", dates)
-          .where(sql<boolean>`value <> 'null'`)
-          .execute();
-  return [
-    ...parts,
-    ...others.filter((date) => !inOrder(date.value)).map((date) => date.key.slice("dates:".length)),
-  ];
-}
-
-const WINDOW_ENDS = ["apply:start", "apply:end", "event:start", "event:end"];
-
-// The ends of the apply and event windows as they stand, those people cleared left out.
-export async function storedEnds(trx: Transaction<DB>, programId: number) {
-  const rows = await trx
-    .selectFrom("program_fields")
-    .select(["key", sql<TimeValue>`value`.as("value")])
-    .where("program_id", "=", programId)
-    .where("key", "in", WINDOW_ENDS)
-    .where(sql<boolean>`value <> 'null'`)
-    .execute();
-  return new Map(rows.map((row) => [row.key, row.value]));
-}
-
-// A field as a version gave it, with its evidence.
-async function versionField(trx: Transaction<DB>, versionId: number, key: string) {
-  const { fields } = await trx
-    .selectFrom("program_versions")
-    .select(sql<ExtractedFields>`fields`.as("fields"))
-    .where("id", "=", versionId)
-    .executeTakeFirstOrThrow();
-  const field = toStoredFields(fields).find((row) => row.key === key);
-  // Only asked for the version a value came from, which has the field.
-  if (!field) throw new Error(`Version ${versionId} has no field ${key}`);
-  return {
-    value: JSON.stringify(field.value),
-    evidence: JSON.stringify(field.evidence),
-    confidence: field.confidence,
-  };
-}
-
-export async function updateProgram(
-  trx: Transaction<DB>,
-  id: number,
-  values: { name?: string; cohort?: number; kind?: Kind },
-) {
-  await trx
-    .updateTable("programs")
-    .set({ ...values, verified_by: null, verified_at: null })
-    .where("id", "=", id)
-    .execute();
-}
-
-const APPLY_TIMES = ["apply:start", "apply:end"];
-
-// After a version or a person changed some fields: the instants the table sorts and reminds by
-// follow the apply field (design §8.2), and the program waits to be verified again (§9.2).
-async function afterChange(trx: Transaction<DB>, programId: number, keys: string[]) {
-  if (keys.length === 0) return;
-  const times = keys.some((key) => APPLY_TIMES.includes(key))
-    ? await applyTimes(trx, programId)
-    : {};
-  await trx
-    .updateTable("programs")
-    .set({ ...times, verified_by: null, verified_at: null })
-    .where("id", "=", programId)
-    .execute();
-}
-
-async function applyTimes(trx: Transaction<DB>, programId: number) {
-  const ends = await storedEnds(trx, programId);
-  const start = ends.get("apply:start");
-  const end = ends.get("apply:end");
-  return {
-    apply_start: start ? startOf(start) : null,
-    apply_deadline: end ? deadlineOf(end) : null,
-  };
-}
-
-// A program an admin deleted, or one merged into another on the review page (design §12.2); it
-// stays for the record. A merged one's links lead to where it went, and so do those of the ones
-// merged into it before, so a link never has to be followed twice.
-export async function deleteProgram(trx: Transaction<DB>, id: number, keptId: number | null) {
-  await trx
-    .updateTable("programs")
-    .set({ deleted_at: new Date(), merged_into: keptId })
-    .where("id", "=", id)
-    .execute();
-  if (keptId !== null) {
-    await trx
-      .updateTable("programs")
-      .set({ merged_into: keptId })
-      .where("merged_into", "=", id)
-      .execute();
-    // Records of applying go along; one who kept a record on both keeps the later one (§9.4).
-    await trx
-      .insertInto("applications")
-      .columns(["user_id", "program_id", "stage", "note", "updated_at"])
-      .expression((eb) =>
-        eb
-          .selectFrom("applications")
-          .select(["user_id", eb.val(keptId).as("program_id"), "stage", "note", "updated_at"])
-          .where("program_id", "=", id),
-      )
-      .onConflict((oc) =>
-        oc
-          .columns(["user_id", "program_id"])
-          .doUpdateSet((eb) => ({
-            stage: eb.ref("excluded.stage"),
-            note: eb.ref("excluded.note"),
-            updated_at: eb.ref("excluded.updated_at"),
-          }))
-          .whereRef("applications.updated_at", "<", "excluded.updated_at"),
-      )
-      .execute();
-    await trx.deleteFrom("applications").where("program_id", "=", id).execute();
-  }
-}
-
-// Someone checked all of a program's fields against the original (design §9.2).
-export async function verifyProgram(id: number, userId: number) {
-  const row = await db
-    .updateTable("programs")
-    .set({ verified_by: userId, verified_at: new Date() })
-    .where("id", "=", id)
-    .where("deleted_at", "is", null)
-    .returning("id")
-    .executeTakeFirst();
-  if (!row) notFound();
 }

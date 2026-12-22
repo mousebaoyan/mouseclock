@@ -6,12 +6,11 @@ import { db, pageOf } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
 import { holdEditing } from "../accounts/service.ts";
-import { currentFields, lockProgram } from "../programs/service.ts";
+import { lockProgram, valueAt } from "../programs/record.ts";
 import type { StoredValue } from "../programs/schemas.ts";
 import { sendMessages } from "../reminders/messages.ts";
 import type { DisputeResult, FeedbackInput, FeedbackKind, FeedbackStatus } from "./schemas.ts";
-import { ProgramColumns } from "./schemas.ts";
-import { changedColumns, changedFields, writeEdit } from "./service.ts";
+import { writeEdits } from "./service.ts";
 
 // Feedback and edit requests (design §12.1, §12.2) and disputes (§12.3).
 
@@ -21,10 +20,6 @@ export const DISPUTE_PEOPLE = 3;
 // and how many through an Agent, to hold back one gone wrong (design §13).
 export const FEEDBACK_PER_DAY = 20;
 export const AGENT_FEEDBACK_PER_DAY = 10;
-
-function isColumn(field: string): field is keyof typeof ProgramColumns.shape {
-  return Object.hasOwn(ProgramColumns.shape, field);
-}
 
 // Giving it again for the same part, while the first still waits, replaces the first under a new
 // id: a reviewer deciding the first never passes what they didn't see.
@@ -52,20 +47,7 @@ export async function giveFeedback(actor: Actor, programId: number, input: Feedb
     }
     const program = await lockProgram(trx, programId);
     const { field } = input;
-    // What the part is now, a column or a row of program_fields.
-    const old =
-      field === null
-        ? null
-        : isColumn(field)
-          ? program[field]
-          : ((
-              await trx
-                .selectFrom("program_fields")
-                .select("value")
-                .where("program_id", "=", programId)
-                .where("key", "=", field)
-                .executeTakeFirst()
-            )?.value ?? null);
+    const old = field === null ? null : valueAt(program, field);
     if (input.kind === "edit" && isDeepStrictEqual(old, input.value)) {
       throw new AppError(400, "no_change", "改后的值和现在的一样");
     }
@@ -235,7 +217,7 @@ const currentValue = sql<StoredValue | null>`case feedback.field
   when 'name' then to_jsonb(programs.name)
   when 'cohort' then to_jsonb(programs.cohort)
   when 'kind' then to_jsonb(programs.kind)
-  else program_fields.value
+  else programs.fields -> feedback.field -> 'value'
 end`;
 
 // The review page's: those still waiting, the earliest first, with what the part is now and
@@ -243,15 +225,11 @@ end`;
 export async function listFeedbackQueue(paging: { page: number; per_page: number }) {
   const page = await pageOf(
     feedbackQuery()
-      .leftJoin("program_fields", (join) =>
-        join
-          .onRef("program_fields.program_id", "=", "feedback.program_id")
-          .onRef("program_fields.key", "=", "feedback.field"),
-      )
       .select([
         currentValue.as("current_value"),
         sql<number | null>`(
-          select number from program_versions where id = program_fields.version_id
+          select number from program_versions
+          where id = (programs.fields -> feedback.field ->> 'version_id')::integer
         )`.as("current_version"),
       ])
       .where("feedback.status", "=", "pending")
@@ -319,29 +297,14 @@ export async function acceptFeedback(reviewer: Actor, id: number) {
     await holdEditing(trx, reviewer.user_id);
     const item = await pending(trx, reviewer, id);
     // The table's CHECK keeps an edit request's field and basis; this only tells TypeScript.
+    // Nothing is written when someone changed it to that since.
     if (item.kind === "edit" && item.field !== null && item.basis !== null) {
-      const current = await currentFields(trx, item.program_id);
-      // Typed again from the JSON it is kept as.
-      const columns = isColumn(item.field)
-        ? changedColumns(item.program, ProgramColumns.parse({ [item.field]: item.proposed_value }))
-        : {};
-      const changes = isColumn(item.field)
-        ? []
-        : changedFields(current, [{ key: item.field, value: item.proposed_value }]);
-      // Nothing to write when someone changed it to that since.
-      await writeEdit(
-        trx,
-        reviewer,
-        { id: item.program_id, ...item.program },
-        current,
-        columns,
-        changes,
-        {
-          reason: item.reason,
-          basis: item.basis,
-          feedback_id: id,
-        },
-      );
+      const { field, proposed_value: value, reason, basis } = item;
+      await writeEdits(trx, reviewer, item.program, [{ field, value }], {
+        reason,
+        basis,
+        feedback_id: id,
+      });
     }
     await closeFeedback(trx, reviewer, [id], "accepted", null);
   });

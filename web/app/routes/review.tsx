@@ -30,7 +30,7 @@ const REASONS: Record<Reason, { label: string; color: TagColor; guide: string }>
     label: "未写截止",
     color: "red",
     guide:
-      "报名通知中未找到报名截止时间。打开通知核对：确实没写的选「确实没写」，写了的到项目页补上。",
+      "报名通知中未找到报名截止时间。打开通知核对：确实没写的选「确实没写」，写了的到项目页补上，补上后此条自动关闭。",
   },
   conflicts_edit: {
     label: "与人工修改不同",
@@ -39,9 +39,10 @@ const REASONS: Record<Reason, { label: string; color: TagColor; guide: string }>
       "这些字段有人修改过，新通知又给出了不同的值。总表暂时保留人工修改的值，请决定是否改用新通知的值。",
   },
   implausible: {
-    label: "截止早于发布",
+    label: "时间异常",
     color: "amber",
-    guide: "抽取出的报名截止早于通知发布日期，可能有误。对照原文，值正确再写入总表。",
+    guide:
+      "报名截止早于通知发布日期，或一段时间的开始晚于结束，可能有误。对照原文，值正确再写入总表；另一端有误的，到项目页改正，改正后自动写入。",
   },
   evidence_not_found: {
     label: "原句未找到",

@@ -6,7 +6,7 @@ import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
-import { createProgram } from "../programs/service.ts";
+import { createProgram } from "../programs/record.ts";
 
 const api = testClient(app).api.v1;
 let member: { cookie: string; origin: string };

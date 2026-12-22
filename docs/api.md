@@ -65,7 +65,7 @@
 | | `DELETE /feedback/{id}` | 撤回自己待处理的反馈 |
 | | `GET /me/feedback` | 自己提过的反馈和处理结果，分页 |
 | | `PATCH /programs/{id}` | 直接修改，L3 以上，只认网页会话：改字段，或者项目的名称、届、类型，写明理由和依据；值为 `null` 是清空。分部分的字段只记改了的部分，每个改了的字段或部分记一条（[总体设计 §12.4](design.md#124-记录和撤销)）；值和现在一样返回 `400 no_change`，改完哪段时间的开始晚于结束返回 `400 reversed_window` |
-| | `POST /edits/{id}/revert` | 撤销一次修改，L3 以上，只认网页会话：字段连同来源回到修改前；这一项之后又改过或撤销过的返回 `409 edit_superseded`，先撤销后来的那次；撤销后哪段时间的开始晚于结束返回 `400 reversed_window` |
+| | `POST /edits/{id}/revert` | 撤销一次修改，L3 以上，只认网页会话：这一项回到没有这次修改时该有的值；这一项之后又改过或撤销过的返回 `409 edit_superseded`，先撤销后来的那次；撤销后哪段时间的开始晚于结束返回 `400 reversed_window` |
 | | `GET /edits` | 全站最近的修改，「修改记录」页用，分页 |
 | 审核 | `GET /review-items?reason=` | 抽取拿不准的字段和归并，一次列一种，带各种的条数；L3 以上，只认网页会话 |
 | | `POST /review-items/{id}/accept`、`POST /review-items/{id}/reject` | 通过或驳回，效果见[总体设计 §12.2](design.md#122-审核)；通过时，对不上的项目要从这所学校里选好放到哪，可能重复的选出原来的那个；用不上的选择返回 400，通过后哪段时间的开始晚于结束返回 `400 reversed_window` |
@@ -88,7 +88,7 @@
 | | `GET`、`POST /admin/colleges`，`GET`、`PATCH /admin/colleges/{id}` | 管理员查询、新增、修改学院 |
 | | `GET`、`POST /admin/sources`，`GET`、`PATCH /admin/sources/{id}` | 管理员查询、接入、配置来源，暂停或恢复抓取 |
 | | `POST /admin/source-probes`，`GET /admin/source-probes/{id}` | 管理员发起试抓（网址、要不要浏览器、可选的配置），查看结果：抓到的条目和生成的配置，或者失败的原因；`finished_at` 为空是还在等抓取节点。发起记进操作日志；采用结果就是用它的配置保存来源（[总体设计 §7.2](design.md#72-怎么抓)） |
-| | `POST /admin/users/{id}/revoke-edits` | 撤销某人的全部修改，收回这个人在鼠钟的修改权限；全部撤完以后哪段时间的开始晚于结束返回 `400 reversed_window` |
+| | `POST /admin/users/{id}/revoke-edits` | 撤销某人的全部修改，收回这个人在鼠钟的修改权限 |
 | | `GET /admin/users`，`POST /admin/users/{id}/restore-edits` | 管理员查看收回了修改权限的人，恢复某人的修改权限：收回时撤销的修改不跟着回来；没被收回的返回 `409 not_revoked`。恢复记进操作日志 |
 | | `GET`、`POST /admin/crawler-tokens`，`POST /admin/crawler-tokens/{id}/revoke` | 站长查询、生成、作废抓取节点令牌：生成时返回的令牌只出现这一次，作废马上生效；生成和作废记进操作日志 |
 | | `GET`、`POST /admin/tags`，`PATCH`、`DELETE /admin/tags/{id}` | 管理员管学院标签的预设：名字、说明、颜色、顺序；删除连同大家贴的一起删。都记进操作日志 |

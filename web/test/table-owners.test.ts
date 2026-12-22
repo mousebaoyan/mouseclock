@@ -26,12 +26,13 @@ test("every table has one module that writes it, and only that module does", asy
   expect(repeated).toEqual([]);
 
   const tables = [];
+  const dropped = new Set<string>();
   for await (const file of glob("db/migrations/*.sql")) {
-    for (const [, table] of (await readFile(file, "utf8")).matchAll(/CREATE TABLE (\w+)/g)) {
-      tables.push(table);
-    }
+    const text = await readFile(file, "utf8");
+    for (const [, table] of text.matchAll(/CREATE TABLE (\w+)/g)) tables.push(table);
+    for (const [, table] of text.matchAll(/DROP TABLE (\w+)/g)) dropped.add(table);
   }
-  expect(tables.filter((table) => !owner.get(table))).toEqual([]);
+  expect(tables.filter((table) => !dropped.has(table) && !owner.get(table))).toEqual([]);
 
   const strays = [];
   for await (const file of glob("server/{modules/*,platform}/**/*.ts", {

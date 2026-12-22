@@ -11,6 +11,7 @@ import {
   EventValue,
   Kind,
   Mode,
+  ProgramColumns,
   ProgramName,
   Text,
   Texts,
@@ -20,13 +21,6 @@ import {
 
 const DisputeResult = z.enum(["corrected", "confirmed"]);
 export type DisputeResult = z.infer<typeof DisputeResult>;
-
-// What a program has besides its fields, which people can change too.
-export const ProgramColumns = z.object({
-  name: ProgramName.optional(),
-  cohort: Cohort.optional(),
-  kind: Kind.optional(),
-});
 
 // A field's new value, or null to clear it.
 function edited<S extends z.ZodType>(value: S) {
@@ -76,7 +70,7 @@ export type ProgramEdit = z.infer<typeof ProgramEdit>;
 export const Edit = z
   .object({
     id: Int,
-    field: z.string().openapi({ description: "program_fields 的键，或 name、cohort、kind" }),
+    field: z.string().openapi({ description: "字段的键，或 name、cohort、kind" }),
     old_value: StoredValue.nullable().openapi({ description: "为空是原来没有" }),
     new_value: StoredValue.nullable().openapi({ description: "为空是清空了" }),
     reason: z.string().nullable().openapi({ description: "撤销的为空" }),
@@ -129,7 +123,7 @@ export const EditRevokedUser = z
   .openapi("EditRevokedUser");
 
 // What a part of a program can be changed to, a part each for the fields made of parts, the way
-// program_fields and edits keep them (design §12.1).
+// programs and edits keep them (design §12.1).
 const PART_VALUES = new Map<string, z.ZodType<StoredValue>>([
   ["name", ProgramName],
   ["cohort", Cohort],
@@ -163,7 +157,7 @@ const FeedbackField = z
   .refine((field) => partValue(field) !== undefined, "不知道说的是哪一处")
   .openapi({
     description:
-      "说的是哪一处：program_fields 的键（分部分的字段一部分一个，比如 apply:end、dates:初试），或者 name、cohort、kind",
+      "说的是哪一处：字段的键（分部分的字段一部分一个，比如 apply:end、dates:初试），或者 name、cohort、kind",
   });
 
 // A problem pointed out, or an edit asked for (design §12.1).

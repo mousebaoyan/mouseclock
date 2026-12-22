@@ -37,8 +37,8 @@ import {
   listPrograms,
   listVersions,
   tableVersion,
-  verifyProgram,
 } from "./service.ts";
+import { verifyProgram } from "./record.ts";
 
 // Part of every ETag: a deploy can change what the table's JSON looks like, and a browser must
 // not keep the old shape. Restarting only costs each browser one download.

@@ -44,16 +44,15 @@
 
 | 表 | 模块 | 说明 |
 | --- | --- | --- |
-| `programs` | `programs` | 一次招生活动（[总体设计 §9.1](design.md#91-学校学院和项目)）。`apply_start`、`apply_deadline` 是由报名时间字段换算出的时刻（[§8.2](design.md#82-抽取)），排序、筛选和提醒用，状态还要看活动时间和届（[§9.1](design.md#91-学校学院和项目)）；`verified_by`、`verified_at` 是已核对；`merged_into` 是并进了哪个项目，它的链接跳到那里，之前并进它的也改成指向那里 |
-| `program_fields` | `programs` | 项目每个字段的当前值，`(program_id, key)` 唯一。`key` 是[总体设计 §8.2](design.md#82-抽取)里的字段名；报名时间、活动时间和其他时间每部分一行，`key` 是字段名加冒号加部分：`apply:start`、`apply:end`、`apply:rolling`，`event:start`、`event:end`、`event:mode`、`event:place`，其他时间是 `dates:` 加名称。这样每部分各带来源版本和证据，后来的通知只换它写了的部分（[§8.4](design.md#84-归并与版本)）。`value` 是抽取给的值，分部分的是那一部分的值，格式见 §8.2；`evidence` 和 `confidence` 是抽取给那个字段的。`version_id` 和 `edit_id` 有且只有一个：值来自哪个版本，或者是哪次人工修改设的；人工设的抓取不覆盖 |
-| `program_versions` | `ingest` | 项目的版本：一条通知涉及几个项目，就是几个项目各自的版本。`role` 是这条通知对项目的作用，`fields` 是这一版抽出来的字段（原样留着），`changes` 是它改了的字段 |
+| `programs` | `programs` | 一次招生活动（[总体设计 §9.1](design.md#91-学校学院和项目)）。名称、届、类型、`fields`、几个时刻都是从版本、修改和审核的决定算出来的（[§8.4](design.md#84-归并与版本)），存在这里供查询，只由 `programs/record.ts` 的 `rebuild` 写，每算一次 `revision` 加一。`fields` 是各字段现在的值，键 → `{value, version_id}` 或 `{value, edit_id}`：来自哪个版本，或者是哪次修改设的；没有的和人清空了的不列。键是 [§8.2](design.md#82-抽取) 里的字段名；报名时间、活动时间和其他时间一部分一个键：`apply:start`、`apply:end`、`apply:rolling`，`event:start`、`event:end`、`event:mode`、`event:place`，其他时间是 `dates:` 加名称，这样后来的通知只换它写了的部分。值是抽取给的，分部分的是那一部分的值。`apply_start`、`apply_deadline` 是报名时间换算出的时刻，排序、筛选和提醒用；`closes_at` 是报名结束的时刻，算状态用，没写截止的看活动时间和届（§9.1）；`verified_by`、`verified_at` 是已核对，值变了就清掉；`merged_into` 是并进了哪个项目，它的链接跳到那里，之前并进它的也改成指向那里 |
+| `program_versions` | `programs` | 项目的版本：一条通知涉及几个项目，就是几个项目各自的版本。`role` 是这条通知对项目的作用，`name`、`cohort`、`kind` 是它说的名称、届和类型；`fields` 是这一版写了的字段，键 → `{value, evidence, confidence}`，键同 `programs.fields`；`doubts` 是入库时查出的疑点（[总体设计 §8.3](design.md#83-校验)），键 → 原因，报名通知没写截止的记成 `apply:end` → `no_deadline`。`changes` 是它改了的字段，也是算出来的。`created_at` 是成为这个项目的版本的时刻，取写入的时刻，和修改、审核的决定排先后用；合并重复的项目时挪到留下的那个，接着它的编号往后排 |
 
 ## 纠错与审核
 
 | 表 | 模块 | 说明 |
 | --- | --- | --- |
-| `edits` | `review` | 每次人工修改，包括撤销（`reverts_id`）：改的是字段（`field` 是 `program_fields` 的 `key`，分部分的字段一部分一行），或者项目的名称、届、类型；改前改后的值、理由、依据（原文或截图的链接，或者一句说明）、谁、通过网页还是 Agent；照修改申请改的，`feedback_id` 指向那条申请。改前的值为空是原来没有，改后的为空是清空。`old_version_id`、`old_edit_id` 是改前的来源，撤销时连来源一起放回去，也用来判断这次修改还在不在（[总体设计 §12.4](design.md#124-记录和撤销)）：来自哪个版本，或者是哪次修改设的；都为空是原来没有，名称、届、类型是建项目时的。撤销的理由和依据为空 |
-| `review_items` | `ingest` | 审核页上待人判断的：抽取时没上表的字段（证据找不到、证据在图片里、置信度低、明显不对、和人工改的值冲突），以及没法直接归并的项目（编号或学院对不上、届不对、可能重复、报名通知没有截止、原文时间无法识别）。`payload` 是抽取出来的原样，除未识别日期只记处理结果外，通过就照它上表：字段的带 `key`，`payload` 是 `program_fields` 那一行的 `value`、`evidence` 和 `confidence`；项目的是抽取给的整个项目（编号、学院、届、类型、名称、作用和字段）；`unparsed_date` 的项目还带 `unresolved_dates` 原文和证据，其他确定字段可已合并，关闭这一待审只记处理结果，不把原文换算或写入时间值 |
+| `edits` | `review` | 每次人工修改，包括撤销（`reverts_id`）：改的是字段（`field` 是 `programs.fields` 的键，分部分的字段一部分一行），或者项目的名称、届、类型；改前改后的值、理由、依据（原文或截图的链接，或者一句说明）、谁、通过网页还是 Agent；照修改申请改的，`feedback_id` 指向那条申请。改前的值为空是原来没有，改后的为空是清空。没撤销的修改里，每一处最近的那次作数，直到之后又通过了某条通知的值（[总体设计 §8.4](design.md#84-归并与版本)）；`created_at` 取写入的时刻，排这个先后。撤销的理由和依据为空，改后的值是撤销以后这一处的值 |
+| `review_items` | `programs` | 审核页上待人判断的，和处理的结果。分两种：字段的（证据找不到、证据在图片里、置信度低、明显不对、和人工改的值冲突）和报名通知没有截止的，由 `rebuild` 按算出来的增删，不用再问的就删掉，处理过的留着，就是审核的决定：`version_id` 和 `key` 是哪一版的哪个字段，`payload` 是那个字段的 `value`、`evidence` 和 `confidence`（没有截止的为空），版本里的值和它不同了，决定就不再作数。其余的抽取时记一次，处理完为止：没法直接归并的项目（编号或学院对不上、届不对、可能重复）和原文时间无法识别的（`unparsed_date`），`payload` 是抽取给的整个项目（编号、学院、届、类型、名称、作用和字段，`unparsed_date` 的还带 `unresolved_dates` 原文和证据） |
 | `audit_log` | `platform` | 管理员和站长的其他操作，各模块在做这件事的事务里调 `platform/audit.ts` 的 `recordAudit` 记；改的是设置的（邮件规则、发信邮箱），`target_id` 为空 |
 
 ## 二期和三期
@@ -98,7 +97,7 @@
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
-| `feedback` | `program_id`、`user_id`、`kind`、`field`、`old_value`、`proposed_value`、`reason`、`basis`、`status`、`via`、`created_at`、`reviewed_by`、`reviewed_at`、`review_note` | 反馈和修改申请（[总体设计 §12.1](design.md#121-反馈)）。`kind` 是只说有问题 `problem` 还是修改申请 `edit`；`field` 是 `program_fields` 的键，或者 `name`、`cohort`、`kind`，为空是说整个项目；`old_value` 是提的时候这一处的值，审核时和现在的比，不一样就标出来；修改申请的 `proposed_value` 为空是要清空。`status` 是 `pending`、`accepted`（通过、已改正）、`rejected`（驳回、没问题）、`withdrawn`（撤回）；同一个人对同一个项目的同一处只有一条 `pending`（部分唯一索引，`field` 为空也算同一处），再提就删掉那一条、新建一条，审核的人手上的旧编号就失效了，不会通过没看过的内容；`created_at` 取写入的时刻，不取事务开始的时刻：复核时等着项目锁的反馈算在复核以后。`review_note` 只有处理了的才有，驳回的必须有。项目删了，待处理的记成 `rejected`、`review_note` 写「项目已删除」 |
+| `feedback` | `program_id`、`user_id`、`kind`、`field`、`old_value`、`proposed_value`、`reason`、`basis`、`status`、`via`、`created_at`、`reviewed_by`、`reviewed_at`、`review_note` | 反馈和修改申请（[总体设计 §12.1](design.md#121-反馈)）。`kind` 是只说有问题 `problem` 还是修改申请 `edit`；`field` 是 `programs.fields` 的键，或者 `name`、`cohort`、`kind`，为空是说整个项目；`old_value` 是提的时候这一处的值，审核时和现在的比，不一样就标出来；修改申请的 `proposed_value` 为空是要清空。`status` 是 `pending`、`accepted`（通过、已改正）、`rejected`（驳回、没问题）、`withdrawn`（撤回）；同一个人对同一个项目的同一处只有一条 `pending`（部分唯一索引，`field` 为空也算同一处），再提就删掉那一条、新建一条，审核的人手上的旧编号就失效了，不会通过没看过的内容；`created_at` 取写入的时刻，不取事务开始的时刻：复核时等着项目锁的反馈算在复核以后。`review_note` 只有处理了的才有，驳回的必须有。项目删了，待处理的记成 `rejected`、`review_note` 写「项目已删除」 |
 | `disputes` | `program_id`、`opened_at`、`resolved_by`、`resolved_at`、`result`、`note` | 每次争议一行，`resolved_at` 为空是还在争议中，一个项目同时只有一条；`result` 是改正了 `corrected` 还是确认没错 `confirmed`；争议的人数从上一次的 `resolved_at` 以后数，`resolved_at` 和反馈的 `created_at` 一样取写入的时刻（[总体设计 §12.3](design.md#123-争议)） |
 
 ### 求收录（`sources`）

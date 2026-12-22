@@ -1,68 +1,32 @@
 import { sql, type Transaction } from "kysely";
-import type { DB, Json, JsonObject } from "../../../db/types.ts";
+import type { DB } from "../../../db/types.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
-import type {
-  ApplyValue,
-  AttachmentFailureKind,
-  Evidence,
-  Kind,
-  Role,
-  TimeValue,
-} from "../programs/schemas.ts";
+import type { Doubt, Part } from "../programs/project.ts";
 import {
-  applyStored,
+  addVersion,
   createProgram,
-  nameAfterCall,
-  storedEnds,
-  toStoredFields,
-  type StoredField,
-} from "../programs/service.ts";
-import { deadlineOf, inOrder, startOf } from "../programs/time.ts";
+  holdForReview,
+  lockPrograms,
+  rebuild,
+} from "../programs/record.ts";
+import {
+  windowsByLabel,
+  type ApplyValue,
+  type AttachmentFailureKind,
+  type Evidence,
+  type ExtractedFields,
+  type Kind,
+  type StoredValue,
+  type TimeValue,
+} from "../programs/schemas.ts";
+import { deadlineOf, startOf } from "../programs/time.ts";
 import type { ExtractedProgram, Usage } from "./schemas.ts";
 import { extractionContext, noticeYear, recordUsage } from "./service.ts";
 
 // Fields less sure than this wait on the review page (design §8.3); the extraction experiments
 // will settle the number (design §8.5).
 const CONFIDENT = 0.7;
-
-// Why something waits on the review page instead of going on the table (design §8.3, §8.4), in
-// the order the page lists them. Deciding on it means merging and versioning, so the items belong
-// here rather than to review.
-export const REASONS = [
-  // a program's time
-  "unparsed_date",
-  "no_deadline",
-  // a field held back from a version
-  "conflicts_edit",
-  "implausible",
-  "evidence_not_found",
-  "evidence_in_picture",
-  "low_confidence",
-  // where a program from an extraction goes
-  "unknown_program",
-  "unknown_college",
-  "implausible_cohort",
-  "possible_duplicate",
-] as const;
-export type ReviewReason = (typeof REASONS)[number];
-
-type ReviewItem = {
-  reason: ReviewReason;
-  snapshot_id: number;
-  program_id?: number;
-  version_id?: number;
-  key?: string;
-  payload: Json;
-};
-
-export async function holdForReview(trx: Transaction<DB>, items: ReviewItem[]) {
-  if (items.length === 0) return;
-  await trx
-    .insertInto("review_items")
-    .values(items.map((item) => ({ ...item, payload: JSON.stringify(item.payload) })))
-    .execute();
-}
 
 // Quotes are looked up ignoring whitespace: extracted text and the model's copy of it break
 // lines differently (design §8.3).
@@ -94,8 +58,8 @@ function fromPictures(docs: Docs, evidence: Evidence[]) {
   );
 }
 
-// Checks an extraction and merges each of its programs into versions (design §8.3, §8.4).
-// Whatever can't go on the table as it is waits on the review page.
+// Checks an extraction and adds each of its programs to the one it is about as a version (design
+// §8.3, §8.4). Whatever can't go on the table as it is waits on the review page.
 export async function recordExtraction(
   snapshotId: number,
   programs: ExtractedProgram[],
@@ -105,7 +69,7 @@ export async function recordExtraction(
     const snapshot = await trx
       .selectFrom("snapshots as s")
       .innerJoin("notices as n", "n.id", "s.notice_id")
-      .select(["s.extracted_at", "s.notice_id", "n.source_id", "n.published_on"])
+      .select(["s.id", "s.extracted_at", "s.notice_id", "n.source_id", "n.published_on"])
       .where("s.id", "=", snapshotId)
       .forUpdate("s")
       .executeTakeFirst();
@@ -114,58 +78,28 @@ export async function recordExtraction(
     if (snapshot.extracted_at) return;
 
     const docs = await docsOf(trx, snapshotId);
+    for (const program of programs) assertUnresolved(docs, program);
     const context = await extractionContext(trx, snapshot.source_id, snapshot.published_on);
     const year = noticeYear(snapshot.published_on);
-    const held: ReviewItem[] = [];
-    // The second model didn't see an attachment that wasn't read either (design §8.3).
-    const unread = docs.attachments.some((a) => a.failure !== null);
-    for (const given of await resumePrograms(trx, snapshot.notice_id, context.programs, programs)) {
-      const program = unread
-        ? { ...given, checked: given.checked?.filter((c) => c !== "no_deadline") }
-        : given;
-      for (const unresolved of program.unresolved_dates ?? []) {
-        if (
-          !evidenceFound(docs, unresolved.evidence) ||
-          !unresolved.evidence.some((e) => squash(e.quote).includes(squash(unresolved.text)))
-        )
-          throw new AppError(400, "invalid_request", "未识别日期的原文与证据不符");
-        const [field, edge] = unresolved.field.split(".");
-        const interval =
-          field === "apply"
-            ? program.fields.apply
-            : field === "event"
-              ? program.fields.event
-              : undefined;
-        if (
-          (edge === "start" && interval?.value.start !== undefined) ||
-          (edge === "end" && interval?.value.end !== undefined)
-        ) {
-          throw new AppError(400, "invalid_request", "未识别的时间不能同时提交换算值");
-        }
-      }
-      const hold = (reason: ReviewItem["reason"]) =>
-        held.push({ reason, snapshot_id: snapshotId, payload: program });
-      if (!context.colleges.some((c) => c.id === program.college_id)) hold("unknown_college");
-      else if (program.cohort < year || program.cohort > year + 2) hold("implausible_cohort");
-      else if (
-        program.program_id !== undefined &&
-        !context.programs.some((p) => p.id === program.program_id)
-      ) {
-        hold("unknown_program");
-      } else {
-        held.push(
-          ...(await mergeProgram(
-            trx,
-            snapshotId,
-            snapshot.published_on,
-            docs,
-            context.programs,
-            program,
-          )),
-        );
-      }
+    const placed = await resumePrograms(trx, snapshot.notice_id, context.programs, programs);
+    // One may have been merged into another on the review page since the candidates were read.
+    const named = await lockPrograms(
+      trx,
+      context.programs.filter((c) => placed.some((p) => p.program_id === c.id)).map((c) => c.id),
+    );
+    const misplaced = ({ college_id, cohort, program_id }: ExtractedProgram) => {
+      if (!context.colleges.some((c) => c.id === college_id)) return "unknown_college";
+      if (cohort < year || cohort > year + 2) return "implausible_cohort";
+      return program_id === undefined || named.some((p) => p.id === program_id)
+        ? null
+        : "unknown_program";
+    };
+    for (const program of placed) {
+      const reason = misplaced(program);
+      if (reason) {
+        await holdForReview(trx, [{ reason, snapshot_id: snapshotId, payload: program }]);
+      } else await mergeProgram(trx, snapshot, docs, context.programs, program);
     }
-    await holdForReview(trx, held);
     // A snapshot no program came from and nothing waits for review on keeps its words but not its
     // files, which nobody needs (design §7.4).
     await trx
@@ -240,28 +174,6 @@ async function resumePrograms(
   });
 }
 
-// The parts a version is to write of windows that would then start after they end (design §8.3),
-// the ends it isn't to write taken as they stand.
-function reversedParts(
-  fields: ExtractedProgram["fields"],
-  written: Set<string>,
-  ends: Map<string, TimeValue>,
-) {
-  const end = (field: "apply" | "event", part: "start" | "end") =>
-    written.has(`${field}:${part}`) ? fields[field]?.value[part] : ends.get(`${field}:${part}`);
-  const reversed = [
-    ...(["apply", "event"] as const).flatMap((field) =>
-      inOrder({ start: end(field, "start"), end: end(field, "end") })
-        ? []
-        : [`${field}:start`, `${field}:end`],
-    ),
-    ...(fields.dates?.value ?? []).flatMap((date) =>
-      inOrder(date) ? [] : [`dates:${date.label}`],
-    ),
-  ];
-  return new Set(reversed.filter((key) => written.has(key)));
-}
-
 // Calls that surely take applications at different times are batches of their own (design §8.2).
 function anotherBatch(program: ExtractedProgram, other: ApplyValue | null) {
   const apply = program.fields.apply?.value;
@@ -303,228 +215,146 @@ export async function docsOf(trx: Transaction<DB>, snapshotId: number): Promise<
   return { body: text, attachments };
 }
 
+// Adds what a notice says of a program to it, or to a new one, and works it out anew; the program
+// it names is locked. Returns the program's id.
 export async function mergeProgram(
   trx: Transaction<DB>,
-  snapshotId: number,
-  publishedOn: string | null,
+  snapshot: { id: number; published_on: string | null },
   docs: Docs,
   candidates: { college_id: number; cohort: number; kind: Kind }[],
   program: ExtractedProgram,
-  // What people decided about the fields, by key, where this version was held before: a merged
-  // duplicate's (design §12.2).
-  decided: ReadonlyMap<string, "accepted" | "rejected"> = new Map(),
 ) {
-  const held: ReviewItem[] = [];
-  let programId = program.program_id;
-  if (programId === undefined) {
-    programId = await createProgram(trx, program);
-    // A second batch is a program of its own (design §8.2), but so is a program the model
-    // failed to recognise; a person tells them apart when the models don't agree.
-    if (
-      !program.checked?.includes("new") &&
-      candidates.some(
-        (c) =>
-          c.college_id === program.college_id &&
-          c.cohort === program.cohort &&
-          c.kind === program.kind,
-      )
-    ) {
-      held.push({
+  const { program_id: known, role, name, cohort, kind } = program;
+  const programId = known ?? (await createProgram(trx, program));
+  // A second batch is a program of its own (design §8.2), but so is a program the model failed to
+  // recognise; a person tells them apart when the models don't agree.
+  if (
+    known === undefined &&
+    !program.checked?.includes("new") &&
+    candidates.some(
+      (c) => c.college_id === program.college_id && c.cohort === cohort && c.kind === kind,
+    )
+  ) {
+    await holdForReview(trx, [
+      {
         reason: "possible_duplicate",
-        snapshot_id: snapshotId,
+        snapshot_id: snapshot.id,
         program_id: programId,
         payload: program,
-      });
-    }
+      },
+    ]);
   }
-  // One version at a time per program, so their numbers don't collide. The program may have been
-  // merged into another on the review page since the candidates were read.
-  const live = await trx
-    .selectFrom("programs")
-    .select("id")
-    .where("id", "=", programId)
-    .where("deleted_at", "is", null)
-    .forUpdate()
-    .executeTakeFirst();
-  if (!live) {
-    held.push({ reason: "unknown_program", snapshot_id: snapshotId, payload: program });
-    return held;
-  }
-  if (program.role === "call") await nameAfterCall(trx, programId, program.name);
-  const { number } = await trx
-    .selectFrom("program_versions")
-    .select(sql<number>`coalesce(max(number), 0) + 1`.as("number"))
-    .where("program_id", "=", programId)
-    .executeTakeFirstOrThrow();
-  const version = await trx
-    .insertInto("program_versions")
-    .values({
-      program_id: programId,
-      snapshot_id: snapshotId,
-      number,
-      role: program.role,
-      fields: JSON.stringify(program.fields),
-      changes: [],
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-
-  const end = program.fields.apply?.value.end;
-  const implausible =
-    end !== undefined && publishedOn !== null && deadlineOf(end) <= startOf({ date: publishedOn });
-  const sources = await fieldSources(trx, programId);
-  const rows = toStoredFields(program.fields).filter(
-    (row) =>
-      takes(program.role, publishedOn, row, sources.get(row.key)) &&
-      decided.get(row.key) !== "rejected",
-  );
-  const reasons = rows.map((row) =>
-    decided.get(row.key) === "accepted"
-      ? null
-      : !evidenceFound(docs, row.evidence)
-        ? "evidence_not_found"
-        : !row.checked && fromPictures(docs, row.evidence)
-          ? "evidence_in_picture"
-          : !row.checked && row.confidence < CONFIDENT
-            ? "low_confidence"
-            : row.key.startsWith("apply:") && implausible
-              ? "implausible"
-              : null,
-  );
-  // The windows as they would be: what goes on the table with what stays, a person's value too
-  // (applyStored). An earlier yes, about a duplicate since merged in, is no yes to a window it
-  // now reverses.
-  const written = rows.filter((row, i) => reasons[i] === null && !sources.get(row.key)?.edit_id);
-  const reversed = reversedParts(
-    program.fields,
-    new Set(written.map((row) => row.key)),
-    await storedEnds(trx, programId),
-  );
-  const accepted = [];
-  for (const [i, row] of rows.entries()) {
-    const reason = reasons[i] ?? (reversed.has(row.key) ? "implausible" : null);
-    if (reason === null) accepted.push(row);
-    else held.push(fieldItem(reason, snapshotId, programId, version.id, row));
-  }
-  const { changed, conflicts } = await applyStored(trx, programId, version.id, accepted);
-  for (const row of conflicts) {
-    held.push(fieldItem("conflicts_edit", snapshotId, programId, version.id, row));
-  }
-  await trx
-    .updateTable("program_versions")
-    .set({ changes: changed })
-    .where("id", "=", version.id)
-    .execute();
-
+  const parts = partsOf(program.fields);
+  const versionId = await addVersion(trx, programId, {
+    snapshot_id: snapshot.id,
+    role,
+    name,
+    cohort,
+    kind,
+    fields: Object.fromEntries(
+      parts.map(({ key, value, evidence, confidence }) => [key, { value, evidence, confidence }]),
+    ),
+    doubts: doubtsOf(program, parts, snapshot.published_on, docs),
+  });
   const unresolved = program.unresolved_dates?.filter(
-    (date) => program.role !== "result" || !date.field.startsWith("apply."),
+    (date) => role !== "result" || !date.field.startsWith("apply."),
   );
   if (unresolved?.length) {
-    held.push({
-      reason: "unparsed_date",
-      snapshot_id: snapshotId,
-      program_id: programId,
-      version_id: version.id,
-      payload: { ...program, unresolved_dates: unresolved },
-    });
+    await holdForReview(trx, [
+      {
+        reason: "unparsed_date",
+        snapshot_id: snapshot.id,
+        program_id: programId,
+        version_id: versionId,
+        payload: { ...program, unresolved_dates: unresolved },
+      },
+    ]);
   }
-  // A deadline held for review waits there already, and a rolling call has none to give.
-  const apply = program.fields.apply?.value;
+  await rebuild(trx, programId);
+  return programId;
+}
+
+type GivenPart = Part & { key: string; checked?: true };
+
+// The fields as programs keep them, a part each for the fields made of parts, keyed by the field
+// and the part: `apply:end`, `event:mode`, and `dates:` with the label of each other date. A later
+// notice that states only some parts, such as a new deadline, then replaces those and keeps the
+// rest (design §8.4).
+function partsOf({ apply, event, dates, ...rest }: ExtractedFields): GivenPart[] {
+  return [
+    ...(apply ? split("apply", apply.value, apply) : []),
+    ...(event ? split("event", event.value, event) : []),
+    ...(dates ? split("dates", windowsByLabel(dates.value), dates) : []),
+    ...Object.entries(rest).map(([key, entry]) => ({ key, ...entry })),
+  ];
+}
+
+function split(
+  field: string,
+  value: Record<string, StoredValue>,
+  support: Omit<GivenPart, "key" | "value">,
+): GivenPart[] {
+  return Object.entries(value).map(([part, v]) => ({
+    ...support,
+    key: `${field}:${part}`,
+    value: v,
+  }));
+}
+
+// What keeps a program's fields from going on the table unseen (design §8.3), by key; `apply:end`
+// with no_deadline for a call that gives none.
+function doubtsOf(
+  { role, fields, unresolved_dates, checked }: ExtractedProgram,
+  parts: GivenPart[],
+  publishedOn: string | null,
+  docs: Docs,
+) {
+  const apply = fields.apply?.value;
+  const early =
+    apply?.end !== undefined &&
+    publishedOn !== null &&
+    deadlineOf(apply.end) <= startOf({ date: publishedOn });
+  const doubts: Record<string, Doubt> = {};
+  for (const part of parts) {
+    if (!evidenceFound(docs, part.evidence)) doubts[part.key] = "evidence_not_found";
+    else if (!part.checked && fromPictures(docs, part.evidence)) {
+      doubts[part.key] = "evidence_in_picture";
+    } else if (!part.checked && part.confidence < CONFIDENT) doubts[part.key] = "low_confidence";
+    else if (early && part.key.startsWith("apply:")) doubts[part.key] = "implausible";
+  }
+  // The second model didn't see an attachment that wasn't read either.
+  const confirmed =
+    checked?.includes("no_deadline") && docs.attachments.every((a) => a.failure === null);
   if (
-    program.role === "call" &&
+    role === "call" &&
     apply?.end === undefined &&
     !apply?.rolling &&
-    !program.unresolved_dates?.some((d) => d.field === "apply.end")
+    !unresolved_dates?.some((date) => date.field === "apply.end") &&
+    !confirmed
   ) {
-    const { apply_deadline } = await trx
-      .selectFrom("programs")
-      .select("apply_deadline")
-      .where("id", "=", programId)
-      .executeTakeFirstOrThrow();
-    const asked = await trx
-      .selectFrom("review_items")
-      .select("id")
-      .where("program_id", "=", programId)
-      .where("reason", "=", "no_deadline")
-      .where("status", "=", "pending")
-      .executeTakeFirst();
-    if (apply_deadline === null && !asked && !program.checked?.includes("no_deadline")) {
-      held.push({
-        reason: "no_deadline",
-        snapshot_id: snapshotId,
-        program_id: programId,
-        version_id: version.id,
-        payload: program,
-      });
+    doubts["apply:end"] = "no_deadline";
+  }
+  return doubts;
+}
+
+// A time extraction couldn't tell stands in the notice, and isn't given as told too.
+function assertUnresolved(docs: Docs, { fields, unresolved_dates = [] }: ExtractedProgram) {
+  for (const { field, text, evidence } of unresolved_dates) {
+    if (
+      !evidenceFound(docs, evidence) ||
+      !evidence.some((e) => squash(e.quote).includes(squash(text)))
+    ) {
+      throw new AppError(400, "invalid_request", "未识别日期的原文与证据不符");
+    }
+    const given = {
+      "apply.start": fields.apply?.value.start,
+      "apply.end": fields.apply?.value.end,
+      "event.start": fields.event?.value.start,
+      "event.end": fields.event?.value.end,
+      dates: undefined,
+    };
+    if (given[field] !== undefined) {
+      throw new AppError(400, "invalid_request", "未识别的时间不能同时提交换算值");
     }
   }
-  return held;
-}
-
-// A program's fields, each with the day the notice it has its value from came out; null for one a
-// person set.
-export async function fieldSources(trx: Transaction<DB>, programId: number) {
-  const rows = await trx
-    .selectFrom("program_fields as f")
-    .leftJoin("program_versions as v", "v.id", "f.version_id")
-    .leftJoin("snapshots as s", "s.id", "v.snapshot_id")
-    .leftJoin("notices as n", "n.id", "s.notice_id")
-    .select(["f.key", sql<Json>`f.value`.as("value"), "f.edit_id", "n.published_on"])
-    .where("f.program_id", "=", programId)
-    .execute();
-  return new Map(rows.map(({ key, ...source }) => [key, source]));
-}
-
-type Source = { value: Json; published_on: string | null };
-
-// A notice that came out before the one a field has its value from is out of date for it,
-// whatever order they are read in (design §8.4).
-export function outdated(publishedOn: string | null, source: Source) {
-  return publishedOn !== null && source.published_on !== null && publishedOn < source.published_on;
-}
-
-// Whether a version's field is one to put on the table or hold for review (design §8.4). A list
-// tells what follows the selection, such as the deadline to confirm a place: it only adds what the
-// program lacks, and never when or where to apply. A day without its time, where the field has a
-// time of that day, says nothing new: taking it would move a 12:00 deadline to the end of the day.
-function takes(
-  role: Role,
-  publishedOn: string | null,
-  { key, value }: StoredField,
-  source: Source | undefined,
-) {
-  // The apply parts, and apply_url.
-  if (role === "result") return !source && !key.startsWith("apply");
-  if (!source) return true;
-  if (outdated(publishedOn, source)) return false;
-  return !(
-    isObject(value) &&
-    isObject(source.value) &&
-    value.date !== undefined &&
-    value.date === source.value.date &&
-    value.time === undefined &&
-    value.mark === undefined &&
-    source.value.time !== undefined
-  );
-}
-
-function isObject(value: Json): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function fieldItem(
-  reason: ReviewItem["reason"],
-  snapshotId: number,
-  programId: number,
-  versionId: number,
-  { key, ...entry }: StoredField,
-): ReviewItem {
-  return {
-    reason,
-    snapshot_id: snapshotId,
-    program_id: programId,
-    version_id: versionId,
-    key,
-    payload: entry,
-  };
 }

@@ -80,6 +80,8 @@ export function ExtractionCard({
             decide={decide}
             thisYear={thisYear}
           />
+        ) : reason === "no_deadline" ? (
+          <NoDeadline item={item} decide={decide} />
         ) : (
           item.extracted && (
             <ProgramCheck
@@ -247,6 +249,30 @@ function quoteLink(snapshotId: number, quote: string) {
   return `/snapshots/${snapshotId}#:~:text=${text}`;
 }
 
+// Filled in on the program's page, the deadline answers this by itself.
+function NoDeadline({ item, decide }: { item: Item; decide: Decide }) {
+  return (
+    <>
+      <p className="text-[15px] font-medium">这条报名通知确实没有写报名截止吗？</p>
+      <form method="post" onSubmit={decide} className="flex flex-wrap gap-2">
+        <input type="hidden" name="id" value={item.id} />
+        <Button name="intent" value="accept">
+          确实没写
+        </Button>
+        {item.program && (
+          <Link
+            to={`/programs/${item.program.id}?edit=apply`}
+            target="_blank"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            写了，去补充
+          </Link>
+        )}
+      </form>
+    </>
+  );
+}
+
 function ProgramCheck({
   item,
   extracted,
@@ -260,33 +286,7 @@ function ProgramCheck({
   decide: Decide;
   thisYear: number;
 }) {
-  const id = <input type="hidden" name="id" value={item.id} />;
   const program = item.program;
-  if (reason === "no_deadline") {
-    return (
-      <>
-        <p className="text-[15px] font-medium">这条报名通知确实没有写报名截止吗？</p>
-        <form method="post" onSubmit={decide} className="flex flex-wrap gap-2">
-          {id}
-          <Button name="intent" value="accept">
-            确实没写
-          </Button>
-          {program && (
-            <Link
-              to={`/programs/${program.id}?edit=apply`}
-              target="_blank"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              写了，去补充
-            </Link>
-          )}
-          <Button variant="ghost" name="intent" value="reject">
-            已补充，关闭
-          </Button>
-        </form>
-      </>
-    );
-  }
   if (reason === "unparsed_date") {
     const unresolved = extracted.program.unresolved_dates ?? [];
     return (
@@ -304,7 +304,7 @@ function ProgramCheck({
         ))}
         <p className="text-[15px] font-medium">需要把时间补到项目里吗？</p>
         <form method="post" onSubmit={decide} className="flex flex-wrap gap-2">
-          {id}
+          <input type="hidden" name="id" value={item.id} />
           <Button name="intent" value="reject">
             不需要补充
           </Button>

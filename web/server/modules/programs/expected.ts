@@ -71,16 +71,14 @@ export async function expectedNotices(cohort: number, college: number | undefine
 
   let query = db
     .selectFrom(previous.as("e"))
+    .innerJoin("programs as p", "p.id", "e.id")
     .innerJoin("colleges as c", "c.id", "e.college_id")
     .innerJoin("schools as s", "s.id", "c.school_id")
     .select([
       "e.id",
       "e.kind",
       "e.published_on",
-      sql<TimeValue | null>`(
-        select f.value from program_fields as f
-        where f.program_id = e.id and f.key = 'apply:end' and f.value <> 'null'
-      )`.as("deadline"),
+      sql<TimeValue | null>`p.fields -> 'apply:end' -> 'value'`.as("deadline"),
       "c.id as college_id",
       "c.name as college_name",
       "s.name as school_name",
