@@ -3,11 +3,11 @@ import { testClient } from "hono/testing";
 import { sql } from "kysely";
 import { beforeAll, beforeEach, expect, test } from "vitest";
 import { fakeUsers, type FakeUser } from "../../../test/fake-mousehole.ts";
+import { addNotice } from "../../../test/programs.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
-import { applyStored, createProgram, toStoredFields } from "../programs/service.ts";
 import type { FeedbackInput } from "./schemas.ts";
 
 const api = testClient(app).api.v1;
@@ -50,40 +50,11 @@ async function program() {
     .values({ college_id: collegeId, url: `https://cs.example/${Math.random()}` })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const notice = await db
-    .insertInto("notices")
-    .values({ source_id: source.id, url: `https://cs.example/${Math.random()}`, title: "通知" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const snapshot = await db
-    .insertInto("snapshots")
-    .values({ notice_id: notice.id, fetched_at: new Date(), html: "", text: "报名时间" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  return db.transaction().execute(async (trx) => {
-    const id = await createProgram(trx, {
-      college_id: collegeId,
-      cohort: 2027,
-      kind: "summer_camp",
-      name: "夏令营",
-    });
-    const fields = {
+  return addNotice(source.id, {
+    college_id: collegeId,
+    fields: {
       apply: { value: { end: DEADLINE }, evidence: [{ quote: "报名时间" }], confidence: 1 },
-    };
-    const version = await trx
-      .insertInto("program_versions")
-      .values({
-        program_id: id,
-        snapshot_id: snapshot.id,
-        number: 1,
-        role: "call",
-        fields: JSON.stringify(fields),
-        changes: [],
-      })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    await applyStored(trx, id, version.id, toStoredFields(fields));
-    return id;
+    },
   });
 }
 

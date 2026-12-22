@@ -4,7 +4,7 @@ import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
 import type { TimeValue } from "../programs/schemas.ts";
-import { applyOf, inDeadlineOrder, originalNotice, programCards } from "../programs/service.ts";
+import { inDeadlineOrder, originalNotice, programCards } from "../programs/service.ts";
 import { beijingDay, beijingYear, deadlineDay, formatTime } from "../programs/time.ts";
 import { sendMessages, type Message } from "./messages.ts";
 
@@ -18,7 +18,7 @@ import { sendMessages, type Message } from "./messages.ts";
 const SUBSCRIPTION_LIMIT = 10;
 
 // The program's apply end as recorded, null without one.
-const deadlineValue = sql<TimeValue | null>`(${applyOf("p.id")} -> 'end')`;
+const deadlineValue = sql<TimeValue | null>`p.fields -> 'apply:end' -> 'value'`;
 
 export async function subscribe(userId: number, programId: number) {
   const now = new Date();
@@ -181,14 +181,8 @@ function subscriptionsWithPrograms(trx: Transaction<DB>) {
       "s.program_id",
       sql<string>`sc.name || ' ' || c.name || '「' || p.name || '」'`.as("program"),
       "notice.url as notice_url",
-      sql<string | null>`(
-        select value #>> '{}' from program_fields
-        where program_id = p.id and key = 'apply_url' and value <> 'null'
-      )`.as("apply_url"),
-      sql<boolean>`exists(
-        select from program_fields
-        where program_id = p.id and key = 'apply:rolling' and value = 'true'
-      )`.as("rolling"),
+      sql<string | null>`p.fields -> 'apply_url' ->> 'value'`.as("apply_url"),
+      sql<boolean>`p.fields -> 'apply:rolling' is not null`.as("rolling"),
       // Reminders still go: the deadline may be right, and missing it costs more (design §12.3).
       sql<boolean>`exists(
         select from disputes where program_id = p.id and resolved_at is null
@@ -203,10 +197,9 @@ function subscriptionsWithPrograms(trx: Transaction<DB>) {
 async function tellChanges(trx: Transaction<DB>, now: Date) {
   const changed = await subscriptionsWithPrograms(trx)
     // The notice whose version gave the deadline; none when a person set or cleared it.
-    .leftJoin("program_fields as f", (join) =>
-      join.onRef("f.program_id", "=", "p.id").on("f.key", "=", "apply:end"),
+    .leftJoin("program_versions as v", (join) =>
+      join.on(sql<boolean>`v.id = (p.fields -> 'apply:end' ->> 'version_id')::integer`),
     )
-    .leftJoin("program_versions as v", "v.id", "f.version_id")
     .leftJoin("snapshots as sn", "sn.id", "v.snapshot_id")
     .leftJoin("notices as n", "n.id", "sn.notice_id")
     .select([
@@ -219,7 +212,7 @@ async function tellChanges(trx: Transaction<DB>, now: Date) {
     ])
     .where(
       sql<boolean>`s.deadline is distinct from p.apply_deadline
-        or s.deadline_value is distinct from ${deadlineValue}`,
+        or s.deadline_value is distinct from (${deadlineValue})`,
     )
     .execute();
   const year = beijingYear(now);

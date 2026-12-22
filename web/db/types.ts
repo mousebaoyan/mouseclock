@@ -143,9 +143,7 @@ export interface Edits {
   field: string;
   id: Generated<number>;
   new_value: Json | null;
-  old_edit_id: number | null;
   old_value: Json | null;
-  old_version_id: number | null;
   program_id: number;
   reason: string | null;
   reverts_id: number | null;
@@ -268,37 +266,33 @@ export interface Notices {
   url: string;
 }
 
-export interface ProgramFields {
-  confidence: number | null;
-  edit_id: number | null;
-  evidence: Json;
-  key: string;
-  program_id: number;
-  updated_at: Generated<Timestamp>;
-  value: Json;
-  version_id: number | null;
-}
-
 export interface Programs {
   apply_deadline: Timestamp | null;
   apply_start: Timestamp | null;
+  closes_at: Timestamp;
   cohort: number;
   college_id: number;
   created_at: Generated<Timestamp>;
   deleted_at: Timestamp | null;
+  fields: Generated<Json>;
   id: Generated<number>;
   kind: string;
   merged_into: number | null;
   name: string;
+  revision: Generated<number>;
   verified_at: Timestamp | null;
   verified_by: number | null;
 }
 
 export interface ProgramVersions {
   changes: string[];
+  cohort: number;
   created_at: Generated<Timestamp>;
+  doubts: Generated<Json>;
   fields: Json;
   id: Generated<number>;
+  kind: string;
+  name: string;
   number: number;
   program_id: number;
   role: string;
@@ -309,7 +303,7 @@ export interface ReviewItems {
   created_at: Generated<Timestamp>;
   id: Generated<number>;
   key: string | null;
-  payload: Json;
+  payload: Json | null;
   program_id: number | null;
   reason: string;
   resolved_at: Timestamp | null;
@@ -436,7 +430,6 @@ export interface DB {
   messages: Messages;
   model_calls: ModelCalls;
   notices: Notices;
-  program_fields: ProgramFields;
   program_versions: ProgramVersions;
   programs: Programs;
   review_items: ReviewItems;

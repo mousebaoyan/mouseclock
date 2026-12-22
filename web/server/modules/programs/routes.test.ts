@@ -2,12 +2,13 @@ import { testClient } from "hono/testing";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { fakeUsers, type FakeUser } from "../../../test/fake-mousehole.ts";
+import { addNotice } from "../../../test/programs.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
 import type { ApplyValue, ExtractedFields, Kind, Role, Stage } from "./schemas.ts";
-import { applyStored, createProgram, deleteProgram, toStoredFields } from "./service.ts";
+import { deleteProgram, rebuild } from "./record.ts";
 
 const api = testClient(app).api.v1;
 const now = new Date("2026-05-15T04:00:00Z");
@@ -56,14 +57,22 @@ async function college() {
   return { collegeId: id, sourceId: source.id };
 }
 
-// A program with a version per notice, in order; the first version sets the apply field.
+const said = (quote: string, attachment?: number) => ({
+  evidence: [attachment === undefined ? { quote } : { quote, attachment }],
+  confidence: 0.9,
+});
+
+function address(id: number | string, i: number) {
+  return `https://college.example/notices/${id}-${i}`;
+}
+
+// A program with a version per notice, in order; the first version gives the apply field.
 async function program(
   { collegeId, sourceId }: Awaited<ReturnType<typeof college>>,
   {
-    cohort = 2027,
-    kind = "summer_camp",
     apply,
     notices = [{ role: "call" }],
+    ...rest
   }: {
     cohort?: number;
     kind?: Kind;
@@ -71,49 +80,26 @@ async function program(
     notices?: { role: Role; published_on?: string; fields?: ExtractedFields }[];
   },
 ) {
-  return db.transaction().execute(async (trx) => {
-    const id = await createProgram(trx, {
+  let id = 0;
+  for (const [i, { role, published_on = "2026-05-01", fields }] of notices.entries()) {
+    const given = i === 0 && apply && { apply: { value: apply, ...said("报名时间") } };
+    id = await addNotice(sourceId, {
+      title: `通知 ${i + 1}`,
+      url: address(i === 0 ? "new" : id, i),
+      published_on,
+      program_id: i === 0 ? undefined : id,
       college_id: collegeId,
-      cohort,
-      kind,
-      name: "夏令营",
+      role,
+      ...rest,
+      fields: { ...given, ...fields },
     });
-    for (const [i, { role, published_on = "2026-05-01", fields }] of notices.entries()) {
-      const notice = await trx
-        .insertInto("notices")
-        .values({
-          source_id: sourceId,
-          url: `https://college.example/notices/${id}-${i}`,
-          title: `通知 ${i + 1}`,
-          published_on,
-        })
-        .returning("id")
-        .executeTakeFirstOrThrow();
-      const snapshot = await trx
-        .insertInto("snapshots")
-        .values({ notice_id: notice.id, fetched_at: now, html: "", text: "报名时间" })
-        .returning("id")
-        .executeTakeFirstOrThrow();
-      const version = await trx
-        .insertInto("program_versions")
-        .values({
-          program_id: id,
-          snapshot_id: snapshot.id,
-          number: i + 1,
-          role,
-          fields: {},
-          changes: [],
-        })
-        .returning("id")
-        .executeTakeFirstOrThrow();
-      if (i === 0 && apply) {
-        const first = { apply: { value: apply, evidence: [{ quote: "报名时间" }], confidence: 1 } };
-        await applyStored(trx, id, version.id, toStoredFields(first));
-      }
-      if (fields) await applyStored(trx, id, version.id, toStoredFields(fields));
-    }
-    return id;
-  });
+  }
+  await db
+    .updateTable("notices")
+    .set({ url: address(id, 0) })
+    .where("url", "=", address("new", 0))
+    .execute();
+  return id;
 }
 
 const until = (date: string) => ({ end: { date } });
@@ -407,11 +393,6 @@ test("a change committed after a later one still changes the tag", async () => {
   expect(after.status).toBe(200);
 });
 
-const said = (quote: string, attachment?: number) => ({
-  evidence: [attachment === undefined ? { quote } : { quote, attachment }],
-  confidence: 0.9,
-});
-
 test("a program's page puts each field back together, every part with its evidence", async () => {
   const seeded = await college();
   const id = await program(seeded, {
@@ -445,7 +426,7 @@ test("a program's page puts each field back together, every part with its eviden
     .select("id")
     .where("display_name", "=", "鼠鼠")
     .executeTakeFirstOrThrow();
-  const edit = await db
+  await db
     .insertInto("edits")
     .values({
       program_id: id,
@@ -456,18 +437,8 @@ test("a program's page puts each field back together, every part with its eviden
       user_id: user,
       via: "web",
     })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await db
-    .insertInto("program_fields")
-    .values({
-      program_id: id,
-      key: "quota",
-      value: JSON.stringify("20 人"),
-      evidence: JSON.stringify([]),
-      edit_id: edit.id,
-    })
     .execute();
+  await db.transaction().execute((trx) => rebuild(trx, id));
   await db
     .updateTable("programs")
     .set({ verified_by: user, verified_at: now })
@@ -538,19 +509,16 @@ test("versions list their notices, what each changed and the attachments", async
   const seeded = await college();
   const id = await program(seeded, {
     apply: until("2026-06-01"),
-    notices: [{ role: "call" }, { role: "update" }],
+    notices: [
+      { role: "call" },
+      { role: "update", fields: { apply: { value: until("2026-06-05"), ...said("延长") } } },
+    ],
   });
   const versions = await db
     .selectFrom("program_versions")
     .select(["number", "snapshot_id"])
     .where("program_id", "=", id)
     .orderBy("number")
-    .execute();
-  await db
-    .updateTable("program_versions")
-    .set({ changes: ["apply:end"] })
-    .where("program_id", "=", id)
-    .where("number", "=", 2)
     .execute();
   const snapshot = versions[1].snapshot_id;
   await db
@@ -782,7 +750,10 @@ test("a merge moves records to the program kept, keeping the later of two", asyn
   await record(newer, duplicate, "admitted", "后来记的");
   await record(older, kept, "excellent", "后来记的");
 
-  await db.transaction().execute((trx) => deleteProgram(trx, duplicate, kept));
+  const { id: userId } = await db.selectFrom("users").select("id").executeTakeFirstOrThrow();
+  await db
+    .transaction()
+    .execute((trx) => deleteProgram(trx, duplicate, { kept_id: kept, user_id: userId }));
   expect((await applications(only)).items).toEqual([
     { id: kept, stage: "applied", note: "只记在重复的上" },
   ]);

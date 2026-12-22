@@ -9,6 +9,9 @@ import {
   PageParams,
   UnixSeconds,
 } from "../../platform/http.ts";
+import { ExtractionContext } from "../ingest/routes.ts";
+import { ExtractedProgram } from "../ingest/schemas.ts";
+import { REASONS } from "../programs/record.ts";
 import {
   Attachment,
   AttachmentFailureKind,
@@ -17,18 +20,9 @@ import {
   Kind,
   StoredValue,
 } from "../programs/schemas.ts";
-import { REASONS } from "./extraction.ts";
-import {
-  acceptReviewItem,
-  listReviewItems,
-  rejectReviewItem,
-  removeProgram,
-} from "./review-items.ts";
-import { ExtractionContext } from "./routes.ts";
-import { ExtractedProgram } from "./schemas.ts";
+import { acceptReviewItem, listReviewItems, rejectReviewItem, removeProgram } from "./items.ts";
 
-// The review page's half that is about extractions (design §12.2, development.md §1); recent
-// edits come from review.
+// The review page's half that is about extractions (design §12.2).
 
 function json<T extends z.ZodType>(schema: T) {
   return { "application/json": { schema } };
@@ -80,7 +74,10 @@ const ReviewItem = z
     extracted: ExtractionContext.omit({ published_on: true })
       .extend({ program: ExtractedProgram })
       .nullable()
-      .openapi({ description: "项目的条目：抽出来的项目，以及这所学校的学院和项目，供选择" }),
+      .openapi({
+        description:
+          "项目的条目：抽出来的项目，以及这所学校的学院和项目，供选择；没写截止的只看通知，为空",
+      }),
   })
   .openapi("ReviewItem");
 
@@ -146,9 +143,7 @@ export const reviewItemsRoutes = createRouter()
         204: { description: "已通过" },
         ...errors,
         404: errorResponse("条目不存在，或者选的项目、学院不是这所学校的"),
-        409: errorResponse(
-          "已经处理过了；这条通知已经是那个项目的版本；或者可能重复的项目有人改过，要先撤销",
-        ),
+        409: errorResponse("已经处理过了；或者这条通知已经是那个项目的版本"),
       },
     }),
     async (c) => {
@@ -166,7 +161,7 @@ export const reviewItemsRoutes = createRouter()
       method: "post",
       path: "/review-items/{id}/reject",
       summary: "驳回",
-      description: "只关掉这一条，什么都不改。",
+      description: "这一条抽出来的不算；效果见总体设计 §12.2。",
       request: { params: IdParam },
       responses: {
         204: { description: "已驳回" },

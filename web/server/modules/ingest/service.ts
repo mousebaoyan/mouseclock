@@ -363,7 +363,7 @@ export async function extractionContext(
       "p.cohort",
       "p.name",
       sql<Kind>`p.kind`.as("kind"),
-      applyOf("p.id").as("apply"),
+      applyOf("p.fields").as("apply"),
     ])
     .where("c.school_id", "=", school_id)
     .where("p.deleted_at", "is", null)

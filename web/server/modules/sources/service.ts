@@ -8,8 +8,7 @@ import { unix } from "../../platform/http.ts";
 import { recordAudit } from "../../platform/audit.ts";
 import type { Kind } from "../programs/schemas.ts";
 import { collegeTagCounts, shownTagsOf } from "../programs/college-tags.ts";
-import { applyOf, eventEndOf, logoOf } from "../programs/service.ts";
-import { closesAt } from "../programs/time.ts";
+import { applyOf, logoOf } from "../programs/service.ts";
 import {
   type SchoolInput,
   type SchoolPatch,
@@ -285,10 +284,9 @@ export async function getPublicCollege(id: number, userId: number | null) {
       .execute(),
     db
       .selectFrom("programs")
-      .select(["id", "cohort", "name", "apply_start", "apply_deadline"])
+      .select(["id", "cohort", "name", "apply_start", "apply_deadline", "closes_at"])
       .select(sql<Kind>`programs.kind`.as("kind"))
-      .select(applyOf("programs.id").as("apply"))
-      .select(eventEndOf("programs.id").as("event_end"))
+      .select(applyOf("programs.fields").as("apply"))
       .where("college_id", "=", id)
       .where("deleted_at", "is", null)
       .orderBy("cohort", "desc")
@@ -297,13 +295,13 @@ export async function getPublicCollege(id: number, userId: number | null) {
       .execute(),
   ]);
   const grouped = new Map<number, z.infer<typeof PublicProgramCohort>["programs"]>();
-  for (const { cohort, apply_start, apply_deadline, event_end, ...program } of programs) {
+  for (const { cohort, apply_start, apply_deadline, closes_at, ...program } of programs) {
     const current = grouped.get(cohort) ?? [];
     current.push({
       ...program,
       apply_start: apply_start ? unix(apply_start) : null,
       apply_deadline: apply_deadline ? unix(apply_deadline) : null,
-      closes_at: unix(closesAt(apply_deadline, event_end, cohort)),
+      closes_at: unix(closes_at),
     });
     grouped.set(cohort, current);
   }

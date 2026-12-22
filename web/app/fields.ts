@@ -2,7 +2,7 @@ import type { FieldKey, StoredValue } from "../server/modules/programs/schemas.t
 import { PROGRAM_KINDS } from "./components/tags.tsx";
 import { formatTime, formatWindow } from "../server/modules/programs/time.ts";
 
-// The fields of design §8.2 and their keys in program_fields, as people say them.
+// The fields of design §8.2 and their keys on programs, as people say them.
 
 // The fields written one item a line.
 export const LISTS = [
@@ -43,7 +43,7 @@ const LABELS: Partial<Record<string, string>> = {
   contacts: "联系方式",
 };
 
-// A key of program_fields, or name, cohort or kind; one of the other dates goes by its own name.
+// A field's key, or name, cohort or kind; one of the other dates goes by its own name.
 export function fieldLabel(key: string) {
   return key.startsWith("dates:") ? key.slice("dates:".length) : (LABELS[key] ?? key);
 }

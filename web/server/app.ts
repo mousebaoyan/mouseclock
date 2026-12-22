@@ -12,7 +12,7 @@ import { apiTokenRoutes } from "./modules/accounts/token-routes.ts";
 import { mcpRoute } from "./modules/agents/mcp.ts";
 import { agentRoutes } from "./modules/agents/routes.ts";
 import { dashboardRoutes } from "./modules/ingest/dashboard-routes.ts";
-import { reviewItemsRoutes } from "./modules/ingest/review-routes.ts";
+import { reviewItemsRoutes } from "./modules/review/item-routes.ts";
 import { tokenRoutes } from "./modules/ingest/token-routes.ts";
 import { ingestRoutes } from "./modules/ingest/routes.ts";
 import { collegeTagRoutes } from "./modules/programs/college-tag-routes.ts";

@@ -2,13 +2,14 @@ import { testClient } from "hono/testing";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { fakeUsers, type FakeUser } from "../../../test/fake-mousehole.ts";
+import { addNotice } from "../../../test/programs.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
 import type { ExtractedFields } from "../programs/schemas.ts";
-import { applyStored, createProgram, toStoredFields } from "../programs/service.ts";
-import { editProgram } from "./service.ts";
+import { deleteProgram, lockPrograms } from "../programs/record.ts";
+import { editProgram, revokeEdits } from "./service.ts";
 
 const api = testClient(app).api.v1;
 const now = new Date("2026-05-15T04:00:00Z");
@@ -60,54 +61,28 @@ async function program(fields: ExtractedFields) {
     .values({ college_id: college.id, url: "https://college.example/notices" })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const id = await db.transaction().execute((trx) =>
-    createProgram(trx, {
-      college_id: college.id,
-      cohort: 2027,
-      kind: "summer_camp",
-      name: "夏令营",
-    }),
-  );
-  await version(id, source.id, 1, fields);
-  return { id, sourceId: source.id };
+  const id = await addNotice(source.id, { college_id: college.id, fields });
+  return { id, collegeId: college.id, sourceId: source.id };
 }
 
-// A notice that said `fields` about the program, merged as ingest does.
+// A later notice saying `fields` about the program.
 async function version(
-  programId: number,
-  sourceId: number,
-  number: number,
+  { id, collegeId, sourceId }: { id: number; collegeId: number; sourceId: number },
   fields: ExtractedFields,
 ) {
-  const notice = await db
-    .insertInto("notices")
-    .values({
-      source_id: sourceId,
-      url: `https://college.example/notices/${number}`,
-      title: "通知",
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const snapshot = await db
-    .insertInto("snapshots")
-    .values({ notice_id: notice.id, fetched_at: now, html: "", text: "报名时间" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  return db.transaction().execute(async (trx) => {
-    const { id } = await trx
-      .insertInto("program_versions")
-      .values({
-        program_id: programId,
-        snapshot_id: snapshot.id,
-        number,
-        role: "call",
-        fields: JSON.stringify(fields),
-        changes: [],
-      })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    return applyStored(trx, programId, id, toStoredFields(fields));
-  });
+  await addNotice(sourceId, { program_id: id, college_id: collegeId, fields });
+}
+
+// What waits on the review page about the program.
+async function questions(id: number) {
+  const items = await db
+    .selectFrom("review_items")
+    .select(["reason", "key"])
+    .where("program_id", "=", id)
+    .where("status", "=", "pending")
+    .orderBy("key")
+    .execute();
+  return items.map((item) => [item.reason, item.key]);
 }
 
 async function detail(id: number) {
@@ -132,7 +107,8 @@ async function editIds(res: Awaited<ReturnType<typeof edit>>) {
 const june = (day: number) => ({ date: `2026-06-${String(day).padStart(2, "0")}` });
 
 test("an edit records the parts it changes, which later notices leave alone", async () => {
-  const { id, sourceId } = await program({ apply: field({ start: june(1), end: june(10) }) });
+  const made = await program({ apply: field({ start: june(1), end: june(10) }) });
+  const { id } = made;
   await db.updateTable("programs").set({ verified_by: 1, verified_at: now }).execute();
 
   const res = await edit(id, { apply: { start: june(1), end: june(20) } });
@@ -157,32 +133,34 @@ test("an edit records the parts it changes, which later notices leave alone", as
   expect(shown.verified).toBeNull();
 
   // A later notice moves both: the start follows it, the end is held for review.
-  const { changed, conflicts } = await version(id, sourceId, 2, {
-    apply: field({ start: june(2), end: june(30) }),
-  });
-  expect(changed).toEqual(["apply:start"]);
-  expect(conflicts.map((row) => row.key)).toEqual(["apply:end"]);
+  await version(made, { apply: field({ start: june(2), end: june(30) }) });
+  const { apply } = (await detail(id)).fields;
+  expect([apply?.start?.value, apply?.end?.value]).toEqual([june(2), june(20)]);
+  expect(await questions(id)).toEqual([["conflicts_edit", "apply:end"]]);
 });
 
-test("a change leaving a window to start after it ends is turned down, one elsewhere isn't", async () => {
-  // As extraction left some before windows were checked.
+test("a change or a revert leaving a window to start after it ends is turned down", async () => {
   const { id } = await program({
-    apply: field({ start: june(20), end: june(10) }),
+    apply: field({ start: june(1), end: june(10) }),
     quota: field("20 人"),
   });
-  const res = await edit(id, {
-    apply: { start: june(1), end: june(10) },
-    dates: [{ label: "面试", start: june(25), end: june(24) }],
-  });
-  expect(res.status).toBe(400);
-  expect(await res.json()).toMatchObject({
-    error: { code: "reversed_window", message: "面试的开始晚于结束" },
-  });
-  expect((await detail(id)).fields.apply?.start?.value).toEqual(june(20));
-  expect((await edit(id, { quota: "30 人" })).status).toBe(200);
+  for (const [change, window] of [
+    // Against the end the notice gave, and by itself.
+    [{ apply: { start: june(20), end: june(10) } }, "报名时间"],
+    [{ quota: "30 人", dates: [{ label: "面试", start: june(25), end: june(24) }] }, "面试"],
+  ] as const) {
+    const res = await edit(id, change);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: { code: "reversed_window", message: `${window}的开始晚于结束` },
+    });
+  }
+  const { apply, quota } = (await detail(id)).fields;
+  expect([apply?.start?.value, apply?.end?.value]).toEqual([june(1), june(10)]);
+  expect(quota?.value).toBe("20 人");
 
-  const [fixed] = await editIds(await edit(id, { apply: { start: june(1), end: june(10) } }));
-  const back = await revert(fixed);
+  const [, end] = await editIds(await edit(id, { apply: { start: june(20), end: june(30) } }));
+  const back = await revert(end);
   expect(back.status).toBe(400);
   expect(await back.json()).toMatchObject({
     error: { code: "reversed_window", message: "报名时间的开始晚于结束" },
@@ -190,25 +168,29 @@ test("a change leaving a window to start after it ends is turned down, one elsew
 });
 
 test("a cleared field stays cleared when notices state it again", async () => {
-  const { id, sourceId } = await program({
+  const made = await program({
     quota: field("20 人"),
     apply: field({ start: june(1), end: june(10) }),
   });
+  const { id } = made;
   await editIds(await edit(id, { quota: null, apply: { end: june(10) } }));
 
-  const { fields } = await detail(id);
-  expect(fields.quota).toBeUndefined();
-  expect(fields.apply?.start).toBeUndefined();
-  const again = await version(id, sourceId, 2, {
-    quota: field("20 人"),
-    apply: field({ start: june(1) }),
-  });
-  expect(again.changed).toEqual([]);
-  expect(again.conflicts.map((row) => row.key).toSorted()).toEqual(["apply:start", "quota"]);
+  const cleared = async () => {
+    const { fields } = await detail(id);
+    expect([fields.quota, fields.apply?.start]).toEqual([undefined, undefined]);
+  };
+  await cleared();
+  await version(made, { quota: field("20 人"), apply: field({ start: june(1) }) });
+  await cleared();
+  expect(await questions(id)).toEqual([
+    ["conflicts_edit", "apply:start"],
+    ["conflicts_edit", "quota"],
+  ]);
 });
 
 test("a revert puts the field back with its source, which notices update again", async () => {
-  const { id, sourceId } = await program({ quota: field("20 人") });
+  const made = await program({ quota: field("20 人") });
+  const { id } = made;
   const [quota] = await editIds(await edit(id, { quota: "30 人" }));
   const [majors] = await editIds(await edit(id, { majors: ["软件工程"] }));
 
@@ -228,8 +210,8 @@ test("a revert puts the field back with its source, which notices update again",
   const { fields } = await detail(id);
   expect(fields.quota).toMatchObject({ value: "20 人", evidence, version: { number: 1 } });
   expect(fields.majors).toBeUndefined();
-  const later = await version(id, sourceId, 2, { quota: field("25 人") });
-  expect(later.changed).toEqual(["quota"]);
+  await version(made, { quota: field("25 人") });
+  expect((await detail(id)).fields.quota).toMatchObject({ value: "25 人", version: { number: 2 } });
 });
 
 test("an edit is reverted only while the field still holds what it set", async () => {
@@ -343,6 +325,41 @@ test("an admin reverts all someone's edits but the ones changed since, and stops
     target_id: target.id,
   });
   expect(audit.detail).toMatchObject({ reverted: [expect.any(Number), expect.any(Number)] });
+});
+
+test("an admin's revoke reaches the edits a merge it waited for moved on", async () => {
+  const kept = await program({ quota: field("10 人") });
+  const duplicate = await addNotice(kept.sourceId, {
+    college_id: kept.collegeId,
+    fields: { quota: field("20 人") },
+  });
+  await editIds(await edit(duplicate, { quota: "15 人" }));
+  const { id: userId } = await db
+    .selectFrom("users")
+    .select("id")
+    .where("mousehole_id", "=", fakeUsers[1].id)
+    .executeTakeFirstOrThrow();
+
+  let revoking: Promise<{ reverted: number; kept: number }> | undefined;
+  await db.transaction().execute(async (trx) => {
+    await lockPrograms(trx, [kept.id, duplicate]);
+    revoking = revokeEdits({ user_id: userId, via: "web" }, userId);
+    await vi.waitUntil(async () => {
+      const { rows } = await sql`
+        select from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'
+      `.execute(db);
+      return rows.length > 0;
+    });
+    await trx
+      .updateTable("edits")
+      .set({ program_id: kept.id })
+      .where("program_id", "=", duplicate)
+      .execute();
+    await deleteProgram(trx, duplicate, { kept_id: kept.id, user_id: userId });
+  });
+  expect(await revoking).toEqual({ reverted: 1, kept: 0 });
+  expect((await detail(kept.id)).fields.quota?.value).toBe("10 人");
 });
 
 test("an admin's revoke checks windows once all is back, not on the way", async () => {

@@ -4,7 +4,7 @@ import { KIND_LABELS, KINDS } from "./kinds.ts";
 import { TAG_COLORS, TAG_THRESHOLD } from "./tag-rules.ts";
 
 // The shapes of programs and their fields (design §8.2): what extraction submits, what the
-// database stores in program_fields and program_versions, and what pages show. Keys left out
+// database stores on programs and their versions, and what pages show. Keys left out
 // mean "not stated"; the crawler drops empty values instead of sending null.
 
 export const Kind = z.enum(KINDS);
@@ -162,6 +162,13 @@ export const Cohort = z
   .max(COHORTS.max)
   .openapi({ description: "届" });
 
+// What a program has besides its fields, which people can change too.
+export const ProgramColumns = z.object({
+  name: ProgramName.optional(),
+  cohort: Cohort.optional(),
+  kind: Kind.optional(),
+});
+
 // The cohort as a query string gives it.
 export const ProgramTableQuery = z.object({
   cohort: param(Int.min(COHORTS.min).max(COHORTS.max)).openapi({ description: "届" }),
@@ -261,7 +268,7 @@ const FieldVersion = z
   .object({ number: Int, snapshot_id: Int, notice: Notice.pick({ title: true, url: true }) })
   .openapi("FieldVersion");
 
-// A field, or a part of one, as program_fields keeps it: its own evidence, and the version it
+// A field, or a part of one, as programs keep it: its own evidence, and the version it
 // came from. Parts can come from different versions, as a deadline put back does.
 function part<S extends z.ZodType>(value: S) {
   return z.object({
@@ -280,7 +287,13 @@ export const DateWindow = z.union([
 ]);
 export type DateWindow = z.infer<typeof DateWindow>;
 
-// A value as program_fields keeps it, a part of a field made of parts on its own; or a program's
+// The other dates as they are kept, each window under its label. A date's own type can't tell that
+// it has a start or an end, which DateItem has checked.
+export function windowsByLabel(dates: z.infer<typeof DateItem>[]) {
+  return Object.fromEntries(dates.map(({ label, ...window }) => [label, DateWindow.parse(window)]));
+}
+
+// A value as programs keep it, a part of a field made of parts on its own; or a program's
 // name, cohort or kind, as edits keep them.
 export const StoredValue = z.union([
   z.string(),
@@ -401,7 +414,9 @@ export const ProgramVersions = z
       z.object({
         number: Int,
         role: Role,
-        changes: z.array(z.string()).openapi({ description: "改了的字段，键同 program_fields" }),
+        changes: z.array(z.string()).openapi({
+          description: "改了的字段的键：分部分的字段一部分一个，比如 apply:end、dates:初试",
+        }),
         notice: Notice,
         snapshot: z.object({ id: Int, fetched_at: UnixSeconds }),
         attachments: z.array(Attachment),

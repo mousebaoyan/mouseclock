@@ -30,13 +30,15 @@ function clocks(source: string) {
 }
 
 // Queries take the current time from the process, which tests control (development.md §3). Feedback
-// and a dispute's review are put in order by the database's clock as each is written.
-test("no query asks the database for the time but the two that order feedback", async () => {
+// and a dispute's review are put in order by the database's clock as each is written, and so are
+// decisions on versions among edits.
+test("no query asks the database for the time but the ones that put things in order", async () => {
   const found = [];
   for await (const file of glob("{server,scripts}/**/*.ts")) {
     for (const clock of clocks(await readFile(file, "utf8"))) found.push(`${file}: ${clock}`);
   }
-  expect(found).toEqual([
+  expect(found.toSorted()).toEqual([
+    "server/modules/programs/record.ts: resolved_at = clock_timestamp()",
     "server/modules/review/feedback.ts: created_at = clock_timestamp()",
     "server/modules/review/feedback.ts: resolved_at = clock_timestamp()",
   ]);

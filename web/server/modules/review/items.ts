@@ -1,40 +1,31 @@
-import { isDeepStrictEqual } from "node:util";
-import type { Actor } from "../../platform/access.ts";
 import { sql, type Transaction } from "kysely";
 import type { DB } from "../../../db/types.ts";
+import type { Actor } from "../../platform/access.ts";
+import { recordAudit } from "../../platform/audit.ts";
 import { db, pageOf } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
-import type {
-  AttachmentFailureKind,
-  Evidence,
-  ExtractedFields,
-  Kind,
-  Role,
-  StoredValue,
-} from "../programs/schemas.ts";
+import { docsOf, mergeProgram } from "../ingest/extraction.ts";
+import type { ExtractedProgram } from "../ingest/schemas.ts";
+import { extractionContext } from "../ingest/service.ts";
+import { isColumn, type Current } from "../programs/project.ts";
 import {
   assertInOrder,
-  currentFields,
   deleteProgram,
+  FIELD_REASONS,
   lockProgram,
-  setFields,
-} from "../programs/service.ts";
-import { recordAudit } from "../../platform/audit.ts";
+  lockPrograms,
+  moveVersions,
+  REASONS,
+  rebuild,
+  resolveItem,
+  stateOf,
+  type ReviewReason,
+} from "../programs/record.ts";
+import type { AttachmentFailureKind, Evidence, Kind, StoredValue } from "../programs/schemas.ts";
 import { announceNews } from "../reminders/follows.ts";
 import { programGone } from "../reminders/subscriptions.ts";
-import { feedbackGone } from "../review/feedback.ts";
-import {
-  docsOf,
-  fieldSources,
-  holdForReview,
-  mergeProgram,
-  outdated,
-  REASONS,
-  type ReviewReason,
-} from "./extraction.ts";
-import { extractionContext } from "./service.ts";
-import type { ExtractedProgram } from "./schemas.ts";
+import { feedbackGone } from "./feedback.ts";
 
 // What people decide on the review page about extractions (design §12.2).
 
@@ -43,13 +34,6 @@ import type { ExtractedProgram } from "./schemas.ts";
 // duplicates, or nothing to keep it. Other items take nothing.
 export type Decision = { program_id?: number; college_id?: number; cohort?: number; kind?: Kind };
 
-const FIELD_REASONS: ReviewReason[] = [
-  "conflicts_edit",
-  "implausible",
-  "evidence_not_found",
-  "evidence_in_picture",
-  "low_confidence",
-];
 const PLACING_REASONS: ReviewReason[] = [
   "unknown_program",
   "unknown_college",
@@ -116,7 +100,9 @@ export async function listReviewItems(query: {
   const paging = { page: query.page, per_page: query.per_page };
   const found = FIELD_REASONS.includes(reason)
     ? await fieldItems(reason, paging)
-    : await programItems(reason, paging);
+    : reason === "no_deadline"
+      ? await noticeItems(reason, paging)
+      : await programItems(reason, paging);
   return {
     reason,
     counts: Object.fromEntries(counts.map((row) => [row.reason, row.count])),
@@ -129,20 +115,16 @@ async function fieldItems(reason: ReviewReason, paging: { page: number; per_page
   const page = await pageOf(
     itemsQuery(reason)
       .innerJoin("program_versions", "program_versions.id", "review_items.version_id")
-      .leftJoin("program_fields", (join) =>
-        join
-          .onRef("program_fields.program_id", "=", "review_items.program_id")
-          .onRef("program_fields.key", "=", "review_items.key"),
-      )
+      .innerJoin("programs", "programs.id", "review_items.program_id")
       .select([
         sql<string>`review_items.key`.as("key"),
         sql<FieldPayload>`review_items.payload`.as("payload"),
         "program_versions.number as version",
-        sql<StoredValue | null>`program_fields.value`.as("current_value"),
+        sql<Current | null>`programs.fields -> review_items.key`.as("current"),
         sql<number | null>`(
-          select number from program_versions where id = program_fields.version_id
+          select number from program_versions
+          where id = (programs.fields -> review_items.key ->> 'version_id')::integer
         )`.as("current_version"),
-        sql<boolean>`program_fields.key is not null`.as("stated"),
       ]),
     paging,
   );
@@ -154,10 +136,19 @@ async function fieldItems(reason: ReviewReason, paging: { page: number; per_page
         key: row.key,
         version: row.version,
         ...row.payload,
-        current: row.stated ? { value: row.current_value, version: row.current_version } : null,
+        current: row.current && { value: row.current.value, version: row.current_version },
       },
       extracted: null,
     })),
+  };
+}
+
+// Questions about the notice itself, which it answers.
+async function noticeItems(reason: ReviewReason, paging: { page: number; per_page: number }) {
+  const page = await pageOf(itemsQuery(reason), paging);
+  return {
+    ...page,
+    items: page.items.map((row) => ({ ...common(row), field: null, extracted: null })),
   };
 }
 
@@ -208,8 +199,23 @@ function common(row: {
   };
 }
 
-// The item to decide on, locked; one already decided isn't decided again.
-async function pendingItem(trx: Transaction<DB>, id: number) {
+function notWaiting() {
+  return new AppError(404, "not_found", "待审的条目不存在");
+}
+
+// The item to decide on, locked after its program and the one it goes into, as everything that
+// changes a program locks it first; one already decided isn't decided again.
+async function pendingItem(trx: Transaction<DB>, id: number, targetId?: number) {
+  const found = await trx
+    .selectFrom("review_items")
+    .select("program_id")
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (!found) throw notWaiting();
+  await lockPrograms(
+    trx,
+    [found.program_id, targetId].filter((programId) => typeof programId === "number"),
+  );
   const item = await trx
     .selectFrom("review_items")
     .select([
@@ -222,9 +228,11 @@ async function pendingItem(trx: Transaction<DB>, id: number) {
       "status",
     ])
     .where("id", "=", id)
+    // Unless a merge moved it before the lock.
+    .where("program_id", "is not distinct from", found.program_id)
     .forUpdate()
     .executeTakeFirst();
-  if (!item) throw new AppError(404, "not_found", "待审的条目不存在");
+  if (!item) throw notWaiting();
   if (item.status !== "pending") throw new AppError(409, "already_resolved", "这一条已经处理过了");
   return item;
 }
@@ -238,11 +246,7 @@ async function resolve(
   status: "accepted" | "rejected",
   decision: Decision,
 ) {
-  await trx
-    .updateTable("review_items")
-    .set({ status, resolved_by: reviewer.user_id, resolved_at: new Date() })
-    .where("id", "=", item.id)
-    .execute();
+  await resolveItem(trx, item.id, status, reviewer.user_id);
   await recordAudit(trx, {
     user_id: reviewer.user_id,
     action: status === "accepted" ? "accept" : "reject",
@@ -252,10 +256,12 @@ async function resolve(
   });
 }
 
-// Rejecting closes the item and changes nothing else (design §12.2).
+// What a version said is turned down: the program is what it is without it (design §12.2).
 export async function rejectReviewItem(reviewer: Actor, id: number) {
   await db.transaction().execute(async (trx) => {
-    await resolve(trx, reviewer, await pendingItem(trx, id), "rejected", {});
+    const item = await pendingItem(trx, id);
+    await resolve(trx, reviewer, item, "rejected", {});
+    if (item.program_id !== null) await rebuild(trx, item.program_id);
   });
 }
 
@@ -263,55 +269,26 @@ export async function rejectReviewItem(reviewer: Actor, id: number) {
 // use for is refused, not ignored, as the audit log keeps it.
 export async function acceptReviewItem(reviewer: Actor, id: number, decision: Decision) {
   await db.transaction().execute(async (trx) => {
-    const item = await pendingItem(trx, id);
     const { program_id: programId, ...created } = decision;
+    const item = await pendingItem(trx, id, programId);
     if (programId !== undefined && Object.keys(created).length > 0) {
       throw new AppError(400, "invalid_request", "选了项目就不用再选学院和届");
     }
+    const reversed = item.program_id === null ? [] : (await stateOf(trx, item.program_id)).reversed;
+    await resolve(trx, reviewer, item, "accepted", decision);
     if (PLACING_REASONS.includes(item.reason)) await placeProgram(trx, item, decision);
     else if (item.reason === "possible_duplicate" && programId !== undefined) {
       await mergeDuplicate(trx, reviewer, item, programId);
     } else if (Object.keys(decision).length > 0) {
       throw new AppError(400, "invalid_request", "这一条通过时不用选项目或学院");
-    } else if (FIELD_REASONS.includes(item.reason)) await acceptField(trx, item);
-    await resolve(trx, reviewer, item, "accepted", decision);
+    } else if (item.program_id !== null) {
+      assertInOrder(
+        // A yes to a value that still makes its window start after it ends does nothing.
+        reversed.filter((r) => r.version_id !== item.version_id || r.key !== item.key),
+        await rebuild(trx, item.program_id),
+      );
+    }
   });
-}
-
-// The field goes on the table from its version, which later notices go on updating; the version
-// counts it among its changes if it changed the value.
-async function acceptField(trx: Transaction<DB>, item: Item) {
-  const { program_id: programId, version_id: versionId, key } = item;
-  if (programId === null || versionId === null || key === null) {
-    throw new Error(`Review item ${item.id} has no field`);
-  }
-  await lockProgram(trx, programId);
-  const now = (await currentFields(trx, programId)).get(key);
-  if (now?.version_id === versionId) return;
-  // A notice out later than this one gave the field since, and isn't undone (design §12.2).
-  const source = (await fieldSources(trx, programId)).get(key);
-  const { published_on } = await trx
-    .selectFrom("program_versions as v")
-    .innerJoin("snapshots as s", "s.id", "v.snapshot_id")
-    .innerJoin("notices as n", "n.id", "s.notice_id")
-    .select("n.published_on")
-    .where("v.id", "=", versionId)
-    .executeTakeFirstOrThrow();
-  if (source && outdated(published_on, source)) return;
-  const { payload } = await trx
-    .selectFrom("review_items")
-    .select(sql<FieldPayload>`payload`.as("payload"))
-    .where("id", "=", item.id)
-    .executeTakeFirstOrThrow();
-  await setFields(trx, programId, [[key, { version_id: versionId }]]);
-  await assertInOrder(trx, programId, [key]);
-  if (isDeepStrictEqual(now?.value ?? null, payload.value)) return;
-  await trx
-    .updateTable("program_versions")
-    .set({ changes: sql`array_append(changes, ${key})` })
-    .where("id", "=", versionId)
-    .where(sql<boolean>`not (${key} = any(changes))`)
-    .execute();
 }
 
 // The notice an item came from and what the extraction made of it, with the school's colleges and
@@ -353,7 +330,6 @@ async function placeProgram(trx: Transaction<DB>, item: Item, decision: Decision
     if (!programs.some((p) => p.id === decision.program_id)) {
       throw new AppError(404, "not_found", "这所学校没有这个项目");
     }
-    await lockProgram(trx, decision.program_id);
     if (await hasVersion(trx, decision.program_id, item.snapshot_id)) {
       throw new AppError(409, "already_merged", "这条通知已经是这个项目的一个版本了");
     }
@@ -369,17 +345,14 @@ async function placeProgram(trx: Transaction<DB>, item: Item, decision: Decision
     program = { ...payload, program_id: undefined, college_id, cohort, kind };
   }
   const docs = await docsOf(trx, item.snapshot_id);
-  await holdForReview(
-    trx,
-    await mergeProgram(trx, item.snapshot_id, published_on, docs, programs, program),
-  );
+  await mergeProgram(trx, { id: item.snapshot_id, published_on }, docs, programs, program);
   // Its college's followers hear of it now (design §11.4); the rest of a round still being
   // crawled wait for the round.
   await announceNews(trx, { notice_id });
 }
 
-// A duplicate's versions go on the original in their order, as if its notices had named it, and
-// the duplicate is deleted. What else waited on it is merged anew, so its items close.
+// A duplicate's versions, people's edits and decisions go on the original, and the duplicate is
+// deleted. Its name, cohort and kind, as anyone set them, go with it.
 async function mergeDuplicate(trx: Transaction<DB>, reviewer: Actor, item: Item, targetId: number) {
   const duplicateId = item.program_id;
   if (duplicateId === null) throw new Error(`Review item ${item.id} has no program`);
@@ -390,147 +363,55 @@ async function mergeDuplicate(trx: Transaction<DB>, reviewer: Actor, item: Item,
   if (!programs.some((p) => p.id === targetId)) {
     throw new AppError(404, "not_found", "这所学校没有这个项目");
   }
-  // Deciding an item locks it before its program; the duplicate's are locked first here too, or
-  // deciding one of them meanwhile could deadlock with this.
-  await trx
-    .selectFrom("review_items")
-    .select("id")
-    .where("program_id", "=", duplicateId)
-    .where("status", "=", "pending")
-    .forUpdate()
-    .execute();
-  await lockProgram(trx, targetId);
-  const duplicate = await trx
-    .selectFrom("programs")
-    .select(["college_id", "cohort", "name", sql<Kind>`kind`.as("kind")])
-    .where("id", "=", duplicateId)
-    .where("deleted_at", "is", null)
-    .forUpdate()
+  // Both have a version from this snapshot, and a snapshot is one version of a program, not two.
+  // Another snapshot of the same notice is the usual duplicate, though, and merges.
+  const shared = await trx
+    .selectFrom("program_versions as v")
+    .innerJoin("program_versions as w", "w.snapshot_id", "v.snapshot_id")
+    .select("v.id")
+    .where("v.program_id", "=", duplicateId)
+    .where("w.program_id", "=", targetId)
+    .limit(1)
     .executeTakeFirst();
-  if (!duplicate) throw new AppError(404, "not_found", "项目不存在");
-  // People's edits are on the duplicate's fields and would go with it.
-  const edited = await trx
-    .selectFrom("program_fields")
-    .select("key")
-    .where("program_id", "=", duplicateId)
-    .where("edit_id", "is not", null)
-    .executeTakeFirst();
-  if (edited) {
+  if (shared) {
     throw new AppError(
       409,
-      "has_edits",
-      "这个项目有人改过，先在它的详情页撤销那些修改，并进去以后再到原来的项目上改",
+      "already_merged",
+      "两个项目都有同一份快照的版本，没法合并，请删掉多出来的那个",
     );
   }
-  const versions = await trx
-    .selectFrom("program_versions")
-    .innerJoin("snapshots", "snapshots.id", "program_versions.snapshot_id")
-    .innerJoin("notices", "notices.id", "snapshots.notice_id")
-    .select([
-      "program_versions.snapshot_id",
-      sql<Role>`program_versions.role`.as("role"),
-      sql<ExtractedFields>`program_versions.fields`.as("fields"),
-      "notices.published_on",
-    ])
-    .where("program_versions.program_id", "=", duplicateId)
-    .orderBy("program_versions.number")
-    .execute();
-  // What people decided about the duplicate's versions stays decided on the original.
-  const decisions = await trx
-    .selectFrom("review_items")
-    .select(["snapshot_id", "key", "reason", sql<"accepted" | "rejected">`status`.as("status")])
-    .where("program_id", "=", duplicateId)
-    .where("reason", "in", [...FIELD_REASONS, "no_deadline"])
-    .where("status", "!=", "pending")
-    .execute();
-  for (const version of versions) {
-    const decided = decisions.filter((d) => d.snapshot_id === version.snapshot_id);
-    // Both have a version from this snapshot, and a snapshot is one version of a program, not
-    // two. Another snapshot of the same notice is the usual duplicate, though, and merges.
-    if (await hasVersion(trx, targetId, version.snapshot_id)) {
-      throw new AppError(
-        409,
-        "already_merged",
-        "两个项目都有同一份快照的版本，没法合并，请删掉多出来的那个",
-      );
-    }
-    await holdForReview(
-      trx,
-      await mergeProgram(
-        trx,
-        version.snapshot_id,
-        version.published_on,
-        await docsOf(trx, version.snapshot_id),
-        [],
-        {
-          ...duplicate,
-          program_id: targetId,
-          role: version.role,
-          fields: version.fields,
-          checked: decided.some((d) => d.reason === "no_deadline" && d.status === "accepted")
-            ? ["no_deadline"]
-            : undefined,
-        },
-        new Map(decided.flatMap((d) => (d.key === null ? [] : [[d.key, d.status] as const]))),
-      ),
-    );
-    // The decisions go with the version, so merging the original in turn finds them too.
-    const merged = await trx
-      .selectFrom("program_versions")
-      .select("id")
-      .where("program_id", "=", targetId)
-      .where("snapshot_id", "=", version.snapshot_id)
-      .executeTakeFirstOrThrow();
+  // What people set goes along where it still holds, not where a notice's value was let over it
+  // since.
+  const { edits } = await stateOf(trx, duplicateId);
+  const lasting = edits.filter((edit) => !isColumn(edit.field)).map((edit) => edit.id);
+  await moveVersions(trx, duplicateId, targetId);
+  if (lasting.length > 0) {
     await trx
-      .updateTable("review_items")
-      .set({ program_id: targetId, version_id: merged.id })
-      .where("program_id", "=", duplicateId)
-      .where("snapshot_id", "=", version.snapshot_id)
-      .where("reason", "in", [...FIELD_REASONS, "no_deadline"])
-      .where("status", "!=", "pending")
+      .updateTable("edits")
+      .set({ program_id: targetId })
+      .where("id", "in", lasting)
       .execute();
   }
-  await trx
-    .updateTable("review_items")
-    .set({ program_id: targetId })
-    .where("program_id", "=", duplicateId)
-    .where("reason", "=", "unparsed_date")
-    .where("status", "=", "pending")
-    .execute();
   await dropProgram(trx, reviewer, duplicateId, targetId);
+  await rebuild(trx, targetId);
 }
 
-// What still waits on a deleted program has nothing left to decide; an item being accepted is
-// set afterwards as it is. Its subscriptions and feedback go, or go with it to the one kept.
+// Its subscriptions and feedback go with a deleted program, or on to the one kept.
 async function dropProgram(
   trx: Transaction<DB>,
   reviewer: Actor,
   id: number,
   keptId: number | null,
 ) {
-  await deleteProgram(trx, id, keptId);
+  await deleteProgram(trx, id, { kept_id: keptId, user_id: reviewer.user_id });
   await programGone(trx, id, keptId);
   await feedbackGone(trx, reviewer, id, keptId);
-  await trx
-    .updateTable("review_items")
-    .set({ status: "rejected", resolved_by: reviewer.user_id, resolved_at: new Date() })
-    .where("program_id", "=", id)
-    .where("status", "=", "pending")
-    .execute();
 }
 
 // An admin deletes a program that shouldn't be there, such as one made from a notice that isn't
 // about admissions; its versions, snapshots and records stay (data-model.md).
 export async function removeProgram(admin: Actor, id: number, reason: string) {
   await db.transaction().execute(async (trx) => {
-    // Items before their program, as when they are decided.
-    await trx
-      .selectFrom("review_items")
-      .select("id")
-      .where("program_id", "=", id)
-      .where("status", "=", "pending")
-      .forUpdate()
-      .execute();
     await lockProgram(trx, id);
     await dropProgram(trx, admin, id, null);
     await recordAudit(trx, {

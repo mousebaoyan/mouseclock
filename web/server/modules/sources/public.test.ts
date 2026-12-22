@@ -2,11 +2,11 @@ import { testClient } from "hono/testing";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { fakeUsers, type FakeUser } from "../../../test/fake-mousehole.ts";
+import { addNotice } from "../../../test/programs.ts";
 import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { login } from "../accounts/service.ts";
 import type { ApplyValue, Kind } from "../programs/schemas.ts";
-import { applyStored, createProgram, toStoredFields } from "../programs/service.ts";
 
 const api = testClient(app).api.v1;
 const now = new Date("2026-05-15T04:00:00Z");
@@ -62,60 +62,24 @@ async function fixture() {
     })
     .returning("id")
     .executeTakeFirstOrThrow();
-  const notice = await db
-    .insertInto("notices")
-    .values({
-      source_id: source.id,
-      url: "https://college.example/notices/1",
-      title: "报名通知",
-      published_on: "2026-05-01",
-    })
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  const snapshot = await db
-    .insertInto("snapshots")
-    .values({ notice_id: notice.id, fetched_at: now, html: "<p>报名时间</p>", text: "报名时间" })
-    .returning("id")
-    .executeTakeFirstOrThrow();
   return {
     schoolId: school.id,
     collegeId: college.id,
     sourceId: source.id,
-    snapshotId: snapshot.id,
   };
 }
 
 async function program(
-  { collegeId, snapshotId }: Awaited<ReturnType<typeof fixture>>,
+  { collegeId, sourceId }: Awaited<ReturnType<typeof fixture>>,
   { apply, ...values }: { cohort: number; name: string; kind: Kind; apply?: ApplyValue },
 ) {
-  return db.transaction().execute(async (trx) => {
-    const id = await createProgram(trx, { college_id: collegeId, ...values });
-    const version = await trx
-      .insertInto("program_versions")
-      .values({
-        program_id: id,
-        snapshot_id: snapshotId,
-        number: 1,
-        role: "call",
-        fields: {},
-        changes: [],
-      })
-      .returning("id")
-      .executeTakeFirstOrThrow();
-    await applyStored(
-      trx,
-      id,
-      version.id,
-      toStoredFields(
-        apply
-          ? {
-              apply: { value: apply, evidence: [{ quote: "报名时间" }], confidence: 0.9 },
-            }
-          : {},
-      ),
-    );
-    return id;
+  return addNotice(sourceId, {
+    college_id: collegeId,
+    published_on: "2026-05-01",
+    ...values,
+    fields: apply
+      ? { apply: { value: apply, evidence: [{ quote: "报名时间" }], confidence: 0.9 } }
+      : {},
   });
 }
 
