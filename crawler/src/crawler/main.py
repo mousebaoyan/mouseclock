@@ -15,15 +15,14 @@ from typing import Annotated
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, ValidationError
 
+from crawler.contract import ExtractionTask, WorkProbe, WorkSource
 from crawler.crawl.browser import Browser
-from crawler.crawl.contract import ExtractionTask, WorkProbe, WorkSource
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.listing import list_items
 from crawler.crawl.notice import ReadNotice
 from crawler.crawl.probe import GenerateConfig, probe_source
 from crawler.crawl.readings import Readings
 from crawler.crawl.rounds import Steps, crawl_source
-from crawler.crawl.website import Website
 from crawler.extraction.chat import CONCURRENCY, SECOND_MODEL, Chat
 from crawler.extraction.check import Check
 from crawler.extraction.extract import Extract
@@ -33,6 +32,7 @@ from crawler.extraction.queue import Checking, Extracting, extract_notice
 from crawler.log import JsonFormatter
 from crawler.screening.screen import Screen
 from crawler.screening.system_one import SystemOne
+from crawler.website import Website
 
 # Design §16: once a minute; the dashboard flags the crawler after ten minutes without asking.
 POLL = 60.0

@@ -6,8 +6,8 @@ from typing import Self
 import httpx
 import pytest
 
+from crawler.contract import WorkSource
 from crawler.crawl.browser import Browser, PageSession
-from crawler.crawl.contract import WorkSource
 from crawler.crawl.fetch import INTERVAL, Fetcher, FetchError
 
 SOURCE = WorkSource(

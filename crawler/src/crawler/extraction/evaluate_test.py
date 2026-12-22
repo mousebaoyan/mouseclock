@@ -9,7 +9,7 @@ import httpx
 import pytest
 from pydantic import JsonValue, TypeAdapter
 
-from crawler.crawl.contract import Contacts, Evidence, ExtractedProgram, ExtractionContext
+from crawler.contract import Contacts, Evidence, ExtractedProgram, ExtractionContext
 from crawler.crawl.fetch import Fetcher
 from crawler.extraction.chat import MODEL, Chat, Completion
 from crawler.extraction.chat_test import completion as answer

@@ -8,15 +8,15 @@ import httpx
 import pytest
 from pydantic import JsonValue
 
+from crawler.contract import ListedItem, ProbeReport, Usage, WorkProbe
 from crawler.crawl.browser import Browser
 from crawler.crawl.browser_test import FakeBrowser, FakePage, FakePlaywright
-from crawler.crawl.contract import ListedItem, ProbeReport, Usage, WorkProbe
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.fetch_test import FakeSites
 from crawler.crawl.probe import probe_source
-from crawler.crawl.website import Website
 from crawler.errors import StepError
 from crawler.parse.listing import ListConfig, Selectors, parse_listing
+from crawler.website import Website
 
 BASE = "https://example.edu/list.html"
 FIXTURES = Path(__file__).parents[1] / "parse" / "fixtures" / "listing"

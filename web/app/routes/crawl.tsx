@@ -18,7 +18,7 @@ import { useSlide } from "~/components/ui/slide";
 import { Table, Td, Tr } from "~/components/ui/table";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi } from "../api.ts";
-import type { CrawlSort, CrawlStatus } from "../../server/modules/ingest/schemas.ts";
+import type { CrawlSort, CrawlStatus } from "../../server/modules/crawl/schemas.ts";
 import { beijingDate } from "../time.ts";
 import type { Route } from "./+types/crawl.ts";
 

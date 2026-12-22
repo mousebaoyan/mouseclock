@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { authorize, createRouter, errorResponse, IdParam, Int } from "../../platform/http.ts";
+import { authorize, createRouter, errorResponse, IdParam, Int, json } from "../../platform/http.ts";
 import {
   askForCollege,
   listRequests,
@@ -8,7 +8,7 @@ import {
   updateRequest,
   voteFor,
   withdrawVote,
-} from "./inclusion-requests.ts";
+} from "./requests.ts";
 import {
   InclusionRequestInput,
   InclusionRequestList,
@@ -17,10 +17,6 @@ import {
 } from "./schemas.ts";
 
 // 求收录 (design §10.1).
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const members = {
   400: errorResponse("请求格式有误"),

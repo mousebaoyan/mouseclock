@@ -4,20 +4,20 @@ from typing import Any
 
 import httpx
 
-from crawler.crawl.contract import (
+from crawler.contract import (
     ExtractedProgram,
     ExtractionContext,
     ExtractionTask,
     ReadAttachment,
     Usage,
 )
-from crawler.crawl.website import Website
 from crawler.extraction.chat import Chat
 from crawler.extraction.chat_test import completion
 from crawler.extraction.extract import Extract, NoticeText
 from crawler.extraction.numbered import SelectedFields
 from crawler.extraction.queue import Checking, extract_notice
 from crawler.parse.indexing import Hyperlink
+from crawler.website import Website
 
 TASK = ExtractionTask(
     id=3,

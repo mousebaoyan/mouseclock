@@ -5,17 +5,17 @@ import httpx
 import pytest
 from pydantic import JsonValue
 
+from crawler.contract import PendingNotice, Usage, WorkSource
 from crawler.crawl.browser import Browser, PageSession
-from crawler.crawl.contract import PendingNotice, Usage, WorkSource
 from crawler.crawl.fetch import Fetcher
 from crawler.crawl.fetch_test import FakeSites
 from crawler.crawl.listing import list_items
 from crawler.crawl.notice import NoticePage
 from crawler.crawl.rounds import Steps, crawl_source
 from crawler.crawl.rounds_test import FakeWebsite, screen
-from crawler.crawl.website import Website
 from crawler.errors import StepError
 from crawler.parse.listing import Selectors, parse_listing
+from crawler.website import Website
 
 FIXTURES = Path(__file__).parent / "fixtures" / "listing"
 BASE = "https://example.edu.cn/notices.htm"

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Literal
 
-from crawler.crawl.contract import TimeToDay, TimeToMinute, TimeToMonth, TimeValue
+from crawler.contract import TimeToDay, TimeToMinute, TimeToMonth, TimeValue
 
 _CLOCK = r"(?:[0-9]{1,2}[:\uff1a][0-9]{2}|[0-9]{1,2}[时点](?:[0-9]{1,2}分?)?)"
 _WEEKDAY = r"[\uff08(]?(?:星期|周)[一二三四五六日天][\uff09)]?"

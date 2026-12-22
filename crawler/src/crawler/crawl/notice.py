@@ -6,8 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from crawler.crawl.browser import PageSession
-from crawler.crawl.contract import (
+from crawler.contract import (
     AttachmentFailureKind,
     AttachmentInfo,
     Failure,
@@ -17,6 +16,7 @@ from crawler.crawl.contract import (
     Usage,
     WorkSource,
 )
+from crawler.crawl.browser import PageSession
 from crawler.crawl.fetch import FetchError, Response
 from crawler.crawl.readings import Readings
 from crawler.errors import StepError

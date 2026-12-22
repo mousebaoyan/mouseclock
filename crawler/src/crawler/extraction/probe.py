@@ -1,6 +1,6 @@
 from pydantic import JsonValue, ValidationError
 
-from crawler.crawl.contract import Usage
+from crawler.contract import Usage
 from crawler.errors import StepError
 from crawler.extraction.chat import Chat, make_request
 from crawler.extraction.schema import response_schema

@@ -10,7 +10,7 @@ from datetime import date
 from typing import Literal
 from urllib.parse import unquote, urlsplit
 
-from crawler.crawl.contract import Evidence
+from crawler.contract import Evidence
 from crawler.parse.dates import DateMatch, find_dates, unwrap
 
 _EMAIL = r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}"

@@ -9,7 +9,7 @@ ROOT = Path(__file__).parent
 ALLOWED = {
     "httpx": {
         "crawl/fetch.py",
-        "crawl/website.py",
+        "website.py",
         "extraction/chat.py",
         "screening/system_one.py",
         "main.py",

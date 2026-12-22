@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from crawler.crawl.contract import ExtractedFields
+from crawler.contract import ExtractedFields
 from crawler.parse.indexing import NoticeIndex
 
 type Confidence = Annotated[float, Field(ge=0, le=1)]

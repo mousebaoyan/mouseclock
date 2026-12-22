@@ -6,6 +6,7 @@ import {
   IdParam,
   Int,
   IntParam,
+  json,
 } from "../../platform/http.ts";
 import {
   clearTag,
@@ -22,10 +23,6 @@ import { AdminTag, TagInput, TagPatch, TagVote } from "./schemas.ts";
 
 // 学院标签 (design §9.3): members tag colleges; admins remove what was put on at random and keep
 // the presets.
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const CollegeTagParams = z.object({ id: IntParam, tag: IntParam });
 

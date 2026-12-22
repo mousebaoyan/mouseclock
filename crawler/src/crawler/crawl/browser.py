@@ -22,7 +22,7 @@ from playwright.async_api import (
     TimeoutError as PlaywrightTimeoutError,
 )
 
-from crawler.crawl.contract import WorkProbe, WorkSource
+from crawler.contract import WorkProbe, WorkSource
 from crawler.crawl.fetch import (
     CRAWLER,
     MAX_REDIRECTS,

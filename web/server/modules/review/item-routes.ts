@@ -8,9 +8,10 @@ import {
   named,
   PageParams,
   UnixSeconds,
+  json,
 } from "../../platform/http.ts";
-import { ExtractionContext } from "../ingest/routes.ts";
-import { ExtractedProgram } from "../ingest/schemas.ts";
+import { ExtractionContext } from "../crawl/routes.ts";
+import { ExtractedProgram } from "../crawl/schemas.ts";
 import { REASONS } from "../programs/record.ts";
 import {
   Attachment,
@@ -23,10 +24,6 @@ import {
 import { acceptReviewItem, listReviewItems, rejectReviewItem, removeProgram } from "./items.ts";
 
 // The review page's half that is about extractions (design §12.2).
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const Reason = z.enum(REASONS).openapi("ReviewReason", {
   description:

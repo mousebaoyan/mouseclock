@@ -1,6 +1,6 @@
 import { data, Form, Link, redirect, useLocation, useNavigation } from "react-router";
-import { LOGO_MAX_BYTES, LOGO_TYPES } from "../../server/modules/sources/logo-files.ts";
-import { CollegeInput, SchoolInput } from "../../server/modules/sources/schemas.ts";
+import { LOGO_MAX_BYTES, LOGO_TYPES } from "../../server/modules/schools/logo-files.ts";
+import { CollegeInput, SchoolInput } from "../../server/modules/schools/schemas.ts";
 import { apiContext } from "../api.server.ts";
 import { readApi } from "../api.ts";
 import {

@@ -66,8 +66,13 @@ export const ErrorSchema = z
   })
   .openapi("Error");
 
+// A request's or a response's body, for createRoute.
+export function json<T extends z.ZodType>(schema: T) {
+  return { "application/json": { schema } };
+}
+
 export function errorResponse(description: string) {
-  return { description, content: { "application/json": { schema: ErrorSchema } } };
+  return { description, content: json(ErrorSchema) };
 }
 
 export function createRouter<E extends Env = AppEnv>() {
@@ -147,6 +152,9 @@ export const PageParams = z.object({
   // zod-to-openapi documents a literal of several values with the first only.
   per_page: param(z.literal(PER_PAGE).openapi({ enum: [...PER_PAGE] })).default(PER_PAGE[0]),
 });
+
+// With what to search it for.
+export const PageQuery = PageParams.extend({ q: z.string().trim().max(200).default("") });
 
 export function Page<T extends z.ZodType>(item: T) {
   return z.object({ items: z.array(item), total: Int, page: Int, per_page: Int });

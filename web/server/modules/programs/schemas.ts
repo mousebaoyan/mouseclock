@@ -2,7 +2,8 @@ import { z } from "@hono/zod-openapi";
 import { BoolParam, Int, named, param, UnixSeconds } from "../../platform/http.ts";
 import type { FieldGroup } from "./fields.ts";
 import { KIND_LABELS, KINDS } from "./kinds.ts";
-import { TAG_COLORS, TAG_THRESHOLD } from "./tag-rules.ts";
+import { CollegeTagCount, Logo, School, ShownTags } from "../schools/schemas.ts";
+import { TAG_THRESHOLD } from "../schools/tag-rules.ts";
 
 // The shapes of programs and their fields (design §8.2): what extraction submits, what the
 // database stores on programs and their versions, and what pages show. Keys left out
@@ -209,7 +210,7 @@ export const ExpectedNotice = z
       name: z.string(),
       school: z.object({
         name: z.string(),
-        logo: z.string().nullable().openapi({ description: "校徽的地址，没有为空" }),
+        logo: Logo,
       }),
     }),
     kind: Kind,
@@ -232,7 +233,7 @@ export const TableProgram = z
       name: z.string(),
       short_names: z.array(z.string()).openapi({ description: "简称，只用来搜索" }),
       tier: z.string().nullable(),
-      logo: z.string().nullable().openapi({ description: "校徽的地址，没有为空" }),
+      logo: Logo,
     }),
     college: z.object({
       id: Int,
@@ -342,7 +343,7 @@ export const ProgramDetail = z
     school: z.object({
       name: z.string(),
       tier: z.string().nullable(),
-      logo: z.string().nullable().openapi({ description: "校徽的地址，没有为空" }),
+      logo: Logo,
     }),
     college: z.object({ id: Int, name: z.string(), region: z.string() }),
     cohort: Int,
@@ -454,40 +455,40 @@ export const Applications = z
   })
   .openapi("Applications");
 
-// What members make of a college (design §9.3), from the admins' presets.
-export const TagColor = z.enum(TAG_COLORS, named("颜色")).openapi("TagColor");
-export const TagInput = z
-  .strictObject({
-    name: z.string(named("标签名")).trim().min(1).max(20),
-    description: z.string(named("说明")).trim().min(1).max(200),
-    color: TagColor,
-  })
-  .openapi("TagInput");
-export const TagPatch = TagInput.extend({
-  sort: Int.min(1).openapi({ description: "排第几，从 1 起；别的往后挪" }),
-})
-  .partial()
-  .refine((value) => Object.keys(value).length > 0, "请填写要修改的字段")
-  .openapi("TagPatch");
-export const CollegeTag = z
-  .object({ id: Int, name: z.string(), description: z.string(), color: TagColor, sort: Int })
-  .openapi("CollegeTag");
-export const AdminTag = CollegeTag.extend({
-  voters: Int.openapi({ description: "在各学院贴过它的有几个人，删除前提示用" }),
-}).openapi("AdminTag");
-// A preset on a college's page: how many put it on, and whether oneself did.
-export const CollegeTagCount = CollegeTag.omit({ sort: true })
-  .extend({ count: Int, mine: z.boolean() })
-  .openapi("CollegeTagCount");
-export const ShownTags = z
-  .array(z.object({ name: z.string(), color: TagColor, count: Int }))
-  .openapi({
-    description: `有人贴的学院标签和人数，按预设的顺序；${TAG_THRESHOLD} 人以上贴的才算学院的标签，能用来筛选`,
-  });
-export const TagVote = z
-  .object({
-    id: Int,
-    user: z.object({ id: Int, display_name: z.string(), avatar_url: z.string().nullable() }),
-    created_at: UnixSeconds,
-  })
-  .openapi("TagVote");
+// A college's page (design §10): its tags and sources, and its programs by cohort, with the times
+// as the notices wrote them and the instants for status and countdowns.
+export const CollegeSource = z.object({
+  id: Int,
+  url: z.string(),
+  section: z.string(),
+  unavailable_reason: z.string().nullable(),
+});
+export const CollegeProgram = z.object({
+  id: Int,
+  kind: Kind,
+  name: z.string(),
+  apply: z.union([ApplyValue, z.null()]),
+  apply_start: UnixSeconds.nullable(),
+  apply_deadline: UnixSeconds.nullable(),
+  closes_at: ClosesAt,
+});
+export const CollegeCohort = z.object({
+  cohort: Int,
+  programs: z.array(CollegeProgram),
+});
+export const CollegePage = z.object({
+  id: Int,
+  school: School.pick({ id: true, name: true, tier: true, logo: true }),
+  name: z.string(),
+  kind: z.string(),
+  region: z.string(),
+  directions: z.array(z.string()),
+  tags: ShownTags,
+  tag_counts: z
+    .array(CollegeTagCount)
+    .openapi({ description: "全部预设：几个人贴了，自己贴了没有" }),
+  followers: Int.openapi({ description: "关注人数" }),
+  following: z.boolean().openapi({ description: "自己关注了没有" }),
+  sources: z.array(CollegeSource),
+  programs: z.array(CollegeCohort),
+});

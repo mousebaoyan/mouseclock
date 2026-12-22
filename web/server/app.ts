@@ -11,18 +11,19 @@ import {
 import { apiTokenRoutes } from "./modules/accounts/token-routes.ts";
 import { mcpRoute } from "./modules/agents/mcp.ts";
 import { agentRoutes } from "./modules/agents/routes.ts";
-import { dashboardRoutes } from "./modules/ingest/dashboard-routes.ts";
-import { reviewItemsRoutes } from "./modules/review/item-routes.ts";
-import { tokenRoutes } from "./modules/ingest/token-routes.ts";
-import { ingestRoutes } from "./modules/ingest/routes.ts";
-import { collegeTagRoutes } from "./modules/programs/college-tag-routes.ts";
+import { dashboardRoutes } from "./modules/crawl/dashboard-routes.ts";
+import { crawlerRoutes } from "./modules/crawl/routes.ts";
+import { sourceRoutes } from "./modules/crawl/source-routes.ts";
+import { tokenRoutes } from "./modules/crawl/token-routes.ts";
+import { followRoutes } from "./modules/inclusion/follow-routes.ts";
+import { inclusionRequestRoutes } from "./modules/inclusion/request-routes.ts";
 import { programsRoutes } from "./modules/programs/routes.ts";
 import { remindersRoutes } from "./modules/reminders/routes.ts";
 import { feedbackRoutes } from "./modules/review/feedback-routes.ts";
+import { reviewItemsRoutes } from "./modules/review/item-routes.ts";
 import { reviewRoutes } from "./modules/review/routes.ts";
-import { followRoutes } from "./modules/sources/follow-routes.ts";
-import { inclusionRequestRoutes } from "./modules/sources/inclusion-request-routes.ts";
-import { sourcesRoutes } from "./modules/sources/routes.ts";
+import { collegeTagRoutes } from "./modules/schools/college-tag-routes.ts";
+import { schoolsRoutes } from "./modules/schools/routes.ts";
 import { db } from "./platform/db.ts";
 import { env } from "./platform/env.ts";
 import { bearerToken, createRouter, handleError, type AppEnv } from "./platform/http.ts";
@@ -31,17 +32,18 @@ import { SITE_NAME } from "./platform/site.ts";
 const api = createRouter()
   .route("/", accountsRoutes)
   .route("/", apiTokenRoutes)
-  .route("/", ingestRoutes)
-  .route("/", dashboardRoutes)
-  .route("/", reviewItemsRoutes)
-  .route("/", tokenRoutes)
-  .route("/", programsRoutes)
+  .route("/", schoolsRoutes)
   .route("/", collegeTagRoutes)
-  .route("/", reviewRoutes)
+  .route("/", programsRoutes)
   .route("/", remindersRoutes)
-  .route("/", sourcesRoutes)
   .route("/", inclusionRequestRoutes)
   .route("/", followRoutes)
+  .route("/", sourceRoutes)
+  .route("/", crawlerRoutes)
+  .route("/", tokenRoutes)
+  .route("/", dashboardRoutes)
+  .route("/", reviewItemsRoutes)
+  .route("/", reviewRoutes)
   .route("/", feedbackRoutes);
 
 export type ApiType = typeof api;

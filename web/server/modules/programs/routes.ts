@@ -9,6 +9,7 @@ import {
   IntParam,
   param,
   type AppEnv,
+  json,
 } from "../../platform/http.ts";
 import { clearApplication, listApplications, setApplication } from "./applications.ts";
 import { expectedNotices } from "./expected.ts";
@@ -16,6 +17,7 @@ import { beijingYear } from "./time.ts";
 import {
   ApplicationInput,
   Applications,
+  CollegePage,
   ExpectedNotice,
   ExpectedQuery,
   ExportQuery,
@@ -38,6 +40,7 @@ import {
   listVersions,
   tableVersion,
 } from "./service.ts";
+import { getCollegePage } from "./college-page.ts";
 import { verifyProgram } from "./record.ts";
 
 // Part of every ETag: a deploy can change what the table's JSON looks like, and a browser must
@@ -59,10 +62,6 @@ const unlessUnchanged = createMiddleware<AppEnv>(async (c, next) => {
   if (c.req.header("if-none-match") === etag) return c.body(null, 304);
   return next();
 });
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const errors = {
   400: errorResponse("编号的格式有误"),
@@ -309,5 +308,27 @@ export const programsRoutes = createRouter()
         "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
         "X-Content-Type-Options": "nosniff",
       });
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/colleges/{id}",
+      summary: "学院详情",
+      request: { params: IdParam },
+      responses: {
+        200: { description: "学院、来源和历年项目", content: json(CollegePage) },
+        400: errorResponse("学院编号格式有误"),
+        404: errorResponse("学院不存在"),
+      },
+    }),
+    async (c) => {
+      const college = c.req.valid("param").id;
+      // Frozen accounts count as guests, whatever they followed and tagged before.
+      const { viewer } = c.var;
+      return c.json(
+        await getCollegePage(college, viewer?.frozen ? null : (viewer?.id ?? null)),
+        200,
+      );
     },
   );

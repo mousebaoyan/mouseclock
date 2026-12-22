@@ -5,7 +5,7 @@ import httpx
 import pytest
 from pydantic import JsonValue
 
-from crawler.crawl.contract import Usage
+from crawler.contract import Usage
 from crawler.errors import StepError
 from crawler.extraction.chat import CONCURRENCY, Chat
 from crawler.extraction.chat_test import completion

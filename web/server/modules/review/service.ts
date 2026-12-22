@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { sql, type Transaction } from "kysely";
-import type { DB, Json } from "../../../db/types.ts";
+import type { DB } from "../../../db/types.ts";
 import type { Actor, Via } from "../../platform/access.ts";
 import { recordAudit } from "../../platform/audit.ts";
-import { db, pageOf } from "../../platform/db.ts";
+import { db, pageOf, jsonb } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
 import { holdEditing, restoreEditing, revokeEditing } from "../accounts/service.ts";
@@ -17,11 +17,6 @@ import {
 } from "../programs/record.ts";
 import type { StoredValue } from "../programs/schemas.ts";
 import type { DisputeResult, ProgramEdit } from "./schemas.ts";
-
-// For a jsonb column of edits, where SQL's NULL is "none".
-function json(value: Json | null) {
-  return value === null ? null : JSON.stringify(value);
-}
 
 // A direct edit (design §12.4) of one place or several, held against later notices.
 export async function editProgram(
@@ -64,8 +59,8 @@ export async function writeEdits(
       changed.map(({ field, old, value }) => ({
         program_id: program.id,
         field,
-        old_value: json(old),
-        new_value: json(value),
+        old_value: jsonb(old),
+        new_value: jsonb(value),
         ...why,
         user_id: actor.user_id,
         via: actor.via,
@@ -93,7 +88,7 @@ async function revert(
     .values({
       program_id,
       field: edit.field,
-      old_value: json(edit.new_value),
+      old_value: jsonb(edit.new_value),
       user_id: actor.user_id,
       via: actor.via,
       reverts_id: id,
@@ -103,7 +98,7 @@ async function revert(
   const after = await rebuild(trx, program_id);
   await trx
     .updateTable("edits")
-    .set({ new_value: json(valueAt(await lockProgram(trx, program_id), edit.field)) })
+    .set({ new_value: jsonb(valueAt(await lockProgram(trx, program_id), edit.field)) })
     .where("id", "=", revertId)
     .execute();
   return { id: revertId, before, after };

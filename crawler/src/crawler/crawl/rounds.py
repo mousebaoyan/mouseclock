@@ -8,8 +8,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from crawler.crawl.browser import Browser, PageSession
-from crawler.crawl.contract import (
+from crawler.contract import (
     AttachmentFailure,
     Failure,
     ListedItem,
@@ -25,11 +24,12 @@ from crawler.crawl.contract import (
     Usage,
     WorkSource,
 )
+from crawler.crawl.browser import Browser, PageSession
 from crawler.crawl.fetch import FetchError
 from crawler.crawl.notice import NoticePage
-from crawler.crawl.website import RefusedError, Website
 from crawler.errors import StepError
 from crawler.log import crawl_round
+from crawler.website import RefusedError, Website
 
 logger = logging.getLogger(__name__)
 # A round can fail on thousands of attachments, mostly for one reason; the website keeps how many

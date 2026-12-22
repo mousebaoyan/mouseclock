@@ -4,7 +4,7 @@ for it, and gets back the programs the notice is about, or why there are none.""
 import logging
 from collections.abc import Awaitable, Callable
 
-from crawler.crawl.contract import (
+from crawler.contract import (
     ExtractedProgram,
     Extraction,
     ExtractionContext,
@@ -12,11 +12,11 @@ from crawler.crawl.contract import (
     FailedExtraction,
     Usage,
 )
-from crawler.crawl.website import RefusedError, Website
 from crawler.errors import StepError
 from crawler.extraction.extract import NoticeText
 from crawler.log import current_extraction
 from crawler.parse.notice import read_body
+from crawler.website import RefusedError, Website
 
 # The steps add each call's usage to the list they're given as it comes back, so what a call cost
 # is counted even when the step fails after it (design §8.6).

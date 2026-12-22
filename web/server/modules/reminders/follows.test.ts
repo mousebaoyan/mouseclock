@@ -7,7 +7,7 @@ import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
-import { createCrawlerToken } from "../ingest/tokens.ts";
+import { createCrawlerToken } from "../crawl/tokens.ts";
 import { beijingDay } from "../programs/time.ts";
 
 const v1 = testClient(app).api.v1;

@@ -7,7 +7,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from crawler.crawl.contract import (
+from crawler.contract import (
     ExtractedFields,
     ExtractedProgram,
     ExtractionContext,

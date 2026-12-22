@@ -5,7 +5,7 @@ from itertools import batched
 
 from pydantic import JsonValue
 
-from crawler.crawl.contract import Usage
+from crawler.contract import Usage
 from crawler.extraction.chat import TEMPERATURE, Chat
 from crawler.parse import without_nul
 from crawler.parse.image import Picture

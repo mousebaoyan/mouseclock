@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 import { db } from "../../platform/db.ts";
 import type { Kind, TimeValue } from "./schemas.ts";
-import { logoOf } from "./service.ts";
+import { logoOf } from "../schools/service.ts";
 import { beijingDay, deadlineDay } from "./time.ts";
 
 // The table lists this many, the earliest from a week ago on (design §9.5).

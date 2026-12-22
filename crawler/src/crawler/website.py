@@ -6,7 +6,7 @@ from typing import Self
 import httpx
 from pydantic import BaseModel
 
-from crawler.crawl.contract import (
+from crawler.contract import (
     Error,
     Extraction,
     ExtractionTask,

@@ -43,7 +43,7 @@ exclude-newer = "1 day"
 [tool.ruff]
 line-length = 100
 # Generated from the website's OpenAPI document; the generator formats it.
-extend-exclude = ["src/crawler/crawl/contract.py"]
+extend-exclude = ["src/crawler/contract.py"]
 
 [tool.ruff.lint]
 select = [
@@ -63,7 +63,7 @@ testpaths = ["src"]
 [tool.datamodel-codegen]
 input = "../web/openapi/crawler.json"
 input-file-type = "openapi"
-output = "src/crawler/crawl/contract.py"
+output = "src/crawler/contract.py"
 output-model-type = "pydantic_v2.BaseModel"
 target-python-version = "3.14"
 use-annotated = true

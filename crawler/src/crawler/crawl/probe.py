@@ -4,15 +4,15 @@ from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import ValidationError
 
+from crawler.contract import ProbeReport, Usage, WorkProbe
 from crawler.crawl.browser import Browser
-from crawler.crawl.contract import ProbeReport, Usage, WorkProbe
 from crawler.crawl.fetch import FetchError
-from crawler.crawl.website import Website
 from crawler.errors import StepError
 from crawler.log import current_probe
 from crawler.parse import ParseError
 from crawler.parse.listing import ListConfig, parse_listing
 from crawler.parse.refusal import refusal
+from crawler.website import Website
 
 type GenerateConfig = Callable[[bytes, str, str | None, list[Usage]], Awaitable[ListConfig]]
 

@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from crawler.crawl.contract import TimeToDay, TimeToMinute, TimeToMonth, TimeValue
+from crawler.contract import TimeToDay, TimeToMinute, TimeToMonth, TimeValue
 from crawler.parse.dates import find_dates
 
 

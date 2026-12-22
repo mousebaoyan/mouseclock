@@ -1,4 +1,4 @@
-from crawler.crawl.contract import Failure
+from crawler.contract import Failure
 
 
 class StepError(Exception):

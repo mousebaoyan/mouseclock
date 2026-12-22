@@ -5,7 +5,7 @@ from typing import Annotated, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, ValidationError
 
-from crawler.crawl.contract import (
+from crawler.contract import (
     AttachmentInfo,
     ExtractedProgram,
     ExtractionContext,

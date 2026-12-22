@@ -1,15 +1,107 @@
 import { z } from "@hono/zod-openapi";
-import { Int, Url } from "../../platform/http.ts";
+import { Int, named, PageQuery, param, UnixSeconds, Url } from "../../platform/http.ts";
 import {
   AttachmentFailureKind,
   Cohort,
   Evidence,
   ExtractedFields,
+  IsoDate,
   Kind,
   ProgramName,
   Role,
 } from "../programs/schemas.ts";
-import { Failure } from "../sources/schemas.ts";
+
+// Why a fetch failed, as the crawler reports it (api.md §6): a source's list, a notice or a probe.
+export const FAILURES = [
+  "timeout",
+  "unreachable",
+  "too_many_redirects",
+  "http_status",
+  "no_items",
+  "restricted",
+  "error",
+] as const;
+export type Failure = (typeof FAILURES)[number];
+export const Failure = z.enum(FAILURES).openapi("Failure", {
+  description:
+    "前三种和 Fetcher 的一样；http_status：状态码不对；no_items：列表里没找到条目；restricted：源站要登录、只许校内访问或要验证码，detail 写它怎么说的；error：其他错误",
+});
+
+// A notice as a list page shows it, from a source's round or a probe.
+export const ListedItem = z
+  .strictObject({
+    url: Url,
+    title: z.string().trim().min(1).max(500),
+    published_on: IsoDate.optional(),
+  })
+  .openapi("ListedItem");
+export type ListedItem = z.infer<typeof ListedItem>;
+// How a source is crawled where the usual way won't do; the crawler checks what is in it.
+export const Config = z.record(z.string(), z.unknown(), { error: "抓取配置要是 JSON 对象" });
+
+// The sources as admins manage them (design §7.2).
+export const SourceQuery = PageQuery.extend({
+  college_id: param(Int.positive()).optional(),
+  availability: z.enum(["available", "unavailable"]).optional(),
+});
+export const SourceInput = z.strictObject({
+  college_id: Int.positive(),
+  url: z.url({ protocol: /^https?$/, ...named("网址") }).max(2000),
+  section: z.string(named("栏目名")).trim().max(200),
+  browser: z.boolean(),
+  keep_all: z.boolean(),
+  config: Config.nullable(),
+  unavailable_reason: z.string(named("暂时抓不了的原因")).trim().min(1).max(1000).nullable(),
+});
+export const SourcePatch = SourceInput.partial().refine(
+  (values) => Object.keys(values).length > 0,
+  "请填写要修改的字段",
+);
+// A list page to try before it is saved as a source (design §7.2).
+export const ProbeInput = SourceInput.pick({ url: true, browser: true, config: true });
+export const Source = z.object({
+  id: Int,
+  college_id: Int,
+  school_name: z.string(),
+  college_name: z.string(),
+  url: z.string(),
+  section: z.string(),
+  browser: z.boolean(),
+  keep_all: z.boolean(),
+  unavailable_reason: z.string().nullable(),
+  crawled_at: UnixSeconds.nullable(),
+});
+export const SourceDetail = Source.extend({ config: Config.nullable() });
+
+// How a source's round went (design §7.5).
+export const RunSummary = z
+  .object({
+    id: Int,
+    source_id: Int,
+    started_at: UnixSeconds,
+    finished_at: UnixSeconds,
+    failure: z.union([Failure, z.null()]).openapi({ description: "为空是读到了列表" }),
+    detail: z.string(),
+    listed: Int,
+    notice_failure_count: Int,
+    attachment_failure_count: Int.openapi({ description: "抓到的通知里没读成的附件数" }),
+  })
+  .openapi("RunSummary");
+
+export const SourceProbe = z
+  .object({
+    id: Int,
+    url: z.string(),
+    browser: z.boolean(),
+    config: Config.nullable(),
+    created_at: UnixSeconds,
+    finished_at: UnixSeconds.nullable().openapi({ description: "为空是还在等抓取节点" }),
+    items: z.array(ListedItem).openapi({ description: "抓到的条目" }),
+    suggested_config: Config.nullable().openapi({ description: "生成的配置；为空是通用抓取就行" }),
+    failure: z.union([Failure, z.null()]),
+    detail: z.string(),
+  })
+  .openapi("SourceProbe");
 
 export const MB = 1024 * 1024;
 

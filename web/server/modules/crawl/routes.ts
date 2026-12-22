@@ -14,8 +14,9 @@ import {
 } from "../../platform/http.ts";
 import { ApplyValue, IsoDate, Kind } from "../programs/schemas.ts";
 import { getAttachmentFile } from "../programs/service.ts";
-import { Failure, ListedItem } from "../sources/schemas.ts";
 import {
+  Failure,
+  ListedItem,
   AttachmentFailure,
   AttachmentInfo,
   Detail,
@@ -177,7 +178,7 @@ const limit = (maxSize: number, message: string) =>
 const router = createRouter<CrawlerEnv>();
 router.use("/crawler/*", authenticate, limit(50 * MB, "内容太大"));
 
-export const ingestRoutes = router
+export const crawlerRoutes = router
   .openapi(
     createRoute({
       method: "get",
@@ -501,7 +502,7 @@ export const ingestRoutes = router
     },
   );
 
-ingestRoutes.openAPIRegistry.registerComponent("securitySchemes", "crawlerToken", {
+crawlerRoutes.openAPIRegistry.registerComponent("securitySchemes", "crawlerToken", {
   type: "http",
   scheme: "bearer",
 });
@@ -509,7 +510,7 @@ ingestRoutes.openAPIRegistry.registerComponent("securitySchemes", "crawlerToken"
 // The crawler's half of the API, from which the crawler generates its types (api.md §6).
 export function crawlerApiDocument() {
   return `${JSON.stringify(
-    ingestRoutes.getOpenAPI31Document({
+    crawlerRoutes.getOpenAPI31Document({
       openapi: "3.1.0",
       info: { title: "鼠钟抓取节点接口", version: "1" },
       servers: [{ url: "/api/v1" }],

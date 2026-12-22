@@ -12,7 +12,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
-from crawler.crawl.contract import ExtractionContext
+from crawler.contract import ExtractionContext
 from crawler.crawl.fetch import Fetcher, FetchError
 from crawler.errors import StepError
 from crawler.extraction.chat import API_URL, MODEL, Chat, Completion

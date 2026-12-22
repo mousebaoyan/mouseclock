@@ -1,7 +1,7 @@
 import type { InferResponseType } from "hono/client";
 import { data, Form, Link, redirect, useNavigation } from "react-router";
-import { TagInput, TagPatch } from "../../server/modules/programs/schemas.ts";
-import { TAG_COLORS } from "../../server/modules/programs/tag-rules.ts";
+import { TagInput, TagPatch } from "../../server/modules/schools/schemas.ts";
+import { TAG_COLORS } from "../../server/modules/schools/tag-rules.ts";
 import { formText } from "../admin.server.ts";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi } from "../api.ts";

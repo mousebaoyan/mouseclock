@@ -54,7 +54,7 @@
 | `./check.sh` | 格式检查、lint、类型检查和测试，提交前要全部通过 |
 | `uv run pytest <路径>` | 只跑相关的测试 |
 | `uv run ruff format` | 格式化 |
-| `uv run datamodel-codegen` | 从网站的 `openapi/crawler.json` 重新生成接口的类型 `crawl/contract.py` |
+| `uv run datamodel-codegen` | 从网站的 `openapi/crawler.json` 重新生成接口的类型 `contract.py` |
 | `uv run --env-file .env crawler` | 对着本地的 `pnpm dev` 抓：先 `cp .env.example .env`，填上 `pnpm crawler-token` 生成的令牌；浏览器的装法见[开发约定 §2](docs/development.md#2-抓取和判别) |
 
 ## 产品原则

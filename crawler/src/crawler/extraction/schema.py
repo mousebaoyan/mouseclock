@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from crawler.crawl.contract import (
+from crawler.contract import (
     ApplyValue,
     EventValue,
     ExtractedFields,

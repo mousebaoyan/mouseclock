@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { authorize, createRouter, errorResponse, IdParam } from "../../platform/http.ts";
+import { authorize, createRouter, errorResponse, IdParam, json } from "../../platform/http.ts";
 import {
   Edit,
   EditRevokedUser,
@@ -19,10 +19,6 @@ import {
   revertEdit,
   revokeEdits,
 } from "./service.ts";
-
-function json<T extends z.ZodType>(schema: T) {
-  return { "application/json": { schema } };
-}
 
 const readErrors = {
   400: errorResponse("请求格式有误"),
