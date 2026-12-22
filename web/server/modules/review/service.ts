@@ -15,66 +15,28 @@ import {
   stateOf,
   valueAt,
 } from "../programs/record.ts";
-import { windowsByLabel, type ProgramColumns, type StoredValue } from "../programs/schemas.ts";
+import type { StoredValue } from "../programs/schemas.ts";
 import type { DisputeResult, ProgramEdit } from "./schemas.ts";
-
-type FieldEdits = Omit<ProgramEdit, keyof typeof ProgramColumns.shape | "reason" | "basis">;
-// A place of a program, a field's key or name, cohort or kind, and its new value; null clears it.
-type Change = { field: string; value: StoredValue | null };
 
 // For a jsonb column of edits, where SQL's NULL is "none".
 function json(value: Json | null) {
   return value === null ? null : JSON.stringify(value);
 }
 
-// What an edit asks of each place: a field made of parts sets each part it has and clears the ones
-// of `keys`, those the program has now, that it no longer has.
-function fieldChanges({ apply, event, dates, ...rest }: FieldEdits, keys: string[]): Change[] {
-  return [
-    ...partChanges("apply", apply, keys),
-    ...partChanges("event", event, keys),
-    ...partChanges("dates", dates && windowsByLabel(dates), keys),
-    ...Object.entries(rest).map(([field, value]) => ({ field, value })),
-  ];
-}
-
-function partChanges(
-  field: string,
-  value: Record<string, StoredValue> | null | undefined,
-  keys: string[],
-): Change[] {
-  if (value === undefined) return [];
-  const set = Object.entries(value ?? {}).map(([part, v]) => ({
-    field: `${field}:${part}`,
-    value: v,
-  }));
-  const cleared = keys
-    .filter((key) => key.startsWith(`${field}:`) && !set.some((change) => change.field === key))
-    .map((key) => ({ field: key, value: null }));
-  return [...set, ...cleared];
-}
-
 // A direct edit (design §12.4) of one place or several, held against later notices.
 export async function editProgram(
   actor: Actor,
   programId: number,
-  { reason, basis, name, cohort, kind, ...fields }: ProgramEdit,
+  { changes, reason, basis }: ProgramEdit,
 ) {
   const ids = await db.transaction().execute(async (trx) => {
     await holdEditing(trx, actor.user_id);
     const program = await lockProgram(trx, programId);
-    const edits = await writeEdits(
-      trx,
-      actor,
-      program,
-      [
-        ...Object.entries({ name, cohort, kind }).flatMap(([field, value]) =>
-          value === undefined ? [] : [{ field, value }],
-        ),
-        ...fieldChanges(fields, Object.keys(program.fields)),
-      ],
-      { reason, basis, feedback_id: null },
-    );
+    const edits = await writeEdits(trx, actor, program, changes, {
+      reason,
+      basis,
+      feedback_id: null,
+    });
     if (edits.length === 0) throw new AppError(400, "no_change", "改后的值和现在的一样");
     return edits;
   });
@@ -88,7 +50,7 @@ export async function writeEdits(
   trx: Transaction<DB>,
   actor: Actor,
   program: Awaited<ReturnType<typeof lockProgram>>,
-  changes: Change[],
+  changes: ProgramEdit["changes"],
   why: { reason: string; basis: string; feedback_id: number | null },
 ) {
   const changed = changes

@@ -18,7 +18,8 @@ import { CollegeLink } from "~/components/college-link";
 import { SchoolLogo } from "~/components/school-logo";
 import { FeedbackForm, FeedbackLink, WaitingFeedback, type Feedback } from "~/components/feedback";
 import { MembersOnly } from "~/components/members-only";
-import { EditForm, EditLink, type EditField } from "~/components/program-edit";
+import { currentOf, type Program } from "~/components/field-input";
+import { EditForm, EditLink } from "~/components/program-edit";
 import { EditHistory } from "~/components/program-history";
 import { ApplyDeadline, ApplyStart, Missing, ProgramStatus } from "~/components/program";
 import { Subscribe } from "~/components/subscribe";
@@ -30,32 +31,31 @@ import { cn } from "cn";
 import { formText } from "../admin.server.ts";
 import { apiContext, type createApi } from "../api.server.ts";
 import { readApi, readIfMember } from "../api.ts";
-import { DEGREES, fieldLabel, LISTS, MODES } from "../fields.ts";
-import { editValues, feedbackValue, FormError } from "../program-edit.server.ts";
+import { editChanges, fieldValue, FormError } from "../program-edit.server.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import { applicationsOf, subscribedTo } from "../table-cache.ts";
 import { useNow } from "../time.ts";
-import { beijingYear, formatApply, formatWindow } from "../../server/modules/programs/time.ts";
+import {
+  FIELD_GROUPS,
+  fieldLabel,
+  formatValue,
+  groupLabel,
+  groupOf,
+  partLabel,
+} from "../../server/modules/programs/fields.ts";
+import {
+  beijingYear,
+  formatApply,
+  formatWindow,
+  timeOf,
+} from "../../server/modules/programs/time.ts";
 import type { Route } from "./+types/program-detail.ts";
 
 type ProgramApi = ReturnType<typeof createApi>["programs"][":id"];
-type Program = InferResponseType<ProgramApi["$get"], 200>;
 type Version = InferResponseType<ProgramApi["versions"]["$get"], 200>["versions"][number];
 type History = InferResponseType<ProgramApi["edits"]["$get"], 200>;
-type Fields = Program["fields"];
-// What every field and part has besides its value.
-type Support = Pick<NonNullable<Fields["quota"]>, "evidence" | "version">;
-type FieldRow = {
-  field: EditField;
-  label: string;
-  value: ReactNode;
-  parts: [string | null, Support | undefined][];
-};
-
-// Fields the notices didn't state show only to editors, to fill in.
-function stated(row: FieldRow) {
-  return row.parts.some(([, part]) => part !== undefined);
-}
+type ProgramField = Program["fields"][number];
+type FieldRow = { group: string; value: ReactNode; parts: ProgramField[] };
 
 export function meta({ loaderData }: Route.MetaArgs) {
   const { program } = loaderData;
@@ -95,18 +95,18 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const intent = formText(form, "intent");
   const param = { id: params.id };
   if (intent === "edit") {
-    const field = formText(form, "field");
-    let values;
+    const group = formText(form, "group");
+    let changes;
     try {
-      values = editValues(field, form);
+      changes = editChanges(group, form);
     } catch (error) {
-      if (error instanceof FormError) return data({ intent, field, error: error.message }, 400);
+      if (error instanceof FormError) return data({ intent, group, error: error.message }, 400);
       throw error;
     }
-    const json = { ...values, reason: formText(form, "reason"), basis: formText(form, "basis") };
+    const json = { changes, reason: formText(form, "reason"), basis: formText(form, "basis") };
     const res = await api.programs[":id"].$patch({ param, json });
     if (res.status !== 200) {
-      return data({ intent, field, error: (await res.json()).error.message }, res.status);
+      return data({ intent, group, error: (await res.json()).error.message }, res.status);
     }
     return redirect(`/programs/${params.id}`);
   }
@@ -119,29 +119,28 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     try {
       json =
         field !== null && formText(form, "kind") === "edit"
-          ? { kind: "edit" as const, field, value: feedbackValue(field, form), reason, basis }
+          ? { kind: "edit" as const, field, value: fieldValue(field, form), reason, basis }
           : { kind: "problem" as const, field, reason, basis: basis || null };
     } catch (error) {
-      if (error instanceof FormError)
-        return data({ intent, field: group, error: error.message }, 400);
+      if (error instanceof FormError) return data({ intent, group, error: error.message }, 400);
       throw error;
     }
     const res = await api.programs[":id"].feedback.$post({ param, json });
     if (res.status !== 201) {
-      return data({ intent, field: group, error: (await res.json()).error.message }, res.status);
+      return data({ intent, group, error: (await res.json()).error.message }, res.status);
     }
     return redirect(`/programs/${params.id}#feedback`);
   }
   if (intent === "withdraw_feedback") {
     const res = await api.feedback[":id"].$delete({ param: { id: formText(form, "feedback_id") } });
     if (res.status === 204) return redirect(`/programs/${params.id}#feedback`);
-    return data({ intent, field: null, error: (await res.json()).error.message }, res.status);
+    return data({ intent, group: null, error: (await res.json()).error.message }, res.status);
   }
   if (intent === "delete") {
     const json = { reason: formText(form, "reason") };
     const res = await api.programs[":id"].$delete({ param, json });
     if (res.status === 204) return redirect("/");
-    return data({ intent, field: null, error: (await res.json()).error.message }, res.status);
+    return data({ intent, group: null, error: (await res.json()).error.message }, res.status);
   }
   if (intent !== "verify" && intent !== "revert" && intent !== "revoke") {
     throw data("不支持的操作", { status: 400 });
@@ -153,7 +152,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       : api.admin.users[":id"]["revoke-edits"].$post({ param: { id: formText(form, "user_id") } }));
   // Back to the page without the form or confirmation the address opened.
   if (res.status === 200 || res.status === 204) return redirect(`/programs/${params.id}`);
-  return data({ intent, field: null, error: (await res.json()).error.message }, res.status);
+  return data({ intent, group: null, error: (await res.json()).error.message }, res.status);
 }
 
 export default function ProgramDetail({ loaderData, actionData }: Route.ComponentProps) {
@@ -172,17 +171,17 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
   // Every member keeps their own record of applying.
   const recording = member !== null && search.get("edit") === "application";
   const { application } = loaderData;
-  const rows = rowsOf(program.fields, thisYear, Boolean(can?.edit));
-  const apply = program.fields.apply;
-  const applyValue = apply
-    ? { start: apply.start?.value, end: apply.end?.value, rolling: apply.rolling?.value }
-    : null;
-  const applyUrl = program.fields.apply_url?.value;
-  const { event } = program.fields;
-  const formError = (field: string) =>
-    actionData?.intent === "edit" && actionData.field === field ? actionData.error : undefined;
+  // Fields the notices didn't state show only to editors, to fill in.
+  const rows = rowsOf(program.fields, thisYear).filter(
+    ({ parts }) => parts.length > 0 || can?.edit,
+  );
+  const applyValue = applyOf(program.fields);
+  const applyUrl = currentOf(program, "apply_url");
+  const eventTime = formatWindow(windowIn(program.fields, "event"), thisYear);
+  const formError = (group: string) =>
+    actionData?.intent === "edit" && actionData.group === group ? actionData.error : undefined;
   const feedbackError = (group: string) =>
-    actionData?.intent === "feedback" && actionData.field === group ? actionData.error : undefined;
+    actionData?.intent === "feedback" && actionData.group === group ? actionData.error : undefined;
   return (
     <Page
       title={program.name}
@@ -220,7 +219,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
             </a>
             {applyUrl && (
               <a
-                href={applyUrl}
+                href={formatValue("apply_url", applyUrl, thisYear)}
                 target="_blank"
                 rel="nofollow noopener"
                 className={buttonVariants({ className: "max-sm:flex-1" })}
@@ -329,7 +328,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
         <DeleteForm error={actionData?.intent === "delete" ? actionData.error : undefined} />
       )}
       {editing === "program" && (
-        <EditForm field="program" program={program} error={formError("program")} />
+        <EditForm group="program" program={program} error={formError("program")} />
       )}
       {giving === "program" && (
         <FeedbackForm
@@ -346,13 +345,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
           { label: "报名状态", value: <ProgramStatus program={program} now={now} /> },
           {
             label: "活动时间",
-            value: event ? (
-              formatWindow({ start: event.start?.value, end: event.end?.value }, thisYear) || (
-                <Missing />
-              )
-            ) : (
-              <Missing />
-            ),
+            value: eventTime || <Missing />,
           },
         ]}
       />
@@ -367,23 +360,25 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
               <dl className="divide-y">
                 {rows.map((row) => (
                   <div
-                    key={row.field}
+                    key={row.group}
                     className="relative px-4 py-3.5 sm:grid sm:grid-cols-[6.5rem_minmax(0,1fr)] sm:gap-4 sm:px-5"
                   >
-                    <dt className="text-[13px] text-muted-foreground sm:pt-px">{row.label}</dt>
+                    <dt className="text-[13px] text-muted-foreground sm:pt-px">
+                      {groupLabel(row.group)}
+                    </dt>
                     <dd className="mt-1 min-w-0 text-sm sm:mt-0">
-                      {editing === row.field ? (
+                      {editing === row.group ? (
                         <EditForm
-                          field={row.field}
+                          group={row.group}
                           program={program}
-                          error={formError(row.field)}
+                          error={formError(row.group)}
                         />
-                      ) : giving === row.field ? (
+                      ) : giving === row.group ? (
                         <FeedbackForm
-                          group={row.field}
+                          group={row.group}
                           program={program}
                           canEdit={Boolean(can?.edit)}
-                          error={feedbackError(row.field)}
+                          error={feedbackError(row.group)}
                         />
                       ) : (
                         <FieldValue
@@ -391,8 +386,10 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
                           versions={versions}
                           actions={
                             <>
-                              {mayGive && stated(row) && <FeedbackLink group={row.field} />}
-                              {can?.edit && <EditLink field={row.field} />}
+                              {mayGive && row.parts.length > 0 && (
+                                <FeedbackLink group={row.group} />
+                              )}
+                              {can?.edit && <EditLink group={row.group} />}
                             </>
                           }
                         />
@@ -516,10 +513,12 @@ function FieldValue({
   return (
     <>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 leading-relaxed">{stated(row) ? row.value : <Missing />}</div>
+        <div className="min-w-0 leading-relaxed">
+          {row.parts.length > 0 ? row.value : <Missing />}
+        </div>
         {/* Phones put them on the line of the field's name, leaving its value the width. */}
         <div className="flex shrink-0 gap-0.5 max-sm:absolute max-sm:top-2 max-sm:right-2.5">
-          {stated(row) && (
+          {row.parts.length > 0 && (
             <button
               type="button"
               aria-expanded={open}
@@ -551,13 +550,13 @@ function FieldValue({
 function Evidence({ parts, versions }: { parts: FieldRow["parts"]; versions: Version[] }) {
   // Only members see the records of edits.
   const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
-  const groups: { key: string; labels: string[]; part: Support }[] = [];
-  for (const [label, part] of parts) {
-    if (!part) continue;
+  const groups: { key: string; labels: string[]; part: ProgramField }[] = [];
+  for (const part of parts) {
+    const label = partLabel(part.field);
     const key = JSON.stringify([part.evidence, part.version?.number]);
     const group = groups.find((item) => item.key === key);
-    if (!group) groups.push({ key, labels: label ? [label] : [], part });
-    else if (label) group.labels.push(label);
+    if (group) group.labels.push(label);
+    else groups.push({ key, labels: [label], part });
   }
   return (
     <div className="mt-2.5 space-y-2.5 rounded-xl bg-muted/70 p-3">
@@ -624,94 +623,56 @@ function List({ items }: { items: string[] }) {
   );
 }
 
-// The fields in the order of design §8.2. Editors also get the ones not stated, to fill in.
-function rowsOf(fields: Fields, thisYear: number, editor: boolean) {
-  const rows: FieldRow[] = [];
-  const add = (row: FieldRow) => {
-    if (editor || stated(row)) rows.push(row);
-  };
-  const { apply, apply_url, event, dates, degrees, quota } = fields;
-  const list = (field: (typeof LISTS)[number]) => {
-    const value = fields[field];
-    add({
-      field,
-      label: fieldLabel(field),
-      value: value && <List items={value.value} />,
-      parts: [[null, value]],
-    });
-  };
-  add({
-    field: "apply",
-    label: "报名时间",
-    value:
-      apply &&
-      formatApply(
-        { start: apply.start?.value, end: apply.end?.value, rolling: apply.rolling?.value },
-        thisYear,
-      ),
-    parts: [
-      ["开始", apply?.start],
-      ["截止", apply?.end],
-      ["额满即止", apply?.rolling],
-    ],
+// Both ends of the application or the event.
+function windowIn(fields: ProgramField[], group: "apply" | "event") {
+  const time = (key: string) => timeOf(fields.find(({ field }) => field === key)?.value);
+  return { start: time(`${group}:start`), end: time(`${group}:end`) };
+}
+
+function applyOf(fields: ProgramField[]) {
+  const rolling = fields.some(({ field }) => field === "apply:rolling") || undefined;
+  return { ...windowIn(fields, "apply"), rolling };
+}
+
+function rowsOf(fields: ProgramField[], thisYear: number): FieldRow[] {
+  return FIELD_GROUPS.map((group) => {
+    const parts = fields.filter(({ field }) => groupOf(field) === group);
+    return { group, parts, value: groupValue(group, parts, thisYear) };
   });
-  add({
-    field: "apply_url",
-    label: fieldLabel("apply_url"),
-    value: apply_url && (
-      <a href={apply_url.value} target="_blank" rel="nofollow noopener" className="link break-all">
-        {apply_url.value.replace(/^mailto:/, "")}
-      </a>
-    ),
-    parts: [[null, apply_url]],
-  });
-  add({
-    field: "event",
-    label: "活动安排",
-    value:
-      event &&
-      [
-        formatWindow({ start: event.start?.value, end: event.end?.value }, thisYear),
-        event.mode && MODES[event.mode.value],
-        event.place?.value,
-      ]
-        .filter(Boolean)
-        .join("，"),
-    parts: [
-      ["开始", event?.start],
-      ["结束", event?.end],
-      ["形式", event?.mode],
-      ["地点", event?.place],
-    ],
-  });
-  add({
-    field: "dates",
-    label: "其他时间安排",
-    value: dates && (
+}
+
+function groupValue(group: string, parts: ProgramField[], thisYear: number) {
+  const show = ({ field, value }: ProgramField) => formatValue(field, value, thisYear);
+  if (parts.length === 0) return null;
+  const [part] = parts;
+  if (group === "apply") return formatApply(applyOf(parts), thisYear);
+  if (group === "event") {
+    const others = parts.filter(({ value }) => timeOf(value) === undefined).map(show);
+    return [formatWindow(windowIn(parts, "event"), thisYear), ...others].filter(Boolean).join("，");
+  }
+  if (group === "dates") {
+    return (
       <ul className="space-y-0.5">
-        {dates.map((date) => (
-          <li key={date.label}>
-            {date.label}：{formatWindow(date.value, thisYear)}
+        {parts.map((date) => (
+          <li key={date.field}>
+            {date.label}：{show(date)}
           </li>
         ))}
       </ul>
-    ),
-    parts: (dates ?? []).map((date) => [date.label, date]),
-  });
-  add({
-    field: "degrees",
-    label: fieldLabel("degrees"),
-    value: degrees && degrees.value.map((degree) => DEGREES[degree]).join("、"),
-    parts: [[null, degrees]],
-  });
-  list("majors");
-  list("requirements");
-  list("materials");
-  list("assessment");
-  add({ field: "quota", label: fieldLabel("quota"), value: quota?.value, parts: [[null, quota]] });
-  list("benefits");
-  list("contacts");
-  return rows;
+    );
+  }
+  if (group === "apply_url") {
+    return (
+      <a href={show(part)} target="_blank" rel="nofollow noopener" className="link break-all">
+        {show(part).replace(/^mailto:/, "")}
+      </a>
+    );
+  }
+  return Array.isArray(part.value) && group !== "degrees" ? (
+    <List items={part.value} />
+  ) : (
+    show(part)
+  );
 }
 
 // For a program that shouldn't be there, such as one made from a notice that isn't about

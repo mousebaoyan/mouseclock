@@ -166,7 +166,10 @@ test("an accepted edit request is the reviewer's edit and links to it; L3 decide
 
   // The review page sets what it is now beside what it was, and says it changed.
   await api.programs[":id"].$patch(
-    { param: { id: String(programId) }, json: { apply: { end: moved }, ...why } },
+    {
+      param: { id: String(programId) },
+      json: { changes: [{ field: "apply:end", value: moved }], ...why },
+    },
     admin,
   );
   const queue = await api.feedback.$get({ query: {} }, editor);
@@ -178,7 +181,7 @@ test("an accepted edit request is the reviewer's edit and links to it; L3 decide
 
   expect((await accept(id)).status).toBe(204);
   expect((await accept(id)).status).toBe(404);
-  expect((await detail()).fields.apply?.end?.value).toEqual(later);
+  expect((await detail()).fields).toMatchObject([{ field: "apply:end", value: later }]);
   const history = await api.programs[":id"].edits.$get(
     { param: { id: String(programId) } },
     member,

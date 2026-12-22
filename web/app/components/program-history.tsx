@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Form, Link, useNavigation, useSearchParams } from "react-router";
 import { cn } from "cn";
 import type { createApi } from "../api.server.ts";
-import { fieldLabel, formatValue } from "../fields.ts";
+import { fieldLabel, formatValue } from "../../server/modules/programs/fields.ts";
 import { FormMessage } from "./form.tsx";
 import { Tag } from "./tags.tsx";
 import { ChevronDown } from "./icons.tsx";

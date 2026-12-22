@@ -312,7 +312,11 @@ test("a deadline that moves is told once, with what it was and why, and reminded
   await tick("2026-07-02T09:00:00");
   at("2026-07-02T12:00:00");
   const admin = { user_id: person("管理鼠").id, via: "web" as const };
-  await editProgram(admin, id, { apply: null, reason: "写错了", basis: "https://cs.example/1" });
+  await editProgram(admin, id, {
+    changes: [{ field: "apply:end", value: null }],
+    reason: "写错了",
+    basis: "https://cs.example/1",
+  });
   await tick("2026-07-02T12:01:00");
   // Past the time to remind of it, the message about it is the reminder.
   at("2026-07-08T12:00:00");

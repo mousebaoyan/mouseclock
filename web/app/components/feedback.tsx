@@ -1,26 +1,22 @@
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { Form, Link, useNavigation } from "react-router";
-import type { DateWindow, StoredValue, TimeValue } from "../../server/modules/programs/schemas.ts";
+import { fieldLabel, formatValue, placesOf } from "../../server/modules/programs/fields.ts";
 import type { createApi } from "../api.server.ts";
-import { DEGREES, fieldLabel, formatValue, LISTS, MODES } from "../fields.ts";
-import { TIME_HINT, timeText } from "../time.ts";
+import { FieldInputs, type Program } from "./field-input.tsx";
 import { Field, FormMessage } from "./form.tsx";
-import type { EditField } from "./program-edit.tsx";
-import { PROGRAM_KINDS, Tag, type TagColor } from "./tags.tsx";
+import { Tag, type TagColor } from "./tags.tsx";
 import { DateTime } from "./time.tsx";
 import { Button, buttonVariants } from "./ui/button.tsx";
-import { Checkbox } from "./ui/checkbox.tsx";
 import { Select } from "./ui/select.tsx";
 
 type ProgramApi = ReturnType<typeof createApi>["programs"][":id"];
-type Program = InferResponseType<ProgramApi["$get"], 200>;
 export type Feedback = InferResponseType<ProgramApi["feedback"]["$get"], 200>["feedback"][number];
 
 // Feedback on a program (design §12.1): what is wrong, or what it should be, about one place.
 
 // Opens the form for a field, or for the program as a whole with "program".
-export function FeedbackLink({ group }: { group: EditField }) {
+export function FeedbackLink({ group }: { group: string }) {
   return (
     <Link
       to={`?feedback=${group}`}
@@ -34,67 +30,30 @@ export function FeedbackLink({ group }: { group: EditField }) {
 }
 
 // The places a field's feedback can be about: each part of one made of parts.
-function named(fields: string[]) {
-  return fields.map((field) => ({ field, label: fieldLabel(field) }));
-}
-
-function placesOf(group: EditField, program: Program): { field: string | null; label: string }[] {
-  if (group === "program") {
-    return [{ field: null, label: "整个项目" }, ...named(["name", "cohort", "kind"])];
-  }
-  if (group === "apply") return named(["apply:start", "apply:end", "apply:rolling"]);
-  if (group === "event") return named(["event:start", "event:end", "event:mode", "event:place"]);
-  if (group === "dates") return named((program.fields.dates ?? []).map((d) => `dates:${d.label}`));
-  return named([group]);
-}
-
-// What a place is now.
-function currentOf(program: Program, field: string): StoredValue | undefined {
-  const { fields } = program;
-  if (field === "name" || field === "cohort" || field === "kind") return program[field];
-  if (field.startsWith("dates:")) {
-    return fields.dates?.find((d) => `dates:${d.label}` === field)?.value;
-  }
-  const [name, part] = field.split(":");
-  if (name === "apply" && (part === "start" || part === "end" || part === "rolling")) {
-    return fields.apply?.[part]?.value;
-  }
-  if (
-    name === "event" &&
-    (part === "start" || part === "end" || part === "mode" || part === "place")
-  ) {
-    return fields.event?.[part]?.value;
-  }
-  const { apply_url, degrees, majors, requirements, materials, assessment, quota } = fields;
-  const plain: Partial<Record<string, { value: StoredValue }>> = {
-    apply_url,
-    degrees,
-    majors,
-    requirements,
-    materials,
-    assessment,
-    quota,
-    benefits: fields.benefits,
-    contacts: fields.contacts,
-  };
-  return plain[field]?.value;
+function choicesOf(group: string, program: Program): { field: string | null; label: string }[] {
+  const fields =
+    group === "dates"
+      ? program.fields.map(({ field }) => field).filter((field) => field.startsWith("dates:"))
+      : placesOf(group);
+  const choices = fields.map((field) => ({ field, label: fieldLabel(field) }));
+  return group === "program" ? [{ field: null, label: "整个项目" }, ...choices] : choices;
 }
 
 // The form: which place, whether it is just wrong or should be something else, and why. Its
-// inputs' names are what feedbackValue in program-edit.server.ts reads. Editors can edit instead.
+// inputs' names are what program-edit.server.ts reads. Editors can edit instead.
 export function FeedbackForm({
   group,
   program,
   canEdit,
   error,
 }: {
-  group: EditField;
+  group: string;
   program: Program;
   canEdit: boolean;
   error?: string;
 }) {
   const busy = useNavigation().state !== "idle";
-  const places = placesOf(group, program);
+  const places = choicesOf(group, program);
   const [place, setPlace] = useState(places[0]?.field ?? null);
   const [kind, setKind] = useState<"problem" | "edit">("problem");
   const editing = kind === "edit" && place !== null;
@@ -139,7 +98,7 @@ export function FeedbackForm({
           ))}
         </fieldset>
       )}
-      {editing && <ValueInput key={place} field={place} current={currentOf(program, place)} />}
+      {editing && <FieldInputs key={place} fields={[place]} program={program} />}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={editing ? "理由" : "哪里不对"}>
           <input
@@ -182,128 +141,6 @@ export function FeedbackForm({
         )}
       </div>
     </Form>
-  );
-}
-
-function isTime(value: StoredValue | undefined): value is TimeValue {
-  return (
-    typeof value === "object" && !Array.isArray(value) && ("date" in value || "month" in value)
-  );
-}
-
-function isWindow(value: StoredValue | undefined): value is DateWindow {
-  return typeof value === "object" && !Array.isArray(value) && ("start" in value || "end" in value);
-}
-
-// What the place should be, as the direct edit form takes it; left empty, cleared.
-function ValueInput({ field, current }: { field: string; current: StoredValue | undefined }) {
-  if (field.startsWith("dates:")) {
-    const window = isWindow(current) ? current : undefined;
-    return (
-      <div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="开始">
-            <input
-              name="start"
-              defaultValue={window && "start" in window ? timeText(window.start) : undefined}
-              className="field"
-            />
-          </Field>
-          <Field label="结束">
-            <input
-              name="end"
-              defaultValue={window?.end && timeText(window.end)}
-              className="field"
-            />
-          </Field>
-        </div>
-        <p className="mt-1.5 text-xs text-muted-foreground">{TIME_HINT}；都留空即清除</p>
-      </div>
-    );
-  }
-  if (field.endsWith(":start") || field.endsWith(":end")) {
-    return (
-      <Field label={`改成的${fieldLabel(field)}`} hint={`${TIME_HINT}；留空即清除`}>
-        <input
-          name="value"
-          defaultValue={isTime(current) ? timeText(current) : undefined}
-          className="field sm:w-64"
-        />
-      </Field>
-    );
-  }
-  if (field === "apply:rolling") {
-    return (
-      <Checkbox name="value" defaultChecked={current === true}>
-        额满即止（不勾即清除）
-      </Checkbox>
-    );
-  }
-  if (field === "event:mode" || field === "kind") {
-    const labels =
-      field === "kind"
-        ? Object.fromEntries(
-            Object.entries(PROGRAM_KINDS).map(([value, { label }]) => [value, label]),
-          )
-        : MODES;
-    return (
-      <div className="space-y-1.5">
-        <span className="block text-[13px] font-medium">改成</span>
-        <Select
-          name="value"
-          aria-label="改成"
-          defaultValue={typeof current === "string" ? current : ""}
-          options={[
-            ...(field === "kind" ? [] : [{ value: "", label: "未注明" }]),
-            ...Object.entries(labels).map(([value, label = value]) => ({ value, label })),
-          ]}
-          className="sm:w-48"
-        />
-      </div>
-    );
-  }
-  if (field === "degrees") {
-    const chosen = Array.isArray(current) ? current : [];
-    return (
-      <fieldset className="flex flex-wrap gap-4">
-        <legend className="mb-1.5 text-[13px] font-medium">改成（都不勾即清除）</legend>
-        {Object.entries(DEGREES).map(([value, label]) => (
-          <Checkbox
-            key={value}
-            name="degrees"
-            value={value}
-            defaultChecked={chosen.includes(value)}
-          >
-            {label}
-          </Checkbox>
-        ))}
-      </fieldset>
-    );
-  }
-  if (LISTS.some((list) => list === field)) {
-    return (
-      <Field label="改成" hint="一行一条；留空即清除">
-        <textarea
-          name="value"
-          rows={4}
-          defaultValue={Array.isArray(current) ? current.join("\n") : undefined}
-          className="field"
-        />
-      </Field>
-    );
-  }
-  return (
-    <Field label="改成" hint={field === "name" || field === "cohort" ? undefined : "留空即清除"}>
-      <input
-        name="value"
-        required={field === "name" || field === "cohort"}
-        inputMode={field === "cohort" ? "numeric" : undefined}
-        defaultValue={
-          typeof current === "string" || typeof current === "number" ? current : undefined
-        }
-        className="field"
-      />
-    </Field>
   );
 }
 

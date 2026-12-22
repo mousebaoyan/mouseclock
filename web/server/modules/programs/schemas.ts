@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import { BoolParam, Int, named, param, UnixSeconds } from "../../platform/http.ts";
+import type { FieldGroup } from "./fields.ts";
 import { KIND_LABELS, KINDS } from "./kinds.ts";
 import { TAG_COLORS, TAG_THRESHOLD } from "./tag-rules.ts";
 
@@ -93,8 +94,13 @@ export const ApplyValue = z
 export type ApplyValue = z.infer<typeof ApplyValue>;
 
 export const Mode = z.enum(["online", "offline", "hybrid"]);
-const Degrees = z.array(z.enum(["master", "direct_phd"])).min(1);
-export const DegreeList = Degrees.refine((v) => new Set(v).size === v.length, "招收类型有重复");
+export type Mode = z.infer<typeof Mode>;
+const Degree = z.enum(["master", "direct_phd"]);
+export type Degree = z.infer<typeof Degree>;
+export const DegreeList = z
+  .array(Degree)
+  .min(1)
+  .refine((v) => new Set(v).size === v.length, "招收类型有重复");
 export const ApplyUrl = z.url({ protocol: /^(?:https?|mailto)$/ }).max(2000);
 
 export const EventValue = z
@@ -132,7 +138,8 @@ function entry<S extends z.ZodType>(value: S) {
     .optional();
 }
 
-// The fields of design §8.2, one key each; a new field is a new key here.
+// The fields as extraction gives them, those made of parts whole: one key for each group of
+// fields.ts.
 export const ExtractedFields = z
   .strictObject({
     apply: entry(ApplyValue),
@@ -147,11 +154,9 @@ export const ExtractedFields = z
     quota: entry(Text),
     benefits: entry(Texts),
     contacts: entry(Texts),
-  })
+  } satisfies Record<FieldGroup, z.ZodType>)
   .openapi("ExtractedFields");
 export type ExtractedFields = z.infer<typeof ExtractedFields>;
-export type FieldKey = keyof ExtractedFields;
-export type FieldValue<K extends FieldKey> = NonNullable<ExtractedFields[K]>["value"];
 
 export const ProgramName = z.string(named("项目名称")).trim().min(1).max(200);
 const COHORTS = { min: 2000, max: 2100 };
@@ -268,17 +273,6 @@ const FieldVersion = z
   .object({ number: Int, snapshot_id: Int, notice: Notice.pick({ title: true, url: true }) })
   .openapi("FieldVersion");
 
-// A field, or a part of one, as programs keep it: its own evidence, and the version it
-// came from. Parts can come from different versions, as a deadline put back does.
-function part<S extends z.ZodType>(value: S) {
-  return z.object({
-    value,
-    evidence: z.array(Evidence),
-    confidence: z.number().nullable(),
-    version: z.union([FieldVersion, z.null()]).openapi({ description: "为空是人改的" }),
-  });
-}
-
 // One of the other dates, which has a start, an end or both (§8.2). Strict, so a start written
 // wrong fails rather than being dropped for the end-only form.
 export const DateWindow = z.union([
@@ -305,39 +299,25 @@ export const StoredValue = z.union([
 ]);
 export type StoredValue = z.infer<typeof StoredValue>;
 
-// The fields of design §8.2 put back together, each part with what supports it.
+// A program's fields as pages show them, in their order: each part of one made of parts on its own,
+// as they can come from different versions.
 export const ProgramFields = z
-  .object({
-    apply: z
-      .object({
-        start: part(TimeValue).optional(),
-        end: part(TimeValue).optional(),
-        rolling: part(z.literal(true)).optional(),
-      })
-      .optional(),
-    apply_url: part(z.string()).optional(),
-    event: z
-      .object({
-        start: part(TimeValue).optional(),
-        end: part(TimeValue).optional(),
-        mode: part(Mode).optional(),
-        place: part(z.string()).optional(),
-      })
-      .optional(),
-    dates: z
-      .array(part(DateWindow).extend({ label: z.string() }))
-      .optional()
-      .openapi({ description: "按时间先后" }),
-    degrees: part(Degrees).optional(),
-    majors: part(Texts).optional(),
-    requirements: part(Texts).optional(),
-    materials: part(Texts).optional(),
-    assessment: part(Texts).optional(),
-    quota: part(Text).optional(),
-    benefits: part(Texts).optional(),
-    contacts: part(Texts).optional(),
-  })
-  .openapi("ProgramFields");
+  .array(
+    z.object({
+      field: z.string().openapi({
+        description:
+          "字段的键，分部分的字段一部分一个，比如 apply:end、event:place，其他时间是 dates: 加它的名称；修改和反馈照这个写",
+      }),
+      label: z.string().openapi({ description: "字段的名称，比如报名截止" }),
+      value: StoredValue,
+      evidence: z.array(Evidence),
+      confidence: z.number().nullable(),
+      version: z.union([FieldVersion, z.null()]).openapi({ description: "为空是人改的" }),
+    }),
+  )
+  .openapi("ProgramFields", {
+    description: "通知里写了的字段，按固定的顺序，其他时间按先后；没写的不在里面",
+  });
 export type ProgramFields = z.infer<typeof ProgramFields>;
 
 // A cohort to download (design §13): each program as the table has it, with every field, its

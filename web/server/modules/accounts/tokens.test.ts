@@ -68,7 +68,10 @@ test("a token reads as its owner, and does personal operations only with that sc
   // Tokens, editing and anything else not for an Agent take the web.
   await expectError(await api.me.tokens.$get({}, personal), 403, "web_only");
   const editing = await make(editor, "personal");
-  const edit = { ...nowhere, json: { quota: "10 人", reason: "x", basis: "y" } };
+  const edit = {
+    ...nowhere,
+    json: { changes: [{ field: "quota", value: "10 人" }], reason: "x", basis: "y" },
+  };
   await expectError(await api.programs[":id"].$patch(edit, editing), 403, "web_only");
   await expectError(
     await api.messages.seen.$post({ json: { up_to: 0 } }, personal),

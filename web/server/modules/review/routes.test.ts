@@ -7,7 +7,7 @@ import { app } from "../../app.ts";
 import { db } from "../../platform/db.ts";
 import { env } from "../../platform/env.ts";
 import { login } from "../accounts/service.ts";
-import type { ExtractedFields } from "../programs/schemas.ts";
+import type { ExtractedFields, StoredValue } from "../programs/schemas.ts";
 import { deleteProgram, lockPrograms } from "../programs/record.ts";
 import { editProgram, revokeEdits } from "./service.ts";
 
@@ -91,8 +91,14 @@ async function detail(id: number) {
   return res.json();
 }
 
-async function edit(id: number, body: object, as = editor) {
-  return api.programs[":id"].$patch({ param: { id: String(id) }, json: { ...why, ...body } }, as);
+async function fieldsOf(id: number) {
+  const { fields } = await detail(id);
+  return Object.fromEntries(fields.map((shown) => [shown.field, shown]));
+}
+
+async function edit(id: number, values: Record<string, StoredValue | null>, as = editor) {
+  const changes = Object.entries(values).map(([key, value]) => ({ field: key, value }));
+  return api.programs[":id"].$patch({ param: { id: String(id) }, json: { changes, ...why } }, as);
 }
 
 async function revert(editId: number, as = editor) {
@@ -111,7 +117,7 @@ test("an edit records the parts it changes, which later notices leave alone", as
   const { id } = made;
   await db.updateTable("programs").set({ verified_by: 1, verified_at: now }).execute();
 
-  const res = await edit(id, { apply: { start: june(1), end: june(20) } });
+  const res = await edit(id, { "apply:start": june(1), "apply:end": june(20) });
   expect(res.status).toBe(200);
   if (res.status !== 200) throw new Error("Edit failed");
   const { edits } = await res.json();
@@ -127,15 +133,19 @@ test("an edit records the parts it changes, which later notices leave alone", as
     reverted: false,
   });
   const shown = await detail(id);
-  expect(shown.fields.apply?.start?.version?.number).toBe(1);
-  expect(shown.fields.apply?.end).toMatchObject({ value: june(20), evidence: [], version: null });
+  expect(shown.fields).toMatchObject([
+    { field: "apply:start", label: "报名开始", version: { number: 1 } },
+    { field: "apply:end", label: "报名截止", value: june(20), evidence: [], version: null },
+  ]);
   expect(shown.apply_deadline).toBe(Date.parse("2026-06-20T16:00:00Z") / 1000);
   expect(shown.verified).toBeNull();
 
   // A later notice moves both: the start follows it, the end is held for review.
   await version(made, { apply: field({ start: june(2), end: june(30) }) });
-  const { apply } = (await detail(id)).fields;
-  expect([apply?.start?.value, apply?.end?.value]).toEqual([june(2), june(20)]);
+  expect(await fieldsOf(id)).toMatchObject({
+    "apply:start": { value: june(2) },
+    "apply:end": { value: june(20) },
+  });
   expect(await questions(id)).toEqual([["conflicts_edit", "apply:end"]]);
 });
 
@@ -146,20 +156,22 @@ test("a change or a revert leaving a window to start after it ends is turned dow
   });
   for (const [change, window] of [
     // Against the end the notice gave, and by itself.
-    [{ apply: { start: june(20), end: june(10) } }, "报名时间"],
-    [{ quota: "30 人", dates: [{ label: "面试", start: june(25), end: june(24) }] }, "面试"],
-  ] as const) {
+    [{ "apply:start": june(20) }, "报名时间"],
+    [{ quota: "30 人", "dates:面试": { start: june(25), end: june(24) } }, "面试"],
+  ] satisfies [Record<string, StoredValue>, string][]) {
     const res = await edit(id, change);
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({
       error: { code: "reversed_window", message: `${window}的开始晚于结束` },
     });
   }
-  const { apply, quota } = (await detail(id)).fields;
-  expect([apply?.start?.value, apply?.end?.value]).toEqual([june(1), june(10)]);
-  expect(quota?.value).toBe("20 人");
+  expect(await fieldsOf(id)).toMatchObject({
+    "apply:start": { value: june(1) },
+    "apply:end": { value: june(10) },
+    quota: { value: "20 人" },
+  });
 
-  const [, end] = await editIds(await edit(id, { apply: { start: june(20), end: june(30) } }));
+  const [, end] = await editIds(await edit(id, { "apply:start": june(20), "apply:end": june(30) }));
   const back = await revert(end);
   expect(back.status).toBe(400);
   expect(await back.json()).toMatchObject({
@@ -173,11 +185,10 @@ test("a cleared field stays cleared when notices state it again", async () => {
     apply: field({ start: june(1), end: june(10) }),
   });
   const { id } = made;
-  await editIds(await edit(id, { quota: null, apply: { end: june(10) } }));
+  await editIds(await edit(id, { quota: null, "apply:start": null }));
 
   const cleared = async () => {
-    const { fields } = await detail(id);
-    expect([fields.quota, fields.apply?.start]).toEqual([undefined, undefined]);
+    expect(Object.keys(await fieldsOf(id))).toEqual(["apply:end"]);
   };
   await cleared();
   await version(made, { quota: field("20 人"), apply: field({ start: june(1) }) });
@@ -207,11 +218,11 @@ test("a revert puts the field back with its source, which notices update again",
   });
   expect((await revert(majors)).status).toBe(200);
 
-  const { fields } = await detail(id);
+  const fields = await fieldsOf(id);
   expect(fields.quota).toMatchObject({ value: "20 人", evidence, version: { number: 1 } });
   expect(fields.majors).toBeUndefined();
   await version(made, { quota: field("25 人") });
-  expect((await detail(id)).fields.quota).toMatchObject({ value: "25 人", version: { number: 2 } });
+  expect((await fieldsOf(id)).quota).toMatchObject({ value: "25 人", version: { number: 2 } });
 });
 
 test("an edit is reverted only while the field still holds what it set", async () => {
@@ -223,10 +234,10 @@ test("an edit is reverted only while the field still holds what it set", async (
   expect(early.status).toBe(409);
   expect(await early.json()).toMatchObject({ error: { code: "edit_superseded" } });
   expect((await revert(second)).status).toBe(200);
-  expect((await detail(id)).fields.quota).toMatchObject({ value: "30 人", version: null });
+  expect((await fieldsOf(id)).quota).toMatchObject({ value: "30 人", version: null });
   expect((await revert(second)).status).toBe(409);
   expect((await revert(first)).status).toBe(200);
-  expect((await detail(id)).fields.quota).toMatchObject({ value: "20 人", version: { number: 1 } });
+  expect((await fieldsOf(id)).quota).toMatchObject({ value: "20 人", version: { number: 1 } });
 });
 
 test("an edit changed since is not reverted, even once the value is back", async () => {
@@ -251,7 +262,10 @@ test("an edit already under way when an admin takes back editing is turned down"
     .returning("id")
     .executeTakeFirstOrThrow();
   await expect(
-    editProgram({ user_id: user.id, via: "web" }, id, { quota: "30 人", ...why }),
+    editProgram({ user_id: user.id, via: "web" }, id, {
+      changes: [{ field: "quota", value: "30 人" }],
+      ...why,
+    }),
   ).rejects.toMatchObject({ code: "edit_revoked" });
 });
 
@@ -314,7 +328,7 @@ test("an admin reverts all someone's edits but the ones changed since, and stops
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ reverted: 2, kept: 1 });
 
-  const { fields } = await detail(id);
+  const fields = await fieldsOf(id);
   expect(fields.majors).toMatchObject({ value: ["计算机"], version: { number: 1 } });
   expect(fields.quota).toMatchObject({ value: "40 人", version: null });
   expect((await edit(id, { quota: "50 人" })).status).toBe(403);
@@ -359,12 +373,12 @@ test("an admin's revoke reaches the edits a merge it waited for moved on", async
     await deleteProgram(trx, duplicate, { kept_id: kept.id, user_id: userId });
   });
   expect(await revoking).toEqual({ reverted: 1, kept: 0 });
-  expect((await detail(kept.id)).fields.quota?.value).toBe("10 人");
+  expect((await fieldsOf(kept.id)).quota).toMatchObject({ value: "10 人" });
 });
 
 test("an admin's revoke checks windows once all is back, not on the way", async () => {
   const { id } = await program({ apply: field({ start: june(1), end: june(10) }) });
-  await editIds(await edit(id, { apply: { start: june(20), end: june(30) } }));
+  await editIds(await edit(id, { "apply:start": june(20), "apply:end": june(30) }));
   const [target] = await db
     .selectFrom("users")
     .select("id")
@@ -373,8 +387,11 @@ test("an admin's revoke checks windows once all is back, not on the way", async 
   const users = api.admin.users[":id"]["revoke-edits"];
   const res = await users.$post({ param: { id: String(target.id) } }, admin);
   expect(res.status).toBe(200);
-  const { fields } = await detail(id);
-  expect([fields.apply?.start?.value, fields.apply?.end?.value]).toEqual([june(1), june(10)]);
+  const fields = await fieldsOf(id);
+  expect(fields).toMatchObject({
+    "apply:start": { value: june(1) },
+    "apply:end": { value: june(10) },
+  });
 });
 
 test("an admin gives back someone's editing, whose reverted edits stay reverted", async () => {
@@ -407,7 +424,7 @@ test("an admin gives back someone's editing, whose reverted edits stay reverted"
   expect((await restore.$post({ param }, editor)).status).toBe(403);
   expect((await restore.$post({ param }, admin)).status).toBe(204);
   expect(await (await users.$get({}, admin)).json()).toEqual([]);
-  expect((await detail(id)).fields.quota).toMatchObject({ value: "20 人" });
+  expect((await fieldsOf(id)).quota).toMatchObject({ value: "20 人" });
   expect((await edit(id, { quota: "50 人" })).status).toBe(200);
   const audit = await db
     .selectFrom("audit_log")

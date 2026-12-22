@@ -5,7 +5,6 @@ import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
 import {
   project,
-  timeOf,
   windowName,
   type Current,
   type Decision,
@@ -15,7 +14,7 @@ import {
   type Version,
 } from "./project.ts";
 import type { Kind, Role, StoredValue } from "./schemas.ts";
-import { closesAt, deadlineOf, startOf } from "./time.ts";
+import { closesAt, deadlineOf, startOf, timeOf } from "./time.ts";
 
 // Programs as the database keeps them: what is known of each, and a copy of what project() makes of
 // it for everything that reads programs. Whoever adds to what is known, a version, an edit or a
@@ -244,7 +243,7 @@ export async function rebuild(trx: Transaction<DB>, id: number) {
   const same =
     isDeepStrictEqual([was.name, was.cohort, was.kind], [name, cohort, kind]) &&
     isDeepStrictEqual(valuesOf(was.fields), valuesOf(fields));
-  const time = (key: string) => timeOf(state.fields.get(key)?.value ?? null);
+  const time = (key: string) => timeOf(state.fields.get(key)?.value);
   const start = time("apply:start");
   const end = time("apply:end");
   const deadline = end ? deadlineOf(end) : null;

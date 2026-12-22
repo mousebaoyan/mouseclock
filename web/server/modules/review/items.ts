@@ -7,7 +7,8 @@ import { AppError } from "../../platform/errors.ts";
 import { unix } from "../../platform/http.ts";
 import { docsOf, extractionContext, mergeProgram } from "../ingest/extraction.ts";
 import type { ExtractedProgram } from "../ingest/schemas.ts";
-import { isColumn, type Current } from "../programs/project.ts";
+import { isColumn } from "../programs/fields.ts";
+import type { Current } from "../programs/project.ts";
 import {
   assertInOrder,
   deleteProgram,
