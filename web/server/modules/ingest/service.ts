@@ -412,7 +412,8 @@ export function awaitsExtraction(now: Date) {
 
 // Followers hear of what a source's round brought at once, when the round is over and everything
 // it brought is extracted (design §11.4). The source is locked first, so that of the round's end
-// and the last extraction, whichever comes later sees the other done.
+// and the last extraction, whichever comes later sees the other done. A lease that ran out is no
+// end: the round goes on, or the next one takes its place.
 export async function announceRound(trx: Transaction<DB>, sourceId: number, now: Date) {
   const { leased_until } = await trx
     .selectFrom("sources")
@@ -420,7 +421,7 @@ export async function announceRound(trx: Transaction<DB>, sourceId: number, now:
     .where("id", "=", sourceId)
     .forNoKeyUpdate()
     .executeTakeFirstOrThrow();
-  if (leased_until !== null && leased_until > now) return;
+  if (leased_until !== null) return;
   const waiting = await trx
     .selectFrom("snapshots as s")
     .innerJoin("notices as n", "n.id", "s.notice_id")

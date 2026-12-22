@@ -328,6 +328,10 @@ test("a source lists what each round found and what couldn't be fetched or extra
   // Extracted later that day, it failed no more.
   await extraction("2026-08-10T13:00:00", null);
   expect((await day(query)).items[0].extraction_failures).toEqual([]);
+  // Asked for again before the next day's round, it failed.
+  await extraction("2026-08-11T09:00:00", "模型调用失败");
+  const [next] = (await day({ ...query, date: "2026-08-11", status: "failed" })).items;
+  expect(next).toMatchObject({ runs: [], extraction_failures: [{ snapshot_id: camp }] });
 });
 
 test("only members see the dashboard", async () => {

@@ -189,6 +189,12 @@ test("a picture's file, still on its way, is waited for while the round goes on"
   };
   const id = await snapshot(await notice(sources[0], "甲"), "正文", true);
   expect(await waiting("2026-05-20T20:00:00+08:00")).toBeNull();
+  // The ones after it in the school wait too, not another school's.
+  at("2026-05-20T19:00:01+08:00");
+  const after = await snapshot(await notice(sources[1], "丙"), "正文");
+  const elsewhere = await snapshot(await notice(sources[2], "丁"), "正文");
+  expect(await take()).toMatchObject({ snapshot_id: elsewhere });
+  expect(await take()).toBeNull();
   const data = Buffer.from("PNG");
   await storeAttachmentFile(id, 0, data);
   const task = await waiting("2026-05-20T20:00:00+08:00");
@@ -199,6 +205,9 @@ test("a picture's file, still on its way, is waited for while the round goes on"
   );
   expect(Buffer.from(await file.arrayBuffer())).toEqual(data);
   if (task) await finish(task.id, { programs: [] });
+  const next = await taken();
+  expect(next.snapshot_id).toBe(after);
+  await finish(next.id, { programs: [] });
 
   // Cut short before it came: the round is over, and nothing brings it.
   const lost = await snapshot(await notice(sources[0], "乙"), "另一条", true);
@@ -257,6 +266,16 @@ test("a snapshot an admin has extracted again says what it says then", async () 
     .where("program_id", "=", programs[0].id)
     .execute();
   expect(versions).toEqual([{ number: 1, changes: ["quota"] }]);
+
+  // Asked for while it is under way, that one comes to nothing and it is taken again.
+  at("2026-05-20T19:20:00+08:00");
+  expect((await requeue(id)).status).toBe(204);
+  const old = await taken();
+  at("2026-05-20T19:21:00+08:00");
+  expect((await requeue(id)).status).toBe(204);
+  await finish(old.id, { programs: [program({ fields: { quota: field("1 人", "招收100人") } })] });
+  expect(await db.selectFrom("programs").select(["id", "fields"]).execute()).toEqual(programs);
+  expect(await take()).toMatchObject({ snapshot_id: id });
 
   await snapshot(noticeId, "正文改了");
   expect((await requeue(id)).status).toBe(409);

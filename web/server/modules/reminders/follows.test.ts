@@ -211,10 +211,18 @@ test("a round's news waits until all it brought is extracted, but for what faile
   const today = beijingDay(new Date(now * 1000));
   const add = (n: number, title: string) =>
     notice(source, `https://cs.example/${n}.htm`, title, 60, cs, 2027, today, false);
+  await round(source, now - 3600);
   const first = await add(1, "夏令营通知");
+  // A lease run out isn't the round's end.
+  await db
+    .updateTable("sources")
+    .set({ leased_until: new Date((now - 60) * 1000) })
+    .where("id", "=", source)
+    .execute();
+  await extract(first, "夏令营通知");
+  expect(await messages()).toEqual([]);
   const second = await add(2, "延期通知");
   const third = await add(3, "补充通知");
-  await extract(first, "夏令营通知");
   await round(source, now - 30);
   await extract(second, "延期通知");
   expect(await messages()).toEqual([]);

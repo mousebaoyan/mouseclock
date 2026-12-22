@@ -86,17 +86,20 @@ export async function crawlDay(query: {
     ) as last
     where error is not null
   `;
+  const extractionFailed = sql<boolean>`sources.id in (
+    select source_id from (${failedExtractions}) as failed
+  )`;
   const flags = {
     failing,
     stale,
     failed: sql<boolean>`(${roundThatDay(
       sql`(failure is not null or jsonb_array_length(notice_failures) > 0 or attachment_failure_count > 0)`,
-    )} or sources.id in (select source_id from (${failedExtractions}) as failed))`,
+    )} or ${extractionFailed})`,
     new: roundThatDay(sql`${newCount} > 0`),
   };
   const sortBy = {
     new: sql`(
-      select sum(${newCount}) from crawl_runs
+      select coalesce(sum(${newCount}), 0) from crawl_runs
       where source_id = sources.id and started_at >= ${start} and started_at < ${end}
     )`,
     usage: sql`(
@@ -110,14 +113,11 @@ export async function crawlDay(query: {
     .innerJoin("colleges", "colleges.id", "sources.college_id")
     .innerJoin("schools", "schools.id", "colleges.school_id")
     .where((eb) =>
-      eb.exists(
-        eb
-          .selectFrom("crawl_runs")
-          .select("crawl_runs.id")
-          .whereRef("crawl_runs.source_id", "=", "sources.id")
-          .where("crawl_runs.started_at", ">=", start)
-          .where("crawl_runs.started_at", "<", end),
-      ),
+      eb.or([
+        roundThatDay(sql`true`),
+        // Extraction goes on without a round, as when an admin asks for it again.
+        extractionFailed,
+      ]),
     );
   if (query.source_id !== undefined) crawled = crawled.where("sources.id", "=", query.source_id);
   if (query.q) crawled = crawled.where(sourceNamed(query.q));

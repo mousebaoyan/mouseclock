@@ -71,7 +71,7 @@ const CrawlDay = Page(
     usage: z
       .array(Tokens.extend({ purpose: z.enum(PURPOSES), model: z.string(), calls: Int }))
       .openapi({ description: "这一天按用途和模型的总用量" }),
-    crawled: Int.openapi({ description: "这一天抓过的来源数；这几个数都按搜索算，不管 status" }),
+    crawled: Int.openapi({ description: "这一天列出的来源数；这几个数都按搜索算，不管 status" }),
     failing: Int.openapi({ description: "标红的来源数" }),
     stale: Int.openapi({ description: "标黄的来源数" }),
     failed: Int.openapi({
