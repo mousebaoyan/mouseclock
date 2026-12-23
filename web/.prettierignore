@@ -1,3 +1,4 @@
 pnpm-lock.yaml
 db/types.ts
 openapi/
+test/mousepocket/contract.json

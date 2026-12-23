@@ -55,6 +55,8 @@ const document: Parameters<typeof api.getOpenAPI31Document>[0] = {
   security: [{ personalToken: [] }, {}],
 };
 
+export const describeApi = () => api.getOpenAPI31Document(document);
+
 api.doc31("/openapi.json", document);
 
 api.all("*", (c) => c.json({ error: { code: "not_found", message: "接口不存在" } }, 404));
@@ -79,7 +81,5 @@ export const app = new Hono<AppEnv>()
 // is there.
 app.all(
   "/mcp",
-  mcpRoute(api.getOpenAPI31Document(document), (request, visitor) =>
-    app.fetch(asVisitor(request, visitor)),
-  ),
+  mcpRoute(describeApi(), (request, visitor) => app.fetch(asVisitor(request, visitor))),
 );

@@ -1,0 +1,437 @@
+{
+  "absent": [
+    "GET /me/applications (Applications).applications[] (Application).program (Program).notice (NoticeRef).title isn't there",
+    "GET /me/applications (Applications).applications[] (Application).program (Program).notice (NoticeRef).removed isn't there",
+    "GET /me/subscriptions (Subscriptions).programs[] (Program).notice (NoticeRef).title isn't there",
+    "GET /me/subscriptions (Subscriptions).programs[] (Program).notice (NoticeRef).removed isn't there",
+    "GET /programs (ProgramTable).programs[] (Program).notice (NoticeRef).title isn't there",
+    "GET /programs (ProgramTable).programs[] (Program).notice (NoticeRef).removed isn't there",
+    "GET /programs/expected (ExpectedList).expected[] (Expected).published (TimeValue).date isn't there",
+    "GET /programs/expected (ExpectedList).expected[] (Expected).published (TimeValue).time isn't there",
+    "GET /programs/expected (ExpectedList).expected[] (Expected).published (TimeValue).mark isn't there",
+    "GET /programs/expected (ExpectedList).expected[] (Expected).deadline (TimeValue).date isn't there",
+    "GET /programs/expected (ExpectedList).expected[] (Expected).deadline (TimeValue).time isn't there",
+    "GET /programs/expected (ExpectedList).expected[] (Expected).deadline (TimeValue).mark isn't there",
+    "GET /programs/by-notice (ProgramTable).programs[] (Program).notice (NoticeRef).title isn't there",
+    "GET /programs/by-notice (ProgramTable).programs[] (Program).notice (NoticeRef).removed isn't there",
+    "GET /programs/{} (ProgramDetail).school (ProgramSchool).short_names isn't there",
+    "GET /programs/{} (ProgramDetail).college (ProgramCollege).directions isn't there",
+    "GET /programs/{} (ProgramDetail).college (ProgramCollege).tags isn't there"
+  ],
+  "calls": [
+    {
+      "call": "POST /auth/logout"
+    },
+    {
+      "call": "GET /me",
+      "answer": "ClockMe"
+    },
+    {
+      "call": "PUT /me/phone",
+      "body": {
+        "notifies": "boolean"
+      }
+    },
+    {
+      "call": "GET /me/email-settings",
+      "answer": "EmailSettings"
+    },
+    {
+      "call": "PATCH /me/email-settings",
+      "body": {
+        "deadline_soon?": "boolean",
+        "deadline_changed?": "boolean",
+        "college_news?": "boolean",
+        "inclusion_result?": "boolean",
+        "feedback_result?": "boolean"
+      }
+    },
+    {
+      "call": "GET /me/applications",
+      "answer": "Applications"
+    },
+    {
+      "call": "GET /me/subscriptions",
+      "answer": "Subscriptions"
+    },
+    {
+      "call": "GET /me/follows",
+      "query": {
+        "cohort": "integer"
+      },
+      "answer": "Follows"
+    },
+    {
+      "call": "GET /messages",
+      "answer": "ClockMessages"
+    },
+    {
+      "call": "POST /messages/seen",
+      "body": {
+        "ids": [
+          "integer"
+        ]
+      }
+    },
+    {
+      "call": "POST /messages/seen",
+      "body": {
+        "up_to": "integer"
+      }
+    },
+    {
+      "call": "POST /messages/shown",
+      "body": {
+        "ids": [
+          "integer"
+        ]
+      }
+    },
+    {
+      "call": "GET /colleges",
+      "answer": "SchoolList"
+    },
+    {
+      "call": "GET /colleges/{}",
+      "answer": "CollegePage"
+    },
+    {
+      "call": "PUT /colleges/{}/follow"
+    },
+    {
+      "call": "DELETE /colleges/{}/follow"
+    },
+    {
+      "call": "GET /programs",
+      "query": {
+        "cohort": "integer"
+      },
+      "answer": "ProgramTable"
+    },
+    {
+      "call": "GET /programs/expected",
+      "query": {
+        "cohort": "integer",
+        "school?": "integer"
+      },
+      "answer": "ExpectedList"
+    },
+    {
+      "call": "GET /programs/by-notice",
+      "query": {
+        "url": "string"
+      },
+      "answer": "ProgramTable"
+    },
+    {
+      "call": "GET /programs/{}",
+      "answer": "ProgramDetail"
+    },
+    {
+      "call": "GET /programs/{}/versions",
+      "answer": "ProgramVersions"
+    },
+    {
+      "call": "PUT /programs/{}/application",
+      "body": {
+        "stage": "want|applied|submitted|admitted|excellent|failed|gave_up",
+        "note": "string"
+      }
+    },
+    {
+      "call": "DELETE /programs/{}/application"
+    },
+    {
+      "call": "PUT /programs/{}/subscription"
+    },
+    {
+      "call": "DELETE /programs/{}/subscription"
+    },
+    {
+      "call": "GET /snapshots/{}/attachments/{}"
+    }
+  ],
+  "types": {
+    "Application": {
+      "program": "Program",
+      "stage": "string",
+      "note?": "string",
+      "updated_at?": "integer"
+    },
+    "Applications": {
+      "applications": [
+        "Application"
+      ]
+    },
+    "Apply": {
+      "start?": "TimeValue",
+      "end?": "TimeValue",
+      "rolling?": "boolean"
+    },
+    "Attachment": {
+      "position": "integer",
+      "name": "string",
+      "content_type?": "string",
+      "size?": "integer"
+    },
+    "ClockCan": {
+      "edit?": "boolean",
+      "admin?": "boolean"
+    },
+    "ClockMe": {
+      "id": "integer",
+      "display_name": "string",
+      "frozen?": "boolean",
+      "can?": "ClockCan"
+    },
+    "ClockMessage": {
+      "id": "integer",
+      "kind": "string",
+      "title": "string",
+      "body?": "string",
+      "link": "string",
+      "programs?": [
+        "integer"
+      ],
+      "created_at": "integer",
+      "seen": "boolean"
+    },
+    "ClockMessages": {
+      "items": [
+        "ClockMessage"
+      ],
+      "total": "integer"
+    },
+    "College": {
+      "id": "integer",
+      "name": "string",
+      "kind?": "string",
+      "region?": "string",
+      "directions?": [
+        "string"
+      ],
+      "tags?": [
+        "CollegeTagCount"
+      ]
+    },
+    "CollegeCohort": {
+      "cohort": "integer",
+      "programs": [
+        "CollegeProgram"
+      ]
+    },
+    "CollegePage": {
+      "id": "integer",
+      "name": "string",
+      "followers?": "integer",
+      "programs?": [
+        "CollegeCohort"
+      ]
+    },
+    "CollegeProgram": {
+      "id": "integer",
+      "kind": "string",
+      "name": "string",
+      "apply?": "Apply",
+      "apply_start?": "integer",
+      "apply_deadline?": "integer",
+      "closes_at": "integer"
+    },
+    "CollegeTagCount": {
+      "name": "string",
+      "color": "string",
+      "count": "integer"
+    },
+    "EmailKind": {
+      "kind": "string",
+      "label": "string",
+      "enabled": "boolean"
+    },
+    "EmailSettings": {
+      "kinds": [
+        "EmailKind"
+      ]
+    },
+    "Evidence": {
+      "quote": "string"
+    },
+    "Expected": {
+      "college": "ExpectedCollege",
+      "kind": "string",
+      "published": "TimeValue",
+      "deadline?": "TimeValue",
+      "previous": "ExpectedPrevious"
+    },
+    "ExpectedCollege": {
+      "id": "integer",
+      "name": "string",
+      "school": "ExpectedSchool"
+    },
+    "ExpectedList": {
+      "expected": [
+        "Expected"
+      ]
+    },
+    "ExpectedPrevious": {
+      "id": "integer",
+      "published_on": "string",
+      "deadline?": "TimeValue"
+    },
+    "ExpectedSchool": {
+      "name": "string",
+      "logo?": "string"
+    },
+    "FieldVersion": {
+      "number": "integer",
+      "snapshot_id": "integer"
+    },
+    "Follow": {
+      "college": "FollowCollege",
+      "school": "FollowSchool",
+      "latest_notice?": "string",
+      "crawled?": "boolean"
+    },
+    "FollowCollege": {
+      "id": "integer",
+      "name": "string"
+    },
+    "FollowSchool": {
+      "id": "integer",
+      "name": "string",
+      "logo?": "string"
+    },
+    "Follows": {
+      "follows": [
+        "Follow"
+      ]
+    },
+    "NoticeRef": {
+      "url": "string",
+      "title?": "string",
+      "published_on?": "string",
+      "removed?": "boolean"
+    },
+    "Program": {
+      "id": "integer",
+      "school": "ProgramSchool",
+      "college": "ProgramCollege",
+      "kind": "string",
+      "name": "string",
+      "apply?": "Apply",
+      "apply_start?": "integer",
+      "apply_deadline?": "integer",
+      "closes_at": "integer",
+      "subscribers?": "integer",
+      "disputed?": "boolean",
+      "notice": "NoticeRef"
+    },
+    "ProgramCollege": {
+      "id": "integer",
+      "name": "string",
+      "region?": "string",
+      "directions?": [
+        "string"
+      ],
+      "tags?": [
+        "string"
+      ]
+    },
+    "ProgramDetail": {
+      "id": "integer",
+      "school": "ProgramSchool",
+      "college": "ProgramCollege",
+      "cohort": "integer",
+      "kind": "string",
+      "name": "string",
+      "apply_start?": "integer",
+      "apply_deadline?": "integer",
+      "closes_at": "integer",
+      "subscribers?": "integer",
+      "disputed?": "boolean",
+      "notice": "NoticeRef",
+      "fields?": [
+        "ProgramField"
+      ]
+    },
+    "ProgramField": {
+      "field": "string",
+      "label": "string",
+      "value": "any",
+      "evidence?": [
+        "Evidence"
+      ],
+      "version?": "FieldVersion"
+    },
+    "ProgramSchool": {
+      "name": "string",
+      "short_names?": [
+        "string"
+      ],
+      "tier?": "string",
+      "logo?": "string"
+    },
+    "ProgramTable": {
+      "programs": [
+        "Program"
+      ]
+    },
+    "ProgramVersion": {
+      "number": "integer",
+      "role": "string",
+      "changes?": [
+        "string"
+      ],
+      "replaced?": [
+        "Replaced"
+      ],
+      "notice": "NoticeRef",
+      "snapshot": "SnapshotRef",
+      "attachments?": [
+        "Attachment"
+      ]
+    },
+    "ProgramVersions": {
+      "versions": [
+        "ProgramVersion"
+      ]
+    },
+    "Replaced": {
+      "field": "string",
+      "before": "any",
+      "after": "any"
+    },
+    "School": {
+      "id": "integer",
+      "name": "string",
+      "short_names?": [
+        "string"
+      ],
+      "tier?": "string",
+      "logo?": "string",
+      "colleges?": [
+        "College"
+      ]
+    },
+    "SchoolList": {
+      "schools": [
+        "School"
+      ]
+    },
+    "SnapshotRef": {
+      "id": "integer"
+    },
+    "Subscriptions": {
+      "limit": "integer",
+      "programs": [
+        "Program"
+      ]
+    },
+    "TimeValue": {
+      "date?": "string",
+      "time?": "string",
+      "mark?": "string",
+      "month?": "string",
+      "part?": "string"
+    }
+  }
+}
