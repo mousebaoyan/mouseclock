@@ -21,9 +21,10 @@ import { buttonVariants } from "~/components/ui/button";
 import { MAIN_SITE } from "../server/platform/site.ts";
 import "./app.css";
 
-// Runs before first paint so the page never flashes the wrong theme. Same key as mousehole and
-// the main site. Storage can be refused, as with blocked site data; the system's choice holds then.
-const themeScript = `let t;try{t=localStorage.getItem("theme")}catch{}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")`;
+// Runs before first paint so the page never flashes the wrong theme, or in the phone app the site's
+// own bars (design §11.6). Same key as mousehole and the main site. Storage can be refused, as with
+// blocked site data; the system's choice holds then.
+const themeScript = `if(/\\bMousepocket\\//.test(navigator.userAgent))document.documentElement.dataset.app="";let t;try{t=localStorage.getItem("theme")}catch{}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")`;
 
 type Me = InferResponseType<ReturnType<typeof createApi>["me"]["$get"], 200>;
 
@@ -53,7 +54,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   // Missing when the page failed before the root loader ran.
   const me = useRouteLoaderData<typeof loader>("root")?.me ?? null;
   return (
-    // themeScript sets data-theme before hydration; this only silences that one attribute.
+    // themeScript sets data-theme and data-app before hydration; this only silences those.
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />

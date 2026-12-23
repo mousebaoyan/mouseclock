@@ -79,7 +79,7 @@ export function SiteHeader({ me }: { me: Me | null }) {
   const leftAt = useLeftAt(error != null);
   return (
     <>
-      <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-md">
+      <header className="site-header sticky top-0 z-40 bg-background/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
           <div className="flex items-center gap-1 justify-self-start">
             <NavDrawer pages={pages} leftAt={leftAt} />
@@ -378,7 +378,7 @@ function BottomBar({
   return (
     <nav
       aria-label="主导航"
-      className="fixed inset-x-0 bottom-0 z-40 flex h-16 border-t bg-card lg:hidden"
+      className="bottom-bar fixed inset-x-0 bottom-0 z-40 flex h-16 border-t bg-card lg:hidden"
     >
       {pages.first.map((page) => (
         <NavLink key={page.to} to={leftAt(page.to)} end={page.to === "/"} className={BAR_ITEM}>

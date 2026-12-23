@@ -334,7 +334,12 @@ async function closeFeedback(
     .where("feedback.id", "in", ids)
     // Withdrawn or decided meanwhile, it stays so.
     .where("feedback.status", "=", "pending")
-    .returning(["feedback.user_id", sql<FeedbackKind>`feedback.kind`.as("kind"), "programs.name"])
+    .returning([
+      "feedback.user_id",
+      sql<FeedbackKind>`feedback.kind`.as("kind"),
+      "programs.id as program_id",
+      "programs.name",
+    ])
     .execute();
   await sendMessages(
     trx,
@@ -344,6 +349,7 @@ async function closeFeedback(
       title: `你对「${f.name}」的${RESULTS[f.kind].noun}${RESULTS[f.kind][status]}`,
       body: note ?? "",
       link: "/me/feedback",
+      programs: [f.program_id],
     })),
   );
 }

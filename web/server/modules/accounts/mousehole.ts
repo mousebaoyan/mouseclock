@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { env } from "../../platform/env.ts";
 
-// Everything said to mousehole: its OAuth and /me, as mousehole's api.md §8.3 lays out.
+// Everything said to mousehole: its OAuth, /me and /sites/news, as mousehole's api.md §8.3 lays out.
 
 const REDIRECT_URI = `${env.PUBLIC_URL}/login/callback`;
 const TIMEOUT_MS = 10_000;
@@ -85,4 +85,19 @@ export async function fetchProfile(token: string) {
   });
   if (res.status === 401) return null;
   return answer(res, Profile);
+}
+
+// These people have messages here, which mousehole tells their phones (design §11.6).
+export async function tellNews(mouseholeIds: number[]) {
+  const secret = `${env.MOUSEHOLE_CLIENT_ID}:${env.MOUSEHOLE_CLIENT_SECRET}`;
+  const res = await fetch(`${env.MOUSEHOLE_URL}/api/v1/sites/news`, {
+    method: "POST",
+    headers: {
+      authorization: `Basic ${Buffer.from(secret).toString("base64")}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ user_ids: mouseholeIds }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) throw new MouseholeError(`http_${res.status}`);
 }

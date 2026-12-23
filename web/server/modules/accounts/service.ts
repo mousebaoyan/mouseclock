@@ -12,6 +12,7 @@ import { fetchProfile, MouseholeError, type Profile } from "./mousehole.ts";
 export const SESSION_TTL_MS = 90 * 24 * 3600_000;
 // Sliding renewal rewrites the session row at most this often.
 const RENEW_AFTER_MS = 3600_000;
+const PHONE_SILENT_MS = 3 * 24 * 3600_000;
 // Design §6.1: what changes on mousehole shows here within the hour.
 const REFRESH_AFTER_MS = 3600_000;
 
@@ -217,6 +218,25 @@ export async function resolveApiToken(token: string) {
       .execute();
   }
   return { id: row.id, scope: row.scope, viewer: toViewer(row) };
+}
+
+// Whether the phone this session is on shows notifications (design §11.6).
+export async function setNotifies(sessionId: number, notifies: boolean) {
+  await db.updateTable("sessions").set({ notifies }).where("id", "=", sessionId).execute();
+}
+
+// Those of them whose phones show notifications, and have been heard from lately: an app taken off
+// a phone can't say so.
+export async function onPhones(trx: Transaction<DB>, userIds: number[]) {
+  const rows = await trx
+    .selectFrom("sessions")
+    .select("user_id")
+    .distinct()
+    .where("user_id", "in", userIds)
+    .where("notifies", "=", true)
+    .where("last_seen_at", ">", new Date(Date.now() - PHONE_SILENT_MS))
+    .execute();
+  return new Set(rows.map((row) => row.user_id));
 }
 
 export async function endSession(sessionId: number) {

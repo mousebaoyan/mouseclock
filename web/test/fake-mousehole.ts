@@ -3,9 +3,9 @@ import { Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 
-// Mousehole's OAuth and /me as its api.md §8.3 describes them, so logging in needs neither the
-// real site nor a real account. Tests send fetch here (test/setup.ts); the dev server answers
-// with it when MOUSEHOLE_URL points into itself (vite.config.ts).
+// Mousehole's OAuth, /me and /sites/news as its api.md §8.3 describes them, so logging in needs
+// neither the real site nor a real account. Tests send fetch here (test/setup.ts); the dev server
+// answers with it when MOUSEHOLE_URL points into itself (vite.config.ts).
 
 export type FakeUser = {
   id: number;
@@ -44,6 +44,9 @@ export const fakeUsers: FakeUser[] = [
 
 // Their tokens answer 401, as for someone banned or who took the access back.
 export const revoked = new Set<number>();
+
+// Whose phones it was asked to tell of messages here.
+export const told: number[][] = [];
 
 // Who is logged in to this mousehole.
 const COOKIE = "fake_mousehole_user";
@@ -115,6 +118,14 @@ export function fakeMousehole(config: {
         token_type: "Bearer",
         scope: "profile",
       });
+    })
+    .post("/api/v1/sites/news", async (c) => {
+      const secret = btoa(`${config.clientId}:${config.clientSecret}`);
+      if (c.req.header("authorization") !== `Basic ${secret}`) {
+        return c.json({ error: { code: "invalid_client", message: "密钥不对" } }, 401);
+      }
+      told.push((await c.req.json<{ user_ids: number[] }>()).user_ids);
+      return c.body(null, 204);
     })
     .get("/api/v1/me", (c) => {
       const id = Number(c.req.header("authorization")?.match(/^Bearer fake-(\d+)$/)?.[1]);

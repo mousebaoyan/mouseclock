@@ -189,6 +189,9 @@ test("followers hear once of a round's new notices, by college, not of those rea
     `/programs/${program.id}`,
   ];
   expect(await messages()).toEqual([one]);
+  expect(await db.selectFrom("messages").select("programs").execute()).toEqual([
+    { programs: [program.id] },
+  ]);
 
   // Two in a round: one message, to the college; the last round sent again tells of nothing.
   await notice(source, "https://cs.example/2.htm", "补充通知", 50);

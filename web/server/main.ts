@@ -6,6 +6,7 @@ import { app } from "./app.ts";
 import { clearExpiredSessions, refreshUsers } from "./modules/accounts/service.ts";
 import { rebuildAll } from "./modules/programs/record.ts";
 import { sendEmails } from "./modules/reminders/email.ts";
+import { tellPhones } from "./modules/reminders/messages.ts";
 import { sendDeadlineMessages } from "./modules/reminders/subscriptions.ts";
 import { compressResponses } from "./platform/compress.ts";
 import type { AppEnv } from "./platform/http.ts";
@@ -20,6 +21,7 @@ rebuildAll().catch((error: unknown) => log("error", "Working programs out failed
 every(10 * 60_000, "Refreshing users from mousehole", refreshUsers);
 every(24 * 3600_000, "Clearing expired sessions", clearExpiredSessions);
 every(60_000, "Sending deadline messages", sendDeadlineMessages);
+every(60_000, "Telling mousehole of messages", tellPhones);
 every(60_000, "Sending emails", sendEmails);
 
 // Built files carry a hash of their content in their names, so a browser keeps them without asking

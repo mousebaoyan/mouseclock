@@ -127,6 +127,14 @@
   --tag-gray: #a0a9b8;
 }
 
+/* In the phone app, which has bars of its own around the page (design §11.6). */
+[data-app] :is(.site-header, .bottom-bar) {
+  display: none;
+}
+[data-app] body {
+  padding-bottom: 0;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/40;
