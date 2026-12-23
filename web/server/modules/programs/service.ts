@@ -194,6 +194,8 @@ export async function programsFrom(address: string) {
     .innerJoin("program_versions as v", "v.snapshot_id", "sn.id")
     .select("v.program_id")
     .distinct()
+    // Cheap, so only the few with the same path are compared closely.
+    .where(sql`strpos(n.url, ${address.replace(/^https?:\/\/|[?#].*$/g, "")})`, ">", 0)
     .where(bareAddress(sql.ref("n.url")), "=", bareAddress(sql.val(address)))
     .execute();
   return inDeadlineOrder(await programCards(rows.map((row) => row.program_id)), (p) => p);
