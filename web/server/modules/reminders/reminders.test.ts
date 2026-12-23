@@ -128,6 +128,12 @@ test("messages reach members but not frozen accounts, and seeing them covers wha
   expect(seen.status).toBe(204);
   expect(await unseen("鼠鼠")).toBe(1);
   expect((await messagesOf("鼠鼠")).map((m) => m.seen)).toEqual([false, true]);
+
+  // Or some alone, leaving the older one unseen.
+  await send("deadline_changed", "鼠鼠");
+  const [last] = await messagesOf("鼠鼠");
+  await v1.messages.seen.$post({ json: { ids: [last.id] } }, person("鼠鼠").as);
+  expect((await messagesOf("鼠鼠")).map((m) => m.seen)).toEqual([true, false, true]);
 });
 
 test("an email goes by the owner's rule until the member sets their own, and never takes it away", async () => {

@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import { db } from "../../platform/db.ts";
-import type { Kind, TimeValue } from "./schemas.ts";
+import type { z } from "zod";
+import type { ExpectedQuery, Kind, TimeValue } from "./schemas.ts";
 import { logoOf } from "../schools/service.ts";
 import { beijingDay, deadlineDay } from "./time.ts";
 
@@ -24,9 +25,13 @@ function deadlineAYearOn(value: TimeValue): Third {
 }
 
 // The programs of `cohort` not out yet (design §9.5), each from the earliest call of the cohort
-// before for its college and kind: a college's all, or else the earliest from a week before `now`
-// on. Colleges no source is crawled for are left out, as what they put out next would never show.
-export async function expectedNotices(cohort: number, college: number | undefined, now: Date) {
+// before for its college and kind: a college's or a school's all, or else the earliest from a week
+// before `now` on. Colleges no source is crawled for are left out, as what they put out next would
+// never show.
+export async function expectedNotices(
+  { cohort, college, school }: z.infer<typeof ExpectedQuery>,
+  now: Date,
+) {
   let previous = db
     .selectFrom("programs as p")
     .innerJoin("program_versions as v", "v.program_id", "p.id")
@@ -86,7 +91,8 @@ export async function expectedNotices(cohort: number, college: number | undefine
     ])
     .orderBy("e.published_on")
     .orderBy("e.id");
-  if (college === undefined) {
+  if (school !== undefined) query = query.where("s.id", "=", school);
+  if (college === undefined && school === undefined) {
     const from = beijingDay(new Date(now.getTime() - UPCOMING_FROM_DAYS * 86_400_000));
     query = query
       .where("e.published_on", ">=", sql<string>`(${from}::date - interval '1 year')::date`)

@@ -73,6 +73,9 @@ test("the order notices are read in doesn't matter, the day they came out does",
     });
     expect(state.changes.get(list.id)).toEqual(["benefits"]);
     expect(state.changes.get(late.id)).toEqual(["quota"]);
+    // Of its changes, only what an earlier notice said otherwise.
+    expect(state.replaced.get(list.id)).toEqual([]);
+    expect(state.replaced.get(late.id)).toEqual([{ field: "quota", before: "10", after: "20" }]);
   }
   // What another notice says stands before a list's, however late or doubtful.
   const doubted = version("2026-06-21", { quota: "50" }, DOUBTED);

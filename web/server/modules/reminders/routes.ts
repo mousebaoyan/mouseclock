@@ -13,6 +13,7 @@ import {
 } from "../../platform/http.ts";
 import { TableProgram } from "../programs/schemas.ts";
 import {
+  dropShown,
   emailRules,
   emailSettings,
   saveEmailRules,
@@ -34,10 +35,14 @@ const Message = z
     title: z.string(),
     body: z.string(),
     link: z.string().openapi({ description: "站内的路径，比如 /programs/12" }),
+    programs: z.array(Int).openapi({ description: "说的是哪几个项目" }),
     created_at: UnixSeconds,
     seen: z.boolean().openapi({ description: "这次打开之前看过没有；没看过的标「新」" }),
   })
   .openapi("Message");
+
+// Some messages by themselves.
+const Some = z.strictObject({ ids: z.array(Int).min(1).max(100) });
 
 const EmailSettings = z
   .object({
@@ -94,9 +99,12 @@ export const remindersRoutes = createRouter()
       path: "/messages/seen",
       summary: "标成看过了",
       description:
-        "这一条和更早的标成看过了。消息页打开后，用页上最新的那条调，之后才到的不受影响。",
+        "up_to：这一条和更早的标成看过了。消息页打开后，用页上最新的那条调，之后才到的不受影响。ids：只标这几条，鼠兜点开一条标一条用。",
       request: {
-        body: { required: true, content: json(z.strictObject({ up_to: Int })) },
+        body: {
+          required: true,
+          content: json(z.union([z.strictObject({ up_to: Int }), Some])),
+        },
       },
       responses: {
         204: { description: "已标记" },
@@ -106,7 +114,27 @@ export const remindersRoutes = createRouter()
     }),
     async (c) => {
       const { id } = authorize(c, "read");
-      await markSeen(id, c.req.valid("json").up_to);
+      await markSeen(id, c.req.valid("json"));
+      return c.body(null, 204);
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "post",
+      path: "/messages/shown",
+      summary: "手机上已经弹出了通知",
+      description:
+        "鼠兜用（总体设计 §11.6）。ids 是弹出的这几条，还在等手机的邮件不再发。不标成看过。",
+      request: { body: { required: true, content: json(Some) } },
+      responses: {
+        204: { description: "已记下" },
+        400: errorResponse("请求格式有误"),
+        ...signedIn,
+      },
+    }),
+    async (c) => {
+      const { id } = authorize(c, "read");
+      await dropShown(id, c.req.valid("json").ids);
       return c.body(null, 204);
     },
   )

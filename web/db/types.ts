@@ -242,8 +242,10 @@ export interface Messages {
   id: Generated<number>;
   kind: string;
   link: string;
+  programs: Generated<number[]>;
   seen_at: Timestamp | null;
   title: string;
+  told: Generated<boolean>;
   user_id: number;
 }
 
@@ -302,6 +304,7 @@ export interface ProgramVersions {
   name: string;
   number: number;
   program_id: number;
+  replaced: Generated<Json>;
   role: string;
   snapshot_id: number;
 }
@@ -341,6 +344,7 @@ export interface Sessions {
   id: Generated<number>;
   ip: string | null;
   last_seen_at: Generated<Timestamp>;
+  notifies: Generated<boolean>;
   token_hash: Buffer;
   user_agent: Generated<string>;
   user_id: number;

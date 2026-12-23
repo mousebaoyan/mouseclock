@@ -200,7 +200,12 @@ export const ProgramFilterQuery = ProgramTableQuery.extend({
 export type ProgramFilters = z.infer<typeof ProgramFilterQuery>;
 
 export const ExpectedQuery = ProgramTableQuery.extend({
-  college: param(Int).optional().openapi({ description: "学院；不带是接下来最早的 10 个" }),
+  college: param(Int).optional().openapi({ description: "只要这个学院的" }),
+  school: param(Int).optional().openapi({ description: "只要这所学校的" }),
+});
+
+export const NoticeQuery = z.object({
+  url: z.string().trim().min(1).max(2000).openapi({ description: "通知的网址" }),
 });
 
 // 预计什么时候发通知 (design §9.5): a program of the cohort not out yet, a year on from the
@@ -401,6 +406,11 @@ export const ProgramVersions = z
         changes: z.array(z.string()).openapi({
           description: "改了的字段的键：分部分的字段一部分一个，比如 apply:end、dates:初试",
         }),
+        replaced: z
+          .array(z.object({ field: z.string(), before: StoredValue, after: StoredValue }))
+          .openapi({
+            description: "其中以前的通知写过别的值的：改前和改后，不看人改的",
+          }),
         notice: Notice,
         snapshot: z.object({ id: Int, fetched_at: UnixSeconds }),
         attachments: z.array(Attachment),

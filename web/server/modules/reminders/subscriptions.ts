@@ -250,6 +250,7 @@ async function tellChanges(trx: Transaction<DB>, now: Date) {
       title: `${row.program}报名截止变了`,
       body: `${after}，${before}；${by}${due && row.rolling ? "；额满即止，尽早报名" : ""}${row.disputed ? DISPUTED : ""}`,
       link: `/programs/${row.program_id}`,
+      programs: [row.program_id],
     });
   }
   await markReminded(trx, reminded, await sendMessages(trx, "deadline_changed", messages));
@@ -299,6 +300,7 @@ async function remind(
       title: `${s.program}快截止了`,
       body: `${formatTime(s.deadline, beijingYear(now))} 截止，${left(s.deadline, now)}${s.rolling ? "，额满即止，尽早报名" : ""}${s.disputed ? DISPUTED : ""}`,
       link: `/programs/${s.program_id}`,
+      programs: [s.program_id],
       links: [
         { label: "通知原文", url: s.notice_url },
         ...(s.apply_url ? [{ label: "报名入口", url: s.apply_url }] : []),

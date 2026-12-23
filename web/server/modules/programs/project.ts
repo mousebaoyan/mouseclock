@@ -62,6 +62,9 @@ export type Question = {
   key: string | null;
 };
 
+// A version's value for a field where an earlier notice said another.
+export type Replaced = { field: string; before: StoredValue; after: StoredValue };
+
 // What starts a window after it ends: a version's value, held back for it, or, with no version,
 // both ends as people set them.
 export type Reversed = { version_id: number | null; key: string };
@@ -142,6 +145,7 @@ export function project(facts: Facts) {
 
   const fields = new Map<string, Current>();
   const changes = new Map(versions.map((version): [number, string[]] => [version.id, []]));
+  const replaced = new Map(versions.map((version): [number, Replaced[]] => [version.id, []]));
   const questions: Question[] = [];
   for (const key of inFieldOrder(new Set([...claims.keys(), ...pins.keys()]), (field) => field)) {
     const pin = pins.get(key);
@@ -157,6 +161,9 @@ export function project(facts: Facts) {
       if (doubt !== null || repeats) continue;
       if (!(pin && pin.at < version.at) && !isDeepStrictEqual(value, before)) {
         changes.get(version.id)?.push(key);
+        if (before !== undefined) {
+          replaced.get(version.id)?.push({ field: key, before, after: value });
+        }
       }
       before = value;
     }
@@ -197,6 +204,7 @@ export function project(facts: Facts) {
     ),
     fields,
     changes,
+    replaced,
     questions,
     pins,
     edits,

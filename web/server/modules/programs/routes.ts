@@ -21,6 +21,7 @@ import {
   ExpectedNotice,
   ExpectedQuery,
   ExportQuery,
+  NoticeQuery,
   ProgramDetail,
   ProgramExport,
   ProgramFilterQuery,
@@ -38,6 +39,7 @@ import {
   getSnapshot,
   listPrograms,
   listVersions,
+  programsFrom,
   tableVersion,
 } from "./service.ts";
 import { getCollegePage } from "./college-page.ts";
@@ -94,19 +96,35 @@ export const programsRoutes = createRouter()
       path: "/programs/expected",
       summary: "预计什么时候发通知",
       description:
-        "这一届还没发通知的，照上一届最早那份报名通知的时间各推一年，只到旬（总体设计 §9.5），按预计的时间排。带 college 是这个学院的全部；不带是接下来最早的 10 个，从一周前算起。",
+        "这一届还没发通知的，照上一届最早那份报名通知的时间各推一年，只到旬（总体设计 §9.5），按预计的时间排。带 college 或 school 是这个学院或这所学校的全部；都不带是接下来最早的 10 个，从一周前算起。",
       request: { query: ExpectedQuery },
       responses: {
         200: {
           description: "预计的项目",
           content: json(z.object({ expected: z.array(ExpectedNotice) })),
         },
-        400: errorResponse("届或学院的格式有误"),
+        400: errorResponse("届、学院或学校的格式有误"),
       },
     }),
     async (c) => {
-      const { cohort, college } = c.req.valid("query");
-      return c.json({ expected: await expectedNotices(cohort, college, new Date()) }, 200);
+      return c.json({ expected: await expectedNotices(c.req.valid("query"), new Date()) }, 200);
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "get",
+      path: "/programs/by-notice",
+      summary: "一条通知里的项目",
+      description:
+        "按通知的网址找，不分 http 和 https，不看 # 后面的。报名、补充、延期和名单都算；没收录这条通知的是空的。",
+      request: { query: NoticeQuery },
+      responses: {
+        200: { description: "项目，还没截止的在前", content: json(ProgramTable) },
+        400: errorResponse("没有给网址"),
+      },
+    }),
+    async (c) => {
+      return c.json({ programs: await programsFrom(c.req.valid("query").url) }, 200);
     },
   )
   .openapi(

@@ -8,6 +8,7 @@ import { env } from "../../platform/env.ts";
 import { log } from "../../platform/log.ts";
 import { SITE_NAME } from "../../platform/site.ts";
 import { recordAudit } from "../../platform/audit.ts";
+import { onPhones } from "../accounts/service.ts";
 import { isKind, KINDS, MESSAGE_KINDS, type EmailRule, type MessageKind } from "./kinds.ts";
 import { deliver } from "./mailer.ts";
 import type { Message } from "./messages.ts";
@@ -133,6 +134,9 @@ async function wantsEmail(userId: number, kind: string) {
 
 type Written = Message & { id: number };
 
+// How long an email waits for a phone to say it has shown the message (design §11.6).
+const PHONE_MINUTES = 10;
+
 // Emails for messages just written, to those who take this kind by email. Whether each still goes
 // is asked again when it is sent.
 export async function queueEmails(trx: Transaction<DB>, kind: MessageKind, messages: Written[]) {
@@ -154,8 +158,13 @@ export async function queueEmails(trx: Transaction<DB>, kind: MessageKind, messa
   );
   const going = messages.filter((m) => emailOn(rule, mine.get(m.user_id)));
   if (going.length === 0) return;
-  // Both from the process's clock, which the day after which an email is dropped is counted on.
+  // All from the process's clock, which the day after which an email is dropped is counted on.
   const now = new Date();
+  const phones = await onPhones(
+    trx,
+    going.map((m) => m.user_id),
+  );
+  const afterPhones = new Date(now.getTime() + PHONE_MINUTES * 60_000);
   await trx
     .insertInto("emails")
     .values(
@@ -167,10 +176,25 @@ export async function queueEmails(trx: Transaction<DB>, kind: MessageKind, messa
           body: plainText(kind, m),
           html: await page(kind, m),
           created_at: now,
-          next_at: now,
+          next_at: phones.has(m.user_id) ? afterPhones : now,
         })),
       ),
     )
+    .execute();
+}
+
+// A phone has shown the member these messages: the emails still waiting for it don't go.
+export async function dropShown(userId: number, messageIds: number[]) {
+  const now = new Date();
+  await db
+    .updateTable("emails")
+    .set({ dropped_at: now })
+    .where("user_id", "=", userId)
+    .where("message_id", "in", messageIds)
+    .where("attempts", "=", 0)
+    .where("next_at", ">", now)
+    .where("sent_at", "is", null)
+    .where("dropped_at", "is", null)
     .execute();
 }
 

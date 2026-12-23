@@ -17,7 +17,7 @@
 | 表 | 模块 | 说明 |
 | --- | --- | --- |
 | `users` | `accounts` | 鼠洞账号的副本（[总体设计 §6.1](design.md#61-登录)），登录时和每小时用 `mousehole_token` 刷新。`frozen` 按访客算；`muted` 为真、`muted_until` 为空是永久禁言；`qq` 只用来发邮件；`edit_revoked_at` 有值是管理员收回了在鼠钟的修改权限；`token_refused_at` 有值是刷新时鼠洞不认令牌了（封禁或收回了授权），不再收消息和邮件，也不再刷新，重新登录后清空 |
-| `sessions` | `accounts` | 网页会话，只存令牌的 SHA-256 |
+| `sessions` | `accounts` | 网页会话，只存令牌的 SHA-256；`notifies` 是这台手机弹通知（鼠兜，[总体设计 §11.6](design.md#116-鼠兜安卓-app)） |
 
 ## 学校与来源
 
@@ -46,7 +46,7 @@
 | 表 | 模块 | 说明 |
 | --- | --- | --- |
 | `programs` | `programs` | 一次招生活动（[总体设计 §9.1](design.md#91-学校学院和项目)）。名称、届、类型、`fields`、几个时刻都是从版本、修改和审核的决定算出来的（[§8.4](design.md#84-归并与版本)），存在这里供查询，只由 `programs/record.ts` 的 `rebuild` 写，每算一次 `revision` 加一。`fields` 是各字段现在的值，键 → `{value, version_id}` 或 `{value, edit_id}`：来自哪个版本，或者是哪次修改设的；没有的和人清空了的不列。键是 [§8.2](design.md#82-抽取) 里的字段名；报名时间、活动时间和其他时间一部分一个键：`apply:start`、`apply:end`、`apply:rolling`，`event:start`、`event:end`、`event:mode`、`event:place`，其他时间是 `dates:` 加名称，这样后来的通知只换它写了的部分。值是抽取给的，分部分的是那一部分的值。`apply_start`、`apply_deadline` 是报名时间换算出的时刻，排序、筛选和提醒用；`closes_at` 是报名结束的时刻，算状态用，没写截止的看活动时间和届（§9.1）；`verified_by`、`verified_at` 是已核对，值变了就清掉；`merged_into` 是并进了哪个项目，它的链接跳到那里，之前并进它的也改成指向那里 |
-| `program_versions` | `programs` | 项目的版本：一条通知涉及几个项目，就是几个项目各自的版本。`role` 是这条通知对项目的作用，`name`、`cohort`、`kind` 是它说的名称、届和类型；`fields` 是这一版写了的字段，键 → `{value, evidence, confidence}`，键同 `programs.fields`；`doubts` 是入库时查出的疑点（[总体设计 §8.3](design.md#83-校验)），键 → 原因，报名通知没写截止的记成 `apply:end` → `no_deadline`。`changes` 是它改了的字段，也是算出来的。`created_at` 是成为这个项目的版本的时刻，取写入的时刻，和修改、审核的决定排先后用；合并项目时挪到留下的那个，接着它的编号往后排，留下的已有同一份快照的版本的不挪 |
+| `program_versions` | `programs` | 项目的版本：一条通知涉及几个项目，就是几个项目各自的版本。`role` 是这条通知对项目的作用，`name`、`cohort`、`kind` 是它说的名称、届和类型；`fields` 是这一版写了的字段，键 → `{value, evidence, confidence}`，键同 `programs.fields`；`doubts` 是入库时查出的疑点（[总体设计 §8.3](design.md#83-校验)），键 → 原因，报名通知没写截止的记成 `apply:end` → `no_deadline`。`changes` 是它改了的字段，`replaced` 是其中以前的通知写过别的值的，`[{field, before, after}]`；都是算出来的。`created_at` 是成为这个项目的版本的时刻，取写入的时刻，和修改、审核的决定排先后用；合并项目时挪到留下的那个，接着它的编号往后排，留下的已有同一份快照的版本的不挪 |
 
 ## 纠错与审核
 
@@ -66,7 +66,7 @@
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
-| `messages` | `user_id`、`kind`、`title`、`body`、`link`、`created_at`、`seen_at` | 站内消息（[总体设计 §11.1](design.md#111-站内消息)），`seen_at` 为空是还没看过 |
+| `messages` | `user_id`、`kind`、`title`、`body`、`link`、`programs`、`told`、`created_at`、`seen_at` | 站内消息（[总体设计 §11.1](design.md#111-站内消息)），`programs` 是说的哪几个项目，`told` 是告诉过鼠洞了（[总体设计 §11.6](design.md#116-鼠兜安卓-app)），`seen_at` 为空是还没看过 |
 | `email_rules` | `kind`、`rule` | 站长给每类消息定的邮件规则：`default_on`、`default_off`、`never`；没有记录的照总体设计 §11.1 的默认 |
 | `email_settings` | `user_id`、`kind`、`enabled` | 成员自己动过的邮件开关；没动过的没有记录，跟着站长的规则 |
 | `emails` | `user_id`、`message_id`、`subject`、`body`、`html`、`attempts`、`next_at`、`sent_at`、`dropped_at`、`created_at` | 待发和已发的邮件，一条消息一封，`message_id` 唯一，和消息在同一个事务里写（[总体设计 §11.2](design.md#112-邮件)）；一个人收过几封从这里数 |

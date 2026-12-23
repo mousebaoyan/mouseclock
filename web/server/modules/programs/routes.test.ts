@@ -587,6 +587,9 @@ test("versions list their notices, what each changed and the attachments", async
       number: 2,
       role: "update",
       changes: ["apply:end"],
+      replaced: [
+        { field: "apply:end", before: { date: "2026-06-01" }, after: { date: "2026-06-05" } },
+      ],
       notice: {
         title: "通知 2",
         url: `https://college.example/notices/${id}-1`,
@@ -846,7 +849,7 @@ async function otherCollege(seeded: Awaited<ReturnType<typeof college>>, paused 
   return { collegeId: id, sourceId: source.id };
 }
 
-async function expected(query: { cohort: string; college?: string }) {
+async function expected(query: { cohort: string; college?: string; school?: string }) {
   const res = await api.programs.expected.$get({ query }, member);
   if (res.status !== 200) throw new Error("Expected failed");
   return (await res.json()).expected;
@@ -913,6 +916,53 @@ test("what a cohort hasn't put out yet is expected a year on from the earliest c
   // The paused college's would come first.
   const upcoming = await expected({ cohort: "2028" });
   expect(upcoming.map((e) => e.previous.id)).toEqual([earliest, september]);
+  // A school's are its colleges'.
+  const { school_id } = await db
+    .selectFrom("colleges")
+    .select("school_id")
+    .where("id", "=", seeded.collegeId)
+    .executeTakeFirstOrThrow();
+  expect(await expected({ cohort: "2028", school: String(school_id) })).toEqual(upcoming);
+  expect(await expected({ cohort: "2028", school: String(school_id + 1) })).toEqual([]);
+});
+
+async function programsFrom(url: string) {
+  const res = await api.programs["by-notice"].$get({ query: { url } });
+  if (res.status !== 200) throw new Error(`status ${res.status}`);
+  return (await res.json()).programs.map((p) => p.id);
+}
+
+test("a notice's address finds its programs, however it was shared", async () => {
+  const seeded = await college();
+  const id = await program(seeded, {
+    apply: until("2026-06-01"),
+    notices: [{ role: "call" }, { role: "update" }],
+  });
+  await program(seeded, { notices: [{ role: "call" }] });
+  // The later notice's, which the table doesn't link to.
+  expect(await programsFrom(`http://college.example/notices/${id}-1#top`)).toEqual([id]);
+  expect(await programsFrom("https://college.example/notices/none")).toEqual([]);
+
+  // WeChat's own words are left out, but not those that say which notice.
+  const byQuery = await program(seeded, { notices: [{ role: "call" }] });
+  await db
+    .updateTable("notices")
+    .set({ url: "https://college.example/show?id=7" })
+    .where("url", "=", address(byQuery, 0))
+    .execute();
+  const shared = "from=singlemessage&isappinstalled=0";
+  expect(await programsFrom(`https://college.example/show?id=7&${shared}`)).toEqual([byQuery]);
+  expect(await programsFrom(`https://college.example/show?${shared}&id=7`)).toEqual([byQuery]);
+  expect(await programsFrom(`${address(id, 1)}?${shared}`)).toEqual([id]);
+  expect(await programsFrom("https://college.example/show?id=8")).toEqual([]);
+  // A college may itself link to what it was sent.
+  await db
+    .updateTable("notices")
+    .set({ url: `https://college.example/show?id=9&${shared}` })
+    .where("url", "=", "https://college.example/show?id=7")
+    .execute();
+  expect(await programsFrom(`https://college.example/show?id=9&${shared}#a`)).toEqual([byQuery]);
+  expect(await programsFrom("https://college.example/show?id=9")).toEqual([byQuery]);
 });
 
 test("the table lists the earliest expected from a week ago on, for members", async () => {

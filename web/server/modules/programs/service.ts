@@ -1,4 +1,4 @@
-import { sql, type ExpressionBuilder } from "kysely";
+import { sql, type ExpressionBuilder, type RawBuilder } from "kysely";
 import type { DB } from "../../../db/types.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
@@ -7,6 +7,7 @@ import { tagsOf } from "../schools/college-tags.ts";
 import { logoOf } from "../schools/service.ts";
 import { fieldLabel, formatValue, inFieldOrder } from "./fields.ts";
 import { KIND_LABELS } from "./kinds.ts";
+import type { Replaced } from "./project.ts";
 import { sanitizeSnapshot } from "./sanitize.ts";
 import type {
   ApplyValue,
@@ -184,6 +185,27 @@ export async function programCards(ids: number[]) {
   return (await tableQuery().where("p.id", "in", ids).execute()).map(tableProgram);
 }
 
+// The programs that notices at this address are of. People share it as they opened it: http for
+// https, with a place on the page after a #, or with what WeChat adds.
+export async function programsFrom(address: string) {
+  const rows = await db
+    .selectFrom("notices as n")
+    .innerJoin("snapshots as sn", "sn.notice_id", "n.id")
+    .innerJoin("program_versions as v", "v.snapshot_id", "sn.id")
+    .select("v.program_id")
+    .distinct()
+    .where(bareAddress(sql.ref("n.url")), "=", bareAddress(sql.val(address)))
+    .execute();
+  return inDeadlineOrder(await programCards(rows.map((row) => row.program_id)), (p) => p);
+}
+
+const NOT_THE_PAGE =
+  "^https?://|#.*$|(?<=[?&])(?:from=(?:singlemessage|groupmessage|timeline)|isappinstalled=[01])(?:&|(?=#)|$)";
+
+function bareAddress(address: RawBuilder<string>) {
+  return sql<string>`regexp_replace(regexp_replace(${address}, ${NOT_THE_PAGE}, '', 'g'), '[?&]$', '')`;
+}
+
 // One's own lists' order: the open ones by deadline, then the closed ones, the latest to close
 // first.
 export function inDeadlineOrder<T>(
@@ -349,6 +371,7 @@ export async function listVersions(programId: number) {
       "v.number",
       sql<Role>`v.role`.as("role"),
       "v.changes",
+      sql<Replaced[]>`v.replaced`.as("replaced"),
       "sn.id as snapshot_id",
       "sn.fetched_at",
       "n.title",
@@ -367,6 +390,7 @@ export async function listVersions(programId: number) {
       number: row.number,
       role: row.role,
       changes: row.changes,
+      replaced: row.replaced,
       notice: {
         title: row.title,
         url: row.url,

@@ -7,11 +7,13 @@ import { can } from "../../platform/access.ts";
 import { env } from "../../platform/env.ts";
 import { AppError } from "../../platform/errors.ts";
 import {
+  authorize,
   bearerToken,
   clientIp,
   createRouter,
   errorResponse,
   Int,
+  json,
   unix,
   UnixSeconds,
   type AppEnv,
@@ -27,6 +29,7 @@ import {
   resolveApiToken,
   resolveSession,
   SESSION_TTL_MS,
+  setNotifies,
   TOKEN_REQUESTS_PER_MINUTE,
   WRITES_PER_MINUTE,
 } from "./service.ts";
@@ -303,6 +306,30 @@ export const accountsRoutes = createRouter()
         },
         200,
       );
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "put",
+      path: "/me/phone",
+      summary: "这台手机弹不弹通知",
+      description:
+        "鼠兜用，记在当前会话上（总体设计 §11.6）。为 true 时，消息的邮件先等 10 分钟，手机说弹过了（POST /messages/shown）就不发。",
+      request: {
+        body: { required: true, content: json(z.strictObject({ notifies: z.boolean() })) },
+      },
+      responses: {
+        204: { description: "已记下" },
+        400: errorResponse("请求格式有误"),
+        401: errorResponse("没有登录"),
+        403: errorResponse("账号已冻结"),
+      },
+    }),
+    async (c) => {
+      authorize(c, "read");
+      if (c.var.sessionId !== null)
+        await setNotifies(c.var.sessionId, c.req.valid("json").notifies);
+      return c.body(null, 204);
     },
   )
   .openapi(

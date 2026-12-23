@@ -270,11 +270,12 @@ export async function rebuild(trx: Transaction<DB>, id: number) {
     .where("id", "=", id)
     .execute();
   for (const [versionId, changes] of state.changes) {
+    const replaced = JSON.stringify(state.replaced.get(versionId));
     await trx
       .updateTable("program_versions")
-      .set({ changes })
+      .set({ changes, replaced })
       .where("id", "=", versionId)
-      .where(sql<boolean>`changes <> ${changes}`)
+      .where(sql<boolean>`(changes, replaced) IS DISTINCT FROM (${changes}, ${replaced}::jsonb)`)
       .execute();
   }
   await ask(trx, id, state);

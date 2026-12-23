@@ -139,7 +139,11 @@ export async function announceNews(
             (f) => f.notice_id === t.notice_id && f.college_id === college.id,
           );
           const roles = [...new Set(versions.map((v) => ROLE_WORDS[v.role]))];
-          return { title: versions[0].title, roles, program: versions[0].program_id };
+          return {
+            title: versions[0].title,
+            roles,
+            programs: [...new Set(versions.map((v) => v.program_id))],
+          };
         });
       const message = {
         title: `${college.school_name} ${college.name}发了 ${notices.length} 条新通知`,
@@ -147,8 +151,9 @@ export async function announceNews(
         // One goes to its program; more to the college.
         link:
           notices.length === 1
-            ? (`/programs/${notices[0].program}` as const)
+            ? (`/programs/${notices[0].programs[0]}` as const)
             : (`/colleges/${college.id}` as const),
+        programs: [...new Set(notices.flatMap((n) => n.programs))],
       };
       return followers
         .filter((f) => f.college_id === college.id)
