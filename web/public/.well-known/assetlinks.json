@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "cn.mousebaoyan.mousepocket",
+      "sha256_cert_fingerprints": [
+        "D5:EC:94:0C:16:90:11:59:3B:0A:D4:50:0C:35:6B:72:57:D6:8A:48:D5:18:FC:DE:DB:44:23:C1:C3:9F:4B:38"
+      ]
+    }
+  }
+]

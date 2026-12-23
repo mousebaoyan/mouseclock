@@ -757,6 +757,8 @@ https://ddl.mousebaoyan.cn
 - **消息说的是哪几个项目**：`programs` 列出来，手机上可以直接对它点「想报」。
 - **按通知的网址找项目**（`GET /programs/by-notice`）：在微信、QQ 里看到学院的通知，分享给鼠兜，就打开对应的项目。总表里只有每个项目最近的报名通知，这里报名、补充、延期和名单都算。
 - 在 App 里打开的网页不显示鼠钟自己的顶栏和底栏，App 有自己的。
+- **接口不能随便改**：群友手机上的旧版会用很久。`web/test/mousepocket/contract.json` 记着 App 用到的每个接口和字段，测试拿它核对接口文档，删了或改了 App 在用的就不通过。清单和核对的代码由[鼠兜的仓库](https://github.com/mousebaoyan/mousepocket/blob/main/docs/design.md#9-接口怎么保持兼容)生成，不在这里改。
+- **点链接直接打开 App**：`/.well-known/assetlinks.json` 写着 App 的包名和签名证书的指纹。
 
 ## 12. 纠错、审核与争议
 
