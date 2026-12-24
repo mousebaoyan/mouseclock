@@ -26,7 +26,7 @@
 | `schools` | `schools` | 学校：名称、简称（可以有几个，只用来搜索）、层次（`c9`、`985`、`211`、`double_first_class` 中最高的一个，没有为空） |
 | `school_logos` | `schools` | 学校的校徽：图片、类型和修改时间。页面从鼠钟取校徽，不去学校的网站拿 |
 | `colleges` | `schools` | 学院（泛指招生单位，`kind` 是学院、研究所或研究生院），院校清单就是这张表。`region` 是学生就读的地区：深圳校区、中科院的研究所和学校不在一地 |
-| `sources` | `crawl` | 一个通知列表页。`section` 是网站上的栏目名，页面上拿它称呼这个来源（抓取看板、学院页、来源管理），抓取节点用不到；`browser` 为真要用浏览器抓；`keep_all` 为真是全收，每条新通知都送去抽取，不看初筛的分数（总体设计 §8.1）；`config` 是抓取节点的配置，格式由抓取节点定，为空就用通用抓取；`unavailable_reason` 有值就是暂时抓不了，不再抓。`crawled_at` 是上一轮结束的时间，为空说明还没抓过；`backfill` 为真时下一轮要往回翻页补上往年的，读到了列表才改为假；`leased_until` 见抓取节点接口的租约 |
+| `sources` | `crawl` | 一个通知列表页。`section` 是网站上的栏目名，页面上拿它称呼这个来源（抓取看板、学院页、来源管理），抓取节点用不到；`browser` 为真要用浏览器抓；`keep_all` 为真是全收，每条新通知都送去抽取，不看初筛的分数（总体设计 §8.1）；`config` 是抓取节点的配置，格式由抓取节点定，为空就用通用抓取；`unavailable_reason` 有值就是暂时无法抓取，不再抓。`crawled_at` 是上一轮结束的时间，为空说明还没抓过；`backfill` 为真时下一轮要往回翻页补上往年的，读到了列表才改为假；`leased_until` 见抓取节点接口的租约 |
 | `source_probes` | `crawl` | 管理员要试抓的地址，和抓取节点交回的条目、建议的配置或失败原因；`finished_at` 为空就是还在等 |
 
 ## 抓取
@@ -71,8 +71,8 @@
 | `email_settings` | `user_id`、`kind`、`enabled` | 成员自己动过的邮件开关；没动过的没有记录，跟着站长的规则 |
 | `emails` | `user_id`、`message_id`、`subject`、`body`、`html`、`attempts`、`next_at`、`sent_at`、`dropped_at`、`created_at` | 待发和已发的邮件，一条消息一封，`message_id` 唯一，和消息在同一个事务里写（[总体设计 §11.2](design.md#112-邮件)）；一个人收过几封从这里数 |
 | `mail_accounts` | `sort`、`host`、`port`、`username`、`password` | 发信邮箱，按 `sort` 的顺序用，`username` 也是发件地址；端口 465 一开始就走 TLS，其他的必须先用 STARTTLS 加密再登录，加密不了就不发。`password` 用 `APP_SECRET` 加密 |
-| `subscriptions` | `user_id`、`program_id`、`deadline`、`deadline_value`、`remind_at`、`created_at` | 订阅，`(user_id, program_id)` 唯一（[总体设计 §11.3](design.md#113-订阅和截止提醒)）。`deadline` 和 `deadline_value` 是成员上次知道的报名截止：换算出的时刻和记下的时间值，为空是没有截止。每分钟和项目的 `apply_deadline` 比一次，时刻不同了发「截止变了」，时间值用来写「原为」。`remind_at` 是提醒这个截止的时候，提醒过了、订阅时已截止或没有截止为空。合并项目时挪到留下的那个，原样带着这几列 |
-| `deadline_reminders` | `user_id`、`program_id`、`deadline` | 每人在每个项目上提醒过的报名截止，三列一起唯一。取消订阅也留着，再订回来时提醒过的截止不再提醒（[总体设计 §11.3](design.md#113-订阅和截止提醒)）；「截止变了」那条算提醒的也记下。只记真收到了消息的，冻结的和鼠洞不再放行的不记，回来后再订照样提醒。合并项目时挪到留下的那个，删掉的项目一起删。`program_id` 不设外键：删除或合并项目的管理员要等着这个项目的订阅，每分钟的提醒拿着订阅，外键又要它等这个项目，两边会互相等住；项目只标删除，不真删 |
+| `subscriptions` | `user_id`、`program_id`、`deadline`、`deadline_value`、`remind_at`、`created_at` | 订阅，`(user_id, program_id)` 唯一（[总体设计 §11.3](design.md#113-订阅和截止提醒)）。`deadline` 和 `deadline_value` 是成员上次知道的报名截止：换算出的时刻和记下的时间值，为空是没有截止。每分钟和项目的 `apply_deadline` 比一次，时刻不同了发「截止时间变更」，时间值用来写「原为」。`remind_at` 是提醒这个截止的时候，提醒过了、订阅时已截止或没有截止为空。合并项目时挪到留下的那个，原样带着这几列 |
+| `deadline_reminders` | `user_id`、`program_id`、`deadline` | 每人在每个项目上提醒过的报名截止，三列一起唯一。取消订阅也留着，再订回来时提醒过的截止不再提醒（[总体设计 §11.3](design.md#113-订阅和截止提醒)）；「截止时间变更」那条算提醒的也记下。只记真收到了消息的，冻结的和鼠洞不再放行的不记，回来后再订照样提醒。合并项目时挪到留下的那个，删掉的项目一起删。`program_id` 不设外键：删除或合并项目的管理员要等着这个项目的订阅，每分钟的提醒拿着订阅，外键又要它等这个项目，两边会互相等住；项目只标删除，不真删 |
 
 ### 关注学院（`reminders`）
 
@@ -99,13 +99,13 @@
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
 | `feedback` | `program_id`、`user_id`、`kind`、`field`、`old_value`、`proposed_value`、`reason`、`basis`、`status`、`via`、`created_at`、`reviewed_by`、`reviewed_at`、`review_note` | 反馈和修改申请（[总体设计 §12.1](design.md#121-反馈)）。`kind` 是只说有问题 `problem` 还是修改申请 `edit`；`field` 是 `programs.fields` 的键，或者 `name`、`cohort`、`kind`，为空是说整个项目；`old_value` 是提的时候这一处的值，审核时和现在的比，不一样就标出来；修改申请的 `proposed_value` 为空是要清空。`status` 是 `pending`、`accepted`（通过、已改正）、`rejected`（驳回、没问题）、`withdrawn`（撤回）；同一个人对同一个项目的同一处只有一条 `pending`（部分唯一索引，`field` 为空也算同一处），再提就删掉那一条、新建一条，审核的人手上的旧编号就失效了，不会通过没看过的内容；`created_at` 取写入的时刻，不取事务开始的时刻：复核时等着项目锁的反馈算在复核以后。`review_note` 只有处理了的才有，驳回的必须有。项目删了，待处理的记成 `rejected`、`review_note` 写「项目已删除」 |
-| `disputes` | `program_id`、`opened_at`、`resolved_by`、`resolved_at`、`result`、`note` | 每次争议一行，`resolved_at` 为空是还在争议中，一个项目同时只有一条；`result` 是改正了 `corrected` 还是确认没错 `confirmed`；争议的人数从上一次的 `resolved_at` 以后数，`resolved_at` 和反馈的 `created_at` 一样取写入的时刻（[总体设计 §12.3](design.md#123-争议)） |
+| `disputes` | `program_id`、`opened_at`、`resolved_by`、`resolved_at`、`result`、`note` | 每次争议一行，`resolved_at` 为空是还在争议中，一个项目同时只有一条；`result` 是改正了 `corrected` 还是确认无误 `confirmed`；争议的人数从上一次的 `resolved_at` 以后数，`resolved_at` 和反馈的 `created_at` 一样取写入的时刻（[总体设计 §12.3](design.md#123-争议)） |
 
 ### 求收录（`inclusion`）
 
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
-| `inclusion_requests` | `school_id`、`school_name`、`college_id`、`college_name`、`url_hint`、`note`、`user_id`、`status`、`reason`、`created_at`、`resolved_at` | 求收录（[总体设计 §10.1](design.md#101-求收录)）。选了清单里的学院的只有 `college_id`；清单里没有的学院写 `college_name`，学校是清单里的填 `school_id`，不是的写 `school_name`；管理员对上清单后换成编号。每个学院只有一条（`college_id`、`(school_id, college_name)`、`(school_name, college_name)` 各自唯一），再提算同求。关注了还没收录、也没人提过的学院时，替关注的人建一条。`status` 是排队中 `queued`、接入中 `onboarding`、已收录 `included`、暂时抓不了 `unavailable`（`reason` 写原因），后两种有 `resolved_at`，已收录的一定对上了 `college_id`。学院有了在抓的来源（没有 `unavailable_reason`）就算已收录。排队中的没人同求了就删掉，接入中的改回排队中时也是 |
+| `inclusion_requests` | `school_id`、`school_name`、`college_id`、`college_name`、`url_hint`、`note`、`user_id`、`status`、`reason`、`created_at`、`resolved_at` | 求收录（[总体设计 §10.1](design.md#101-求收录)）。选了清单里的学院的只有 `college_id`；清单里没有的学院写 `college_name`，学校是清单里的填 `school_id`，不是的写 `school_name`；管理员对上清单后换成编号。每个学院只有一条（`college_id`、`(school_id, college_name)`、`(school_name, college_name)` 各自唯一），再提算同求。关注了还没收录、也没人提过的学院时，替关注的人建一条。`status` 是排队中 `queued`、接入中 `onboarding`、已收录 `included`、暂时无法抓取 `unavailable`（`reason` 写原因），后两种有 `resolved_at`，已收录的一定对上了 `college_id`。学院有了在抓的来源（没有 `unavailable_reason`）就算已收录。排队中的没人同求了就删掉，接入中的改回排队中时也是 |
 | `inclusion_votes` | `request_id`、`user_id`、`created_at` | 同求，提的人自己也有一行；合并时挪到留下的那条，同一个人只留一行。关注了这个学院的人不存在这里，数人数时和它合在一起，同一个人只算一次 |
 
 ### Agent 接入（`accounts`）

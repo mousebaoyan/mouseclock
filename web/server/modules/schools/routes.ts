@@ -38,7 +38,7 @@ import {
 
 const errors = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("只有管理员能操作"),
   404: errorResponse("学校或学院不存在"),
   409: errorResponse("名称重复"),
@@ -70,7 +70,7 @@ export const schoolsRoutes = router
       responses: {
         200: { description: "校徽图片", content: image },
         400: errorResponse("学校编号格式有误"),
-        404: errorResponse("该学校没有校徽"),
+        404: errorResponse("该学校暂无校徽"),
       },
     }),
     async (c) => {
@@ -94,7 +94,7 @@ export const schoolsRoutes = router
       responses: {
         204: { description: "已保存" },
         ...errors,
-        413: errorResponse("图片太大"),
+        413: errorResponse("图片过大"),
       },
     }),
     async (c) => {

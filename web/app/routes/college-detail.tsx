@@ -143,7 +143,7 @@ export default function CollegeDetail({ loaderData }: Route.ComponentProps) {
       <CollegeTagPanel college={college} votes={votes} />
       {expected.length > 0 && (
         <ExpectedNotices
-          title={`${cohort} 届预计什么时候发通知`}
+          title={`${cohort} 届预计通知时间`}
           expected={expected}
           thisYear={thisYear}
         />
@@ -187,7 +187,7 @@ function CollegeTagPanel({
   return (
     <Panel
       title="学院标签"
-      help={`有人贴就显示在学院名下面；${TAG_THRESHOLD} 人以上贴的才算这个学院的标签，能用来筛选`}
+      help={`有成员贴过的标签显示在学院名称下方，${TAG_THRESHOLD} 人以上贴过的可用于筛选`}
     >
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
@@ -203,7 +203,7 @@ function CollegeTagPanel({
           )}
         </div>
         {member?.muted && <p className="text-[13px] text-muted-foreground">禁言中，不能贴标签</p>}
-        <Reveal label="这些标签是什么意思">
+        <Reveal label="标签说明">
           <dl className="grid gap-x-4 gap-y-1.5 text-[13px] sm:grid-cols-[auto_minmax(0,1fr)]">
             {college.tag_counts.map((tag) => (
               <div key={tag.id} className="contents">
@@ -215,7 +215,7 @@ function CollegeTagPanel({
         </Reveal>
         {me?.can.admin && college.tag_counts.some((tag) => tag.count > 0) && (
           <p className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-            谁贴的
+            按标签查看成员
             {college.tag_counts
               .filter((tag) => tag.count > 0)
               .map((tag) => (
@@ -282,7 +282,7 @@ function TagVotes({
   return (
     <div className="space-y-2.5 rounded-xl bg-muted/70 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] font-medium">「{tag.name}」是谁贴的</p>
+        <p className="text-[13px] font-medium">贴过「{tag.name}」的成员</p>
         {votes.length > 0 && (
           <fetcher.Form method="post">
             <input type="hidden" name="intent" value="clear" />
@@ -295,7 +295,7 @@ function TagVotes({
       </div>
       <FormMessage error={fetcher.data?.error} />
       {votes.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground">没有人贴</p>
+        <p className="text-[13px] text-muted-foreground">暂无成员贴过</p>
       ) : (
         <List>
           {votes.map((vote) => (

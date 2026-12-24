@@ -26,7 +26,7 @@ test("countdowns round down, to the minute at the end", () => {
   expect(countdown(program, deadline - 2 * 86_400 - 1)).toBe("还剩 2 天");
   expect(countdown(program, deadline - 86_399)).toBe("还剩 23 小时");
   expect(countdown(program, deadline - 60)).toBe("还剩 1 分钟");
-  expect(countdown(program, deadline - 59)).toBe("还剩不到 1 分钟");
+  expect(countdown(program, deadline - 59)).toBe("还剩不足 1 分钟");
   expect(countdown(program, deadline)).toBeNull();
   expect(countdown({ apply_start: 3600, apply_deadline: deadline }, 0)).toBe("1 小时后开始");
   expect(countdown({ apply_start: 0, apply_deadline: null }, 60)).toBeNull();

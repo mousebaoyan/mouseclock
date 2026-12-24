@@ -52,8 +52,8 @@ export function MembersOnly({
           <div className="space-y-3 p-4 text-[13px] leading-relaxed">
             <p id={why}>
               {frozen
-                ? "账号已冻结：不在鼠群里了，重新加入鼠群后才能使用这项功能。"
-                : "订阅提醒、关注学院等功能仅限鼠群成员，用鼠洞账号登录。还没加群的，请先加入鼠群。"}
+                ? "账号已冻结：你已不在鼠群中，重新加入后才能使用此功能"
+                : "订阅提醒、关注学院等功能仅限鼠群成员使用，请使用鼠洞账号登录。如未加入鼠群，请先加群"}
             </p>
             <div className="flex gap-2">
               {!frozen && (

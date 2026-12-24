@@ -47,7 +47,7 @@ export function EditForm({
             className="field"
           />
         </Field>
-        <Field label="修改依据" hint="原文或截图的链接，或者写明在哪看到的">
+        <Field label="修改依据" hint="原文或截图的链接，或写明信息来源">
           <input name="basis" required maxLength={2000} className="field" />
         </Field>
       </div>

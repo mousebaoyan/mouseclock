@@ -32,7 +32,7 @@ async function send(...people: typeof fakeUsers) {
       people.map((p) => p.id),
     )
     .execute();
-  const message = { title: "快截止了", body: "还剩 3 天", link: "/programs/1" } as const;
+  const message = { title: "即将截止", body: "还剩 3 天", link: "/programs/1" } as const;
   await db.transaction().execute((trx) =>
     sendMessages(
       trx,

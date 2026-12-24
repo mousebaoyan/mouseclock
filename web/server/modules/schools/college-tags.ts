@@ -164,7 +164,7 @@ async function writeTags<T>(operation: (trx: Transaction<DB>) => Promise<T>) {
       return await operation(trx);
     });
   } catch (error) {
-    throw explainConflict(error, { college_tags_name_key: [409, "duplicate", "已经有这个标签了"] });
+    throw explainConflict(error, { college_tags_name_key: [409, "duplicate", "该标签已存在"] });
   }
 }
 

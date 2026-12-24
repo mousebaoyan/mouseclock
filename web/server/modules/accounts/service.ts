@@ -159,7 +159,11 @@ export async function createApiToken(
       .where("api_tokens.user_id", "=", userId)
       .executeTakeFirstOrThrow();
     if (count >= TOKENS_EACH) {
-      throw new AppError(409, "too_many_tokens", `每人最多 ${TOKENS_EACH} 个令牌，先作废不用的`);
+      throw new AppError(
+        409,
+        "too_many_tokens",
+        `每人最多 ${TOKENS_EACH} 个令牌，请先作废不再使用的`,
+      );
     }
     const token = newToken();
     await trx
@@ -192,7 +196,7 @@ export async function revokeApiToken(userId: number, id: number) {
     .where("revoked_at", "is", null)
     .returning("id")
     .executeTakeFirst();
-  if (!row) throw new AppError(404, "not_found", "没有这个令牌，或者已经作废了");
+  if (!row) throw new AppError(404, "not_found", "令牌不存在或已作废");
 }
 
 // Who a live token is, and what it may do; its last use is written at most hourly. One whose
@@ -367,7 +371,7 @@ export async function restoreEditing(trx: Transaction<DB>, userId: number) {
     .forNoKeyUpdate()
     .executeTakeFirst();
   if (!user) throw new AppError(404, "not_found", "用户不存在");
-  if (!user.edit_revoked_at) throw new AppError(409, "not_revoked", "该用户的修改权限没有被收回");
+  if (!user.edit_revoked_at) throw new AppError(409, "not_revoked", "该用户的修改权限未被收回");
   await trx.updateTable("users").set({ edit_revoked_at: null }).where("id", "=", userId).execute();
 }
 

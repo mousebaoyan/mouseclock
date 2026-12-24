@@ -191,7 +191,7 @@ function subscriptionsWithPrograms(trx: Transaction<DB>) {
     .forUpdate("s");
 }
 
-// The deadlines that moved: 「截止变了」 to each subscriber, with the new deadline and how long is
+// The deadlines that moved: 「截止时间变更」 to each subscriber, with the new deadline and how long is
 // left if it is past the time to remind of it, which then counts as the reminder. Written another
 // way for the same moment isn't news (design §11.3); only how it reads changes.
 async function tellChanges(trx: Transaction<DB>, now: Date) {
@@ -243,12 +243,12 @@ async function tellChanges(trx: Transaction<DB>, now: Date) {
     const after = row.end
       ? `改为 ${formatTime(row.end, year)}${due ? `（${left(row.end, now)}）` : ""}`
       : "已清空";
-    const before = row.was ? `原为 ${formatTime(row.was, year)}` : "原来未注明";
+    const before = row.was ? `原为 ${formatTime(row.was, year)}` : "原未注明";
     const by = row.by_notice ? `依据通知「${row.by_notice}」` : "人工修改";
     messages.push({
       user_id: row.user_id,
-      title: `${row.program}报名截止变了`,
-      body: `${after}，${before}；${by}${due && row.rolling ? "；额满即止，尽早报名" : ""}${row.disputed ? DISPUTED : ""}`,
+      title: `${row.program}报名截止时间已变更`,
+      body: `${after}，${before}；${by}${due && row.rolling ? "；额满即止，请尽早报名" : ""}${row.disputed ? DISPUTED : ""}`,
       link: `/programs/${row.program_id}`,
       programs: [row.program_id],
     });
@@ -256,7 +256,7 @@ async function tellChanges(trx: Transaction<DB>, now: Date) {
   await markReminded(trx, reminded, await sendMessages(trx, "deadline_changed", messages));
 }
 
-// 「快截止了」 for the reminders due by `now` of deadlines still ahead, each once; `only` for a
+// 「即将截止」 for the reminders due by `now` of deadlines still ahead, each once; `only` for a
 // subscription just made.
 async function remind(
   trx: Transaction<DB>,
@@ -297,8 +297,8 @@ async function remind(
     "deadline_soon",
     fresh.map((s) => ({
       user_id: s.user_id,
-      title: `${s.program}快截止了`,
-      body: `${formatTime(s.deadline, beijingYear(now))} 截止，${left(s.deadline, now)}${s.rolling ? "，额满即止，尽早报名" : ""}${s.disputed ? DISPUTED : ""}`,
+      title: `${s.program}即将截止`,
+      body: `${formatTime(s.deadline, beijingYear(now))} 截止，${left(s.deadline, now)}${s.rolling ? "，额满即止，请尽早报名" : ""}${s.disputed ? DISPUTED : ""}`,
       link: `/programs/${s.program_id}`,
       programs: [s.program_id],
       links: [

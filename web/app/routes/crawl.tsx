@@ -125,7 +125,7 @@ export default function Crawl({ loaderData }: Route.ComponentProps) {
           </Link>
         )}
         {day.items.length === 0 ? (
-          <Empty>{q || status ? "没有符合条件的来源" : "当天没有抓取记录"}</Empty>
+          <Empty>{q || status ? "暂无符合条件的来源" : "当天无抓取记录"}</Empty>
         ) : (
           <>
             <Table
@@ -156,7 +156,7 @@ export default function Crawl({ loaderData }: Route.ComponentProps) {
           )}
         </h2>
         {day.usage.length === 0 ? (
-          <Empty className="py-8">当天没有调用模型</Empty>
+          <Empty className="py-8">当天未调用模型</Empty>
         ) : (
           <>
             <Table
@@ -291,7 +291,7 @@ function SourceName({ source }: { source: Source }) {
         </span>
       )}
       {source.stale && (
-        <span title="旺季内 30 天没有新通知，可能是网站改版导致配置失效">
+        <span title="旺季内 30 天无新通知，可能是网站改版导致配置失效">
           <Tag color="amber">长期无更新</Tag>
         </span>
       )}
@@ -502,7 +502,7 @@ function NewNotices({ run }: { run: Run }) {
 // The notices of a round that couldn't be fetched, by title where the list gave one.
 function NoticeFailures({ run }: { run: Run }) {
   return (
-    <Items label="没抓成的通知" count={run.notice_failure_count}>
+    <Items label="抓取失败的通知" count={run.notice_failure_count}>
       {run.notice_failures.map((notice) => (
         <li key={notice.url} className="wrap-anywhere">
           <a href={notice.url} target="_blank" rel="nofollow noopener" className="link">
@@ -521,7 +521,7 @@ function NoticeFailures({ run }: { run: Run }) {
 // admin can have them extracted again.
 function ExtractionFailures({ source }: { source: Source }) {
   return (
-    <Items label="没抽取成的通知" count={source.extraction_failure_count}>
+    <Items label="抽取失败的通知" count={source.extraction_failure_count}>
       {source.extraction_failures.map((notice) => (
         <li key={notice.snapshot_id} className="wrap-anywhere">
           <Link to={`/snapshots/${notice.snapshot_id}`} className="link">
@@ -547,7 +547,7 @@ function fileName(url: string) {
 // The attachments of a round's notices that couldn't be read: extraction went on without them.
 function AttachmentFailures({ run }: { run: Run }) {
   return (
-    <Items label="没读成的附件" count={run.attachment_failure_count}>
+    <Items label="未能读取的附件" count={run.attachment_failure_count}>
       {run.attachment_failures.map((attachment) => (
         <li key={`${attachment.notice_url} ${attachment.url}`} className="wrap-anywhere">
           <a href={attachment.url} target="_blank" rel="nofollow noopener" className="link">

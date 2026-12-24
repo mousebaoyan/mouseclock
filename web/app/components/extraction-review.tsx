@@ -172,7 +172,7 @@ function FieldCheck({
         {conflict && now !== null ? (
           <dl className="mt-1.5 grid divide-y overflow-hidden rounded-xl bg-muted/70 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
             <div className="px-3.5 py-2.5">
-              <dt className="text-xs text-muted-foreground">现在（{source}）</dt>
+              <dt className="text-xs text-muted-foreground">当前（{source}）</dt>
               <dd className="mt-1">{now}</dd>
             </div>
             <div className="px-3.5 py-2.5">
@@ -189,7 +189,7 @@ function FieldCheck({
             </div>
             {now !== null && now !== formatValue(field.key, field.value, thisYear) && (
               <p className="mt-1 text-[13px] text-muted-foreground">
-                总表现在：{now}（{source}）
+                总表当前：{now}（{source}）
               </p>
             )}
           </>
@@ -203,10 +203,10 @@ function FieldCheck({
             {conflict ? "改用新通知的值" : "正确，写入总表"}
           </Button>
           <Button variant="outline" name="intent" value="reject">
-            {conflict ? "保留现在的值" : "有误，不写入"}
+            {conflict ? "保留当前的值" : "有误，不写入"}
           </Button>
           <Button type="button" variant="outline" onClick={correct}>
-            {conflict ? "都不对，改正" : "有误，改正"}
+            {conflict ? "均有误，改正" : "有误，改正"}
           </Button>
         </form>
       )}
@@ -418,15 +418,15 @@ function AttachmentLink({ notice, file }: { notice: Item["notice"]; file: Attach
 function NoDeadline({ item, decide, correct, correction }: Asked) {
   return (
     <>
-      <p className="text-[15px] font-medium">这条报名通知确实没有写报名截止吗？</p>
+      <p className="text-[15px] font-medium">这条报名通知是否确实未注明报名截止时间？</p>
       {correction || (
         <form method="post" onSubmit={decide} className="flex flex-wrap gap-2">
           <input type="hidden" name="id" value={item.id} />
           <Button name="intent" value="accept">
-            确实没写
+            确实未注明
           </Button>
           <Button type="button" variant="outline" onClick={correct}>
-            写了，补上
+            已注明，补充填写
           </Button>
         </form>
       )}
@@ -448,12 +448,12 @@ function UnparsedDates({ item, decide, correct, correction }: Asked) {
           <Evidence evidence={date.evidence} notice={item.notice} />
         </div>
       ))}
-      <p className="text-[15px] font-medium">需要把时间补到项目里吗？</p>
+      <p className="text-[15px] font-medium">是否需要将时间补充到项目中？</p>
       {correction || (
         <form method="post" onSubmit={decide} className="flex flex-wrap gap-2">
           <input type="hidden" name="id" value={item.id} />
           <Button type="button" onClick={correct}>
-            需要，补上
+            需要补充
           </Button>
           <Button variant="outline" name="intent" value="reject">
             不需要补充
@@ -484,10 +484,12 @@ function Duplicate({ item, extracted, decide, thisYear }: Asked & { extracted: E
   }
   return (
     <>
-      <Summary title="新通知里的项目" extracted={extracted} thisYear={thisYear} />
+      <Summary title="新通知中的项目" extracted={extracted} thisYear={thisYear} />
       {others.length > 0 && (
         <fieldset className="space-y-2">
-          <legend className="mb-2 text-[15px] font-medium">它和哪个已有项目是同一次报名？</legend>
+          <legend className="mb-2 text-[15px] font-medium">
+            请选择与该项目属于同一次报名的已有项目
+          </legend>
           {similar.map((p) => (
             <Choice
               key={p.id}
@@ -539,10 +541,10 @@ function Duplicate({ item, extracted, decide, thisYear }: Asked & { extracted: E
         <input type="hidden" name="intent" value="accept" />
         {others.length > 0 && (
           <Button name="program_id" value={chosen} disabled={!chosen}>
-            是同一个，合并到所选
+            合并到所选项目
           </Button>
         )}
-        <Button variant="outline">不是，保留为新项目</Button>
+        <Button variant="outline">均不属于，保留为新项目</Button>
       </form>
     </>
   );
@@ -560,11 +562,11 @@ function Placing({ item, extracted, decide, thisYear }: Asked & { extracted: Ext
   const known = colleges.some((c) => c.id === program.college_id);
   return (
     <>
-      <Summary title="通知里的项目" extracted={extracted} thisYear={thisYear} />
+      <Summary title="通知中的项目" extracted={extracted} thisYear={thisYear} />
       <form method="post" onSubmit={decide} className="space-y-4">
         <input type="hidden" name="id" value={item.id} />
         <fieldset className="space-y-2">
-          <legend className="mb-2 text-[15px] font-medium">这条通知应归入哪个项目？</legend>
+          <legend className="mb-2 text-[15px] font-medium">请选择这条通知应归入的项目</legend>
           {programs.length > 0 && (
             <Choice
               name={`place-${item.id}`}
@@ -628,7 +630,7 @@ function Placing({ item, extracted, decide, thisYear }: Asked & { extracted: Ext
             {mode === "existing" ? "归入所选项目" : "新建项目"}
           </Button>
           <Button variant="outline" name="intent" value="reject" formNoValidate>
-            不收这条通知
+            不收录这条通知
           </Button>
         </div>
       </form>

@@ -91,9 +91,9 @@ export default function App() {
 
 const TITLES: Partial<Record<number, string>> = {
   401: "请先登录",
-  403: "没有访问权限",
+  403: "无访问权限",
   404: "页面不存在",
-  429: "访问太频繁",
+  429: "访问过于频繁",
 };
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
@@ -107,7 +107,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     status === 404
       ? "链接有误，或内容已被删除"
       : status === 401
-        ? "这个页面仅限鼠群成员，用鼠洞账号登录。还没加群的，请先加入鼠群。"
+        ? "此页面仅限鼠群成员访问，请使用鼠洞账号登录。如未加入鼠群，请先加群"
         : typeof response?.data === "string"
           ? response.data
           : "页面加载失败，请稍后重试";

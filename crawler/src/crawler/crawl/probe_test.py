@@ -137,7 +137,7 @@ def test_failed_generation_or_empty_result_preserves_usage(invalid_output: bool)
         (
             {"selectors": {"items": "[", "title": "./a", "link": "./a"}},
             "error",
-            "配置不对: selectors.items",
+            "配置有误: selectors.items",
         ),
         (
             {"selectors": {"items": "count(//article)", "title": "./a", "link": "./a"}},

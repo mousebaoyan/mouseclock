@@ -51,11 +51,11 @@ export function countdown(
   if (deadline !== null && deadline <= now) return null;
   if (start !== null && start > now) {
     const left = span(start - now);
-    return left ? `${left}后开始` : "马上开始";
+    return left ? `${left}后开始` : "即将开始";
   }
   if (deadline === null) return null;
   const left = span(deadline - now);
-  return left ? `还剩 ${left}` : "还剩不到 1 分钟";
+  return left ? `还剩 ${left}` : "还剩不足 1 分钟";
 }
 
 function span(seconds: number) {

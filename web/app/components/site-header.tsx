@@ -270,7 +270,7 @@ function Account({ me }: { me: Me }) {
       <div className="px-2.5 pt-1.5 pb-2">
         <p className="font-medium">{me.display_name}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {me.frozen ? "账号已冻结，只能浏览" : "鼠洞账号"}
+          {me.frozen ? "账号已冻结，仅可浏览" : "鼠洞账号"}
         </p>
       </div>
       <div className="mx-1 my-1 h-px bg-border" />

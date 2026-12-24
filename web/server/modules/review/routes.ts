@@ -22,7 +22,7 @@ import {
 
 const readErrors = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("账号已冻结"),
 };
 const editErrors = {
@@ -106,7 +106,7 @@ export const reviewRoutes = createRouter()
         200: { description: "撤销记下的那条", content: json(z.object({ edit: Edit })) },
         ...editErrors,
         404: errorResponse("修改记录或项目不存在"),
-        409: errorResponse("这一项之后又改过或撤销过"),
+        409: errorResponse("该项之后又有修改或撤销"),
       },
     }),
     async (c) => {
@@ -162,7 +162,7 @@ export const reviewRoutes = createRouter()
         ...readErrors,
         403: errorResponse("只有管理员能操作"),
         404: errorResponse("用户不存在"),
-        409: errorResponse("修改权限没有被收回"),
+        409: errorResponse("修改权限未被收回"),
       },
     }),
     async (c) => {

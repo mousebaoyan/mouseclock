@@ -70,7 +70,7 @@ async function send(kind: MessageKind, ...names: string[]) {
       kind,
       names.map((name) => ({
         user_id: person(name).id,
-        title: "北辰大学 计算机学院「2027 年夏令营」快截止了",
+        title: "北辰大学 计算机学院「2027 年夏令营」即将截止",
         body: "6 月 30 日 17:00 截止，还剩 3 天",
         link: "/programs/1",
       })),
@@ -157,8 +157,8 @@ test("an email goes by the owner's rule until the member sets their own, and nev
   const settings = await v1.me["email-settings"].$get({}, mine);
   if (settings.status !== 200) throw new Error(`status ${settings.status}`);
   expect((await settings.json()).kinds).toEqual([
-    { kind: "deadline_soon", label: "快截止了", enabled: false, default_enabled: true },
-    { kind: "deadline_changed", label: "截止变了", enabled: false, default_enabled: false },
+    { kind: "deadline_soon", label: "即将截止", enabled: false, default_enabled: true },
+    { kind: "deadline_changed", label: "截止时间变更", enabled: false, default_enabled: false },
     { kind: "college_news", label: "学院有新通知", enabled: true, default_enabled: true },
     { kind: "inclusion_result", label: "求收录有结果", enabled: true, default_enabled: true },
     { kind: "feedback_result", label: "反馈有结果", enabled: false, default_enabled: false },

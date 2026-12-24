@@ -234,7 +234,7 @@ test("reminded three days before the deadline's day at 9 in Beijing, once, with 
   await tick("2026-06-27T09:00:00");
   const reminded = [
     "deadline_soon",
-    "「2027 年夏令营」快截止了",
+    "「2027 年夏令营」即将截止",
     "6月30日 17:00 截止",
     "还剩 3 天",
     "额满即止",
@@ -334,7 +334,7 @@ test("a deadline that moves is told once, with what it was and why, and reminded
     ["deadline_changed", "改为 7月5日", "原为 6月30日 17:00", "依据通知「关于延长报名时间的通知」"],
     ["deadline_soon", "7月5日 24:00 截止", "还剩 3 天"],
     ["deadline_changed", "已清空", "原为 7月5日 24:00", "人工修改"],
-    ["deadline_changed", "改为 7月10日 12:00（还剩 2 天）", "原来未注明", "依据通知「再次延长」"],
+    ["deadline_changed", "改为 7月10日 12:00（还剩 2 天）", "原未注明", "依据通知「再次延长」"],
   ]);
 });
 
@@ -364,7 +364,7 @@ test("a merge moves subscriptions to the one kept, one for those on both; deleti
   // What the duplicate said differs from the one kept.
   await tick("2026-06-01T12:01:00");
   await expectMessages("鼠鼠", [
-    ["deadline_changed", "「夏令营」报名截止变了", "改为 6月30日 17:00", "原为 6月30日；"],
+    ["deadline_changed", "「夏令营」报名截止时间已变更", "改为 6月30日 17:00", "原为 6月30日；"],
   ]);
   await expectMessages("仓鼠", []);
 });

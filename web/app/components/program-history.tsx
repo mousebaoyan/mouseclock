@@ -89,7 +89,7 @@ export function EditHistory({
               <details className="group/entry">
                 <EntryLine at={entry.review.at}>
                   <span className="font-medium">{entry.review.by.display_name}</span> 复核了争议：
-                  {entry.review.result === "corrected" ? "已改正" : "确认没错"}
+                  {entry.review.result === "corrected" ? "已改正" : "确认无误"}
                 </EntryLine>
                 <p className="pt-1 pb-2 text-[13px] text-muted-foreground wrap-anywhere">
                   说明：{entry.review.note}
@@ -259,7 +259,7 @@ function EditChange({ edit, thisYear }: { edit: Edit; thisYear: number }) {
         <p className="text-[13px] text-muted-foreground wrap-anywhere">
           {edit.feedback_id !== null && (
             <>
-              照
+              按
               <Link to={`/feedback/${edit.feedback_id}`} className="link">
                 修改申请 #{edit.feedback_id}
               </Link>

@@ -63,10 +63,10 @@ export function FeedbackForm({
       <input type="hidden" name="group" value={group} />
       {places.length > 1 && (
         <div className="space-y-1.5">
-          <span className="block text-[13px] font-medium">说的是哪一处</span>
+          <span className="block text-[13px] font-medium">反馈对象</span>
           <Select
             name="field"
-            aria-label="说的是哪一处"
+            aria-label="反馈对象"
             value={place ?? ""}
             onValueChange={(value) => setPlace(value || null)}
             options={places.map((p) => ({ value: p.field ?? "", label: p.label }))}
@@ -77,11 +77,11 @@ export function FeedbackForm({
       {places.length === 1 && <input type="hidden" name="field" value={place ?? ""} />}
       {place !== null && (
         <fieldset className="flex flex-wrap gap-x-5 gap-y-2">
-          <legend className="sr-only">反馈的种类</legend>
+          <legend className="sr-only">反馈类型</legend>
           {(
             [
-              ["problem", "这里不对"],
-              ["edit", "应该改成"],
+              ["problem", "内容有误"],
+              ["edit", "建议改为"],
             ] as const
           ).map(([value, label]) => (
             <label key={value} className="flex items-center gap-1.5 text-[13px]">
@@ -100,19 +100,16 @@ export function FeedbackForm({
       )}
       {editing && <FieldInputs key={place} fields={[place]} now={placesNow(program)} />}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={editing ? "理由" : "哪里不对"}>
+        <Field label={editing ? "理由" : "问题说明"}>
           <input
             name="reason"
             required
             maxLength={500}
-            placeholder={editing ? "例如：补充通知调整了截止时间" : "例如：截止和原文对不上"}
+            placeholder={editing ? "例如：补充通知调整了截止时间" : "例如：截止时间与原文不一致"}
             className="field"
           />
         </Field>
-        <Field
-          label={editing ? "依据" : "依据（选填）"}
-          hint="原文或截图的链接，或者写明在哪看到的"
-        >
+        <Field label={editing ? "依据" : "依据（选填）"} hint="原文或截图的链接，或写明信息来源">
           <input name="basis" required={editing} maxLength={2000} className="field" />
         </Field>
       </div>
@@ -157,7 +154,7 @@ export function FeedbackBody({ feedback, thisYear }: { feedback: Feedback; thisY
     <div className="space-y-1 text-[13px]">
       <p className="flex flex-wrap items-center gap-2">
         <Tag color={feedback.kind === "edit" ? "blue" : "orange"}>
-          {feedback.kind === "edit" ? "应该改成" : "这里不对"}
+          {feedback.kind === "edit" ? "建议改为" : "内容有误"}
         </Tag>
         <span className="font-medium">
           {feedback.field === null ? "整个项目" : fieldLabel(feedback.field)}
@@ -165,7 +162,7 @@ export function FeedbackBody({ feedback, thisYear }: { feedback: Feedback; thisY
       </p>
       {feedback.kind === "edit" && feedback.field !== null && (
         <p>
-          <span className="text-muted-foreground">改成：</span>
+          <span className="text-muted-foreground">改为：</span>
           {formatValue(feedback.field, feedback.proposed_value, thisYear)}
         </p>
       )}
@@ -203,7 +200,7 @@ export function WaitingFeedback({
 }) {
   const busy = useNavigation().state !== "idle";
   if (feedback.length === 0) {
-    return <p className="text-[13px] text-muted-foreground">没有待处理的反馈</p>;
+    return <p className="text-[13px] text-muted-foreground">暂无待处理的反馈</p>;
   }
   return (
     <ol className="space-y-3">

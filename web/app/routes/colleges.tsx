@@ -139,9 +139,9 @@ export default function Colleges({ loaderData }: Route.ComponentProps) {
       />
       {schools.length === 0 ? (
         <Empty>
-          {filtered ? "没有符合条件的院校" : "尚未收录院校"}
+          {filtered ? "暂无符合条件的院校" : "尚未收录院校"}
           <Link to="/requests?new" className="link">
-            没找到想要的学院？求收录
+            未找到所需学院？求收录
           </Link>
         </Empty>
       ) : (

@@ -37,8 +37,8 @@ const ApiToken = z
   .openapi("ApiToken");
 
 const errors = {
-  401: errorResponse("没有登录"),
-  403: errorResponse("账号已冻结，或者用令牌调用（只认网页会话）"),
+  401: errorResponse("未登录"),
+  403: errorResponse("账号已冻结，或使用令牌调用（仅支持网页会话）"),
 };
 
 export const apiTokenRoutes = createRouter()
@@ -82,7 +82,7 @@ export const apiTokenRoutes = createRouter()
           content: json(
             z.strictObject({
               name: z
-                .string(named("名字"))
+                .string(named("名称"))
                 .trim()
                 .min(1)
                 .max(50)
@@ -96,7 +96,7 @@ export const apiTokenRoutes = createRouter()
         201: { description: "新令牌", content: json(z.object({ token: z.string() })) },
         400: errorResponse("请求格式有误"),
         ...errors,
-        409: errorResponse(`已经有 ${TOKENS_EACH} 个了（\`too_many_tokens\`）`),
+        409: errorResponse(`已有 ${TOKENS_EACH} 个（\`too_many_tokens\`）`),
       },
     }),
     async (c) => {
@@ -113,9 +113,9 @@ export const apiTokenRoutes = createRouter()
       request: { params: IdParam },
       responses: {
         204: { description: "已作废" },
-        400: errorResponse("编号不对"),
+        400: errorResponse("编号有误"),
         ...errors,
-        404: errorResponse("没有这个令牌，或者已经作废了"),
+        404: errorResponse("令牌不存在或已作废"),
       },
     }),
     async (c) => {

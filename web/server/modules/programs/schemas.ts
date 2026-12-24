@@ -90,7 +90,7 @@ export const ApplyValue = z
     end: TimeValue.optional(),
     rolling: z.literal(true).optional().openapi({ description: "额满即止、先到先审" }),
   })
-  .refine((v) => hasTime(v) || v.rolling, "报名时间至少要有开始、截止或额满即止")
+  .refine((v) => hasTime(v) || v.rolling, "报名时间至少应包含开始、截止或额满即止")
   .openapi("ApplyValue");
 export type ApplyValue = z.infer<typeof ApplyValue>;
 
@@ -113,7 +113,7 @@ export const EventValue = z
     mode: Mode.optional(),
     place: Text.optional(),
   })
-  .refine((v) => hasTime(v) || v.mode !== undefined || v.place !== undefined, "活动时间是空的")
+  .refine((v) => hasTime(v) || v.mode !== undefined || v.place !== undefined, "活动时间为空")
   .openapi("EventValue");
 
 export const DateItem = z
@@ -122,7 +122,7 @@ export const DateItem = z
     start: TimeValue.optional(),
     end: TimeValue.optional(),
   })
-  .refine(hasTime, "其他时间的每一项都要有时间")
+  .refine(hasTime, "其他时间的每一项都应填写时间")
   .openapi("DateItem");
 
 // A field as extraction gives it: the value, the sentences behind it, how sure the model is, and

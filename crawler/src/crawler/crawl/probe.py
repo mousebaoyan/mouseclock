@@ -29,7 +29,7 @@ async def probe_source(
             config = ListConfig.model_validate(probe.config if probe.config is not None else {})
         except ValidationError as error:
             location = ".".join(str(value) for value in error.errors(include_input=False)[0]["loc"])
-            raise StepError("error", f"配置不对: {location}") from error
+            raise StepError("error", f"配置有误: {location}") from error
         url = probe.url
         if config.force_http:
             url = urlunsplit(urlsplit(url)._replace(scheme="http"))

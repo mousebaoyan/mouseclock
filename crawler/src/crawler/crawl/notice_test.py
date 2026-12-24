@@ -111,7 +111,7 @@ def test_a_page_that_is_gone_reads_as_none(status: int, readings: Readings) -> N
     ("response", "failure", "detail"),
     [
         (httpx.Response(403), "http_status", "HTTP 403"),
-        (httpx.Response(200, html="<div>自编的正文</div>"), "error", "认不出正文"),
+        (httpx.Response(200, html="<div>自编的正文</div>"), "error", "无法识别正文"),
     ],
 )
 def test_a_page_that_cant_be_read_fails_the_notice(
@@ -160,7 +160,7 @@ LOGIN = "https://pass.example.edu.cn/tpass/login?service=https%3A%2F%2Fexample.e
     [
         (WEBPLUS_REFUSED, "restricted", "您当前ip并非校内地址\uff0c该信息仅允许校内地址访问"),
         # WebPlus shows other errors on the same page; only this mark says the article is kept.
-        (WEBPLUS_REFUSED.replace("<!--No Permission-->", ""), "error", "认不出正文"),
+        (WEBPLUS_REFUSED.replace("<!--No Permission-->", ""), "error", "无法识别正文"),
     ],
 )
 def test_a_notice_kept_for_the_campus_says_so(
@@ -179,10 +179,10 @@ def test_a_notice_kept_for_the_campus_says_so(
 @pytest.mark.parametrize(
     ("to", "status", "detail"),
     [
-        (LOGIN, 200, "要登录"),
+        (LOGIN, 200, "需要登录"),
         # Not that the notice is gone.
-        (LOGIN, 404, "要登录"),
-        ("https://mp.weixin.qq.com/mp/wappoc_appmsgcaptcha?poc_token=x", 200, "要验证码"),
+        (LOGIN, 404, "需要登录"),
+        ("https://mp.weixin.qq.com/mp/wappoc_appmsgcaptcha?poc_token=x", 200, "需要验证码"),
     ],
 )
 def test_a_notice_behind_a_login_or_a_captcha_says_so(
@@ -223,8 +223,8 @@ def test_an_attachment_behind_a_captcha_or_a_login_says_so(readings: Readings) -
             detail=detail,
         )
         for name, file, detail in [
-            ("简章.pdf", "a.pdf", "要验证码"),
-            ("名单.pdf", "b.pdf", "要登录"),
+            ("简章.pdf", "a.pdf", "需要验证码"),
+            ("名单.pdf", "b.pdf", "需要登录"),
             ("日程.pdf", "captcha-guide.pdf", "返回的是网页"),
             ("登录说明.pdf", "login.pdf", "HTTP 404"),
         ]
@@ -266,7 +266,7 @@ def test_a_notice_that_is_a_file_is_gone_or_kept_back_like_a_page(readings: Read
     )
     with pytest.raises(StepError) as caught:
         kept.run(lambda fetcher: read_with(fetcher, readings, FILE))
-    assert (caught.value.failure, caught.value.detail) == ("restricted", "要登录")
+    assert (caught.value.failure, caught.value.detail) == ("restricted", "需要登录")
     # Neither is opened again as a page.
     assert [url for _, url in gone.requests + kept.requests] == [FILE, FILE, LOGIN]
 
@@ -365,7 +365,7 @@ def test_attachments_keep_their_order_and_the_ones_not_read_say_why(readings: Re
             url=f"{files}/denied.pdf",
             content_type="application/pdf",
             failure="unreadable",
-            detail="认不出文件格式",
+            detail="无法识别文件格式",
         ),
     ]
     # A broken file is kept all the same, for people to open themselves.

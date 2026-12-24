@@ -20,12 +20,12 @@ import {
 
 const members = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("账号已冻结或禁言中"),
 };
 const admins = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("只有管理员能操作"),
 };
 
@@ -36,12 +36,12 @@ export const inclusionRequestRoutes = createRouter()
       path: "/inclusion-requests",
       summary: "求收录的列表",
       description:
-        "一栏一栏地看：排队中的按同求人数从多到少，一样多的先提的在前；接入中的先提的在前；已收录和暂时抓不了的新结果在前。带各栏的条数。",
+        "一栏一栏地看：排队中的按同求人数从多到少，一样多的先提的在前；接入中的先提的在前；已收录和暂时无法抓取的新结果在前。带各栏的条数。",
       request: { query: RequestQuery },
       responses: {
         200: { description: "这一栏的一页", content: json(InclusionRequestList) },
         400: errorResponse("进度或页码有误"),
-        401: errorResponse("没有登录"),
+        401: errorResponse("未登录"),
         403: errorResponse("账号已冻结"),
       },
     }),
@@ -62,10 +62,8 @@ export const inclusionRequestRoutes = createRouter()
         201: { description: "新提了一条", content: json(z.object({ id: Int })) },
         ...members,
         404: errorResponse("学校或学院不存在"),
-        409: errorResponse("这个学院已经收录了（already_included）"),
-        429: errorResponse(
-          `一天内已经新求收录了 ${REQUESTS_PER_DAY} 个清单里没有的学院（daily_limit）`,
-        ),
+        409: errorResponse("该学院已收录（already_included）"),
+        429: errorResponse(`一天内已提交 ${REQUESTS_PER_DAY} 个未列入清单的学院（daily_limit）`),
       },
     }),
     async (c) => {
@@ -85,7 +83,7 @@ export const inclusionRequestRoutes = createRouter()
         204: { description: "已同求" },
         ...members,
         404: errorResponse("求收录不存在"),
-        409: errorResponse("已经收录了"),
+        409: errorResponse("已收录"),
       },
     }),
     async (c) => {
@@ -115,14 +113,14 @@ export const inclusionRequestRoutes = createRouter()
       path: "/admin/inclusion-requests/{id}",
       summary: "处理求收录",
       description:
-        "改进度（暂时抓不了要写原因），或者对上清单里的学院（`college_id`）、学校（`school_id`）。变成已收录或暂时抓不了时，提的和同求的人收到消息；对上的学院已经在抓的，算已收录。记进操作日志。",
+        "改进度（暂时无法抓取的要写原因），或者关联清单中的学院（`college_id`）、学校（`school_id`）。变成已收录或暂时无法抓取时，提交的和同求的人收到消息；关联的学院已经在抓的，算已收录。记进操作日志。",
       request: { params: IdParam, body: { required: true, content: json(InclusionRequestPatch) } },
       responses: {
         204: { description: "已改" },
         ...admins,
         404: errorResponse("求收录、学校或学院不存在"),
         409: errorResponse(
-          "这个学院已经有求收录了，要合并（`duplicate`）；已经对上了学院，不用再对学校（`already_matched`）；还没对上学院，不能算已收录（`not_matched`）",
+          "该学院已有求收录，需要合并（`duplicate`）；已关联学院，无需再关联学校（`already_matched`）；尚未关联学院，不能标为已收录（`not_matched`）",
         ),
       },
     }),
@@ -150,7 +148,7 @@ export const inclusionRequestRoutes = createRouter()
         204: { description: "已合并" },
         ...admins,
         404: errorResponse("求收录不存在"),
-        409: errorResponse("这条对上了学院、那条没有，要反过来并（`merge_into_matched`）"),
+        409: errorResponse("该条已关联学院而另一条没有，需要反向合并（`merge_into_matched`）"),
       },
     }),
     async (c) => {

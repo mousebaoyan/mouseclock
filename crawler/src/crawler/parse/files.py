@@ -73,7 +73,7 @@ def _parts(data: bytes) -> list[str | Picture]:
     if data.startswith(_ARCHIVES):
         return []
     # Such as a page saying access is denied, sent as plain text in place of the file.
-    raise ParseError("认不出文件格式")
+    raise ParseError("无法识别文件格式")
 
 
 def _page(page: PageObject) -> list[str | Picture]:

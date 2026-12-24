@@ -52,7 +52,7 @@ function typeOf(field: string) {
 
 const FieldName = z
   .string()
-  .refine((field) => typeOf(field) !== undefined, "不知道说的是哪一处")
+  .refine((field) => typeOf(field) !== undefined, "所选字段无效")
   .openapi({
     description:
       "哪一处：字段的键（分部分的字段一部分一个，比如 apply:end、dates:初试），或者 name、cohort、kind",
@@ -79,7 +79,7 @@ function checked<T extends { field: string; value: StoredValue | null }>(
   ctx.addIssue({
     code: "custom",
     path: ["value"],
-    message: `${fieldLabel(change.field)}的写法不对`,
+    message: `${fieldLabel(change.field)}的格式有误`,
   });
   return z.NEVER;
 }
@@ -90,7 +90,7 @@ const Changes = z
   .max(100)
   .refine(
     (changes) => new Set(changes.map(({ field }) => field)).size === changes.length,
-    "同一处改了两次",
+    "同一处重复修改",
   );
 
 // What an item on the review page should have been, set there and then (design §12.2).

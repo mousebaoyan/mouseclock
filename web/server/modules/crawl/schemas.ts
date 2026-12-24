@@ -37,7 +37,7 @@ export const ListedItem = z
   .openapi("ListedItem");
 export type ListedItem = z.infer<typeof ListedItem>;
 // How a source is crawled where the usual way won't do; the crawler checks what is in it.
-export const Config = z.record(z.string(), z.unknown(), { error: "抓取配置要是 JSON 对象" });
+export const Config = z.record(z.string(), z.unknown(), { error: "抓取配置应为 JSON 对象" });
 
 // The sources as admins manage them (design §7.2).
 export const SourceQuery = PageQuery.extend({
@@ -47,11 +47,11 @@ export const SourceQuery = PageQuery.extend({
 export const SourceInput = z.strictObject({
   college_id: Int.positive(),
   url: z.url({ protocol: /^https?$/, ...named("网址") }).max(2000),
-  section: z.string(named("栏目名")).trim().max(200),
+  section: z.string(named("栏目名称")).trim().max(200),
   browser: z.boolean(),
   keep_all: z.boolean(),
   config: Config.nullable(),
-  unavailable_reason: z.string(named("暂时抓不了的原因")).trim().min(1).max(1000).nullable(),
+  unavailable_reason: z.string(named("暂时无法抓取的原因")).trim().min(1).max(1000).nullable(),
 });
 export const SourcePatch = SourceInput.partial().refine(
   (values) => Object.keys(values).length > 0,

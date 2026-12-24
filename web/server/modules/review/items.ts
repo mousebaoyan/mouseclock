@@ -206,7 +206,7 @@ function common(row: {
 }
 
 function notWaiting() {
-  return new AppError(404, "not_found", "待审的条目不存在");
+  return new AppError(404, "not_found", "待审核的条目不存在");
 }
 
 // The item to decide on, locked after its program and the one it goes into, as everything that
@@ -239,7 +239,7 @@ async function pendingItem(trx: Transaction<DB>, id: number, targetId?: number) 
     .forUpdate()
     .executeTakeFirst();
   if (!item) throw notWaiting();
-  if (item.status !== "pending") throw new AppError(409, "already_resolved", "这一条已经处理过了");
+  if (item.status !== "pending") throw new AppError(409, "already_resolved", "该条目已处理");
   return item;
 }
 
@@ -278,7 +278,7 @@ export async function acceptReviewItem(reviewer: Actor, id: number, decision: De
     const { program_id: programId, ...created } = decision;
     const item = await pendingItem(trx, id, programId);
     if (programId !== undefined && Object.keys(created).length > 0) {
-      throw new AppError(400, "invalid_request", "选了项目就不用再选学院和届");
+      throw new AppError(400, "invalid_request", "已选择项目时，无需再选择学院和届");
     }
     const reversed = item.program_id === null ? [] : (await stateOf(trx, item.program_id)).reversed;
     await resolve(trx, reviewer, item, "accepted", decision);
@@ -290,7 +290,7 @@ export async function acceptReviewItem(reviewer: Actor, id: number, decision: De
     ) {
       await mergeInto(trx, reviewer, item.program_id, programId);
     } else if (Object.keys(decision).length > 0) {
-      throw new AppError(400, "invalid_request", "这一条通过时不用选项目或学院");
+      throw new AppError(400, "invalid_request", "通过该条目时，无需选择项目或学院");
     } else if (item.program_id !== null) {
       assertInOrder(
         // A yes to a value that still makes its window start after it ends does nothing.
@@ -308,12 +308,12 @@ export async function correctReviewItem(reviewer: Actor, id: number, { changes }
     await holdEditing(trx, reviewer.user_id);
     const item = await pendingItem(trx, id);
     if (item.program_id === null) {
-      throw new AppError(400, "invalid_request", "这一条要先选好归入哪个项目");
+      throw new AppError(400, "invalid_request", "请先选择该条目归入的项目");
     }
     const filled = (field: string) =>
       changes.some((change) => change.field === field && change.value !== null);
     if (item.reason === "no_deadline" && !filled("apply:end") && !filled("apply:rolling")) {
-      throw new AppError(400, "invalid_request", "要填上报名截止，或者勾选「额满即止」");
+      throw new AppError(400, "invalid_request", "请填写报名截止时间，或勾选「额满即止」");
     }
     const { url } = await trx
       .selectFrom("snapshots")
@@ -329,7 +329,7 @@ export async function correctReviewItem(reviewer: Actor, id: number, { changes }
       feedback_id: null,
     });
     if (edits.length === 0) {
-      throw new AppError(400, "no_change", "改后的值和项目现在的一样");
+      throw new AppError(400, "no_change", "修改后的值与项目当前的值相同");
     }
     await recordAudit(trx, {
       user_id: reviewer.user_id,
@@ -378,19 +378,19 @@ async function placeProgram(trx: Transaction<DB>, item: Item, decision: Decision
   let program: ExtractedProgram;
   if (decision.program_id !== undefined) {
     if (!programs.some((p) => p.id === decision.program_id)) {
-      throw new AppError(404, "not_found", "这所学校没有这个项目");
+      throw new AppError(404, "not_found", "该学校无此项目");
     }
     if (await hasVersion(trx, decision.program_id, item.snapshot_id)) {
-      throw new AppError(409, "already_merged", "这条通知已经是这个项目的一个版本了");
+      throw new AppError(409, "already_merged", "该通知已是此项目的一个版本");
     }
     program = { ...payload, program_id: decision.program_id };
   } else {
     const { college_id, cohort, kind = payload.kind } = decision;
     if (college_id === undefined || cohort === undefined) {
-      throw new AppError(400, "invalid_request", "要选一个项目，或者选好学院和届新建一个");
+      throw new AppError(400, "invalid_request", "请选择项目，或选择学院和届后新建");
     }
     if (!colleges.some((c) => c.id === college_id)) {
-      throw new AppError(404, "not_found", "这所学校没有这个学院");
+      throw new AppError(404, "not_found", "该学校无此学院");
     }
     program = { ...payload, program_id: undefined, college_id, cohort, kind };
   }
@@ -446,7 +446,7 @@ export async function mergeProgramInto(admin: Actor, id: number, targetId: numbe
 // it.
 async function mergeInto(trx: Transaction<DB>, reviewer: Actor, id: number, targetId: number) {
   const target = await programsBeside(trx, id).where("p.id", "=", targetId).executeTakeFirst();
-  if (!target) throw new AppError(404, "not_found", "这所学校没有这个项目，或者选的是它自己");
+  if (!target) throw new AppError(404, "not_found", "该学校无此项目，或所选的是当前项目");
   // What people set goes along where it still holds, not where a notice's value was let over it
   // since.
   const { edits } = await stateOf(trx, id);

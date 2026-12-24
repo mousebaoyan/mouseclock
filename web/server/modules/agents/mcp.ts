@@ -125,11 +125,11 @@ function toolsOf(document: Document): Tool[] {
           // here, as it would go nowhere.
           validate: (value: unknown) => {
             if (typeof value !== "object" || value === null || Array.isArray(value)) {
-              return { issues: [{ message: "参数要是一个对象" }] };
+              return { issues: [{ message: "参数应为一个对象" }] };
             }
             const unknown = Object.keys(value).filter((key) => !Object.hasOwn(properties, key));
             return unknown.length > 0
-              ? { issues: [{ message: `没有这些参数：${unknown.join("、")}` }] }
+              ? { issues: [{ message: `不支持的参数：${unknown.join("、")}` }] }
               : { value: Object.fromEntries(Object.entries(value)) };
           },
           jsonSchema: { input: () => schema, output: () => schema },
@@ -175,7 +175,7 @@ export function mcpRoute(
   return (c: Context<AppEnv>) => {
     const { token, viewer } = c.var;
     if (!token) {
-      throw new AppError(401, "token_required", "MCP 要用个人令牌，在「我的 · Agent」里生成");
+      throw new AppError(401, "token_required", "MCP 需要使用个人令牌，请在「我的 · Agent」中生成");
     }
     authorize(c, "read", "read");
     const visitor = { viewer, sessionId: null, token };

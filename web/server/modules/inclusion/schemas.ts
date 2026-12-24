@@ -5,7 +5,7 @@ import { Int, named, Page, PageParams, UnixSeconds } from "../../platform/http.t
 // a school by name too.
 export const REQUEST_STATUSES = ["queued", "onboarding", "included", "unavailable"] as const;
 export const RequestStatus = z.enum(REQUEST_STATUSES, named("进度")).openapi("RequestStatus", {
-  description: "排队中、接入中、已收录、暂时抓不了",
+  description: "排队中、接入中、已收录、暂时无法抓取",
 });
 export type RequestStatus = z.infer<typeof RequestStatus>;
 const SchoolName = z.string(named("学校名称")).trim().min(1).max(200);
@@ -30,7 +30,7 @@ export const InclusionRequestPatch = z
   .union([
     z.strictObject({
       status: z.literal("unavailable"),
-      reason: z.string(named("暂时抓不了的原因")).trim().min(1).max(500),
+      reason: z.string(named("暂时无法抓取的原因")).trim().min(1).max(500),
     }),
     z.strictObject({ status: z.enum(["queued", "onboarding", "included"], named("进度")) }),
     z.strictObject({ college_id: Int.positive() }),

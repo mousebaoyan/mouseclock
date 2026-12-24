@@ -208,7 +208,7 @@ function plainText(kind: MessageKind, { title, body, link, links = [] }: Written
     ...links.map((l) => `${l.label}：${l.url}`),
     "",
     "——",
-    `${MESSAGE_KINDS[kind].why}。不想收这类邮件，可以在「我的 · 邮件提醒」里关掉：${env.PUBLIC_URL}${SETTINGS_PATH}`,
+    `${MESSAGE_KINDS[kind].why}。如不希望接收此类邮件，可在「我的 · 邮件提醒」中关闭：${env.PUBLIC_URL}${SETTINGS_PATH}`,
   ].join("\n");
 }
 
@@ -266,11 +266,11 @@ async function page(kind: MessageKind, { title, body, link, links = [] }: Writte
               <p
                 style="max-width:560px;margin:12px auto 0;font-size:12px;line-height:1.8;color:#6b7280;text-align:center;"
               >
-                ${MESSAGE_KINDS[kind].why}。不想收这类邮件，可以在<a
+                ${MESSAGE_KINDS[kind].why}。如不希望接收此类邮件，可在<a
                   href="${settings}"
                   style="color:#6b7280;"
                   >「我的 · 邮件提醒」</a
-                >里关掉。
+                >中关闭。
               </p>
             </td>
           </tr>
@@ -361,7 +361,7 @@ async function settle(id: number, done: "sent_at" | "dropped_at") {
     .execute();
 }
 
-const TESTED = "这是一封测试邮件，收到就说明这个发信邮箱能正常发信。";
+const TESTED = "这是一封测试邮件，收到即表示该发信邮箱可以正常发信。";
 export const TEST_EMAIL = {
   subject: `${SITE_NAME}测试邮件`,
   text: TESTED,

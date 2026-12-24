@@ -163,14 +163,14 @@ export default function Requests({ loaderData, actionData }: Route.ComponentProp
           </Link>
         )}
       </div>
-      {muted && <p className="text-[13px] text-muted-foreground">禁言中，不能提求收录和同求</p>}
+      {muted && <p className="text-[13px] text-muted-foreground">禁言中，不能提交求收录和同求</p>}
       {asked && (
         <FormMessage
-          saved={asked === "new" ? "已提交，排在「排队中」" : "这个学院已经有人提过了，算你同求"}
+          saved={asked === "new" ? "已提交，排在「排队中」" : "该学院已有人提交，已记为同求"}
         />
       )}
       {asking && schools && !muted && (
-        <Panel title="求收录" help="想看的学院还没收录，就提一个；有人提过的直接算同求">
+        <Panel title="求收录" help="所需学院尚未收录时，可以提交求收录。已有人提交的，记为同求">
           <AskForm
             schools={schools}
             picked={picked}
@@ -182,7 +182,7 @@ export default function Requests({ loaderData, actionData }: Route.ComponentProp
       {!asking && actionData?.error && <FormMessage error={actionData.error} />}
       <div>
         {requests.items.length === 0 ? (
-          <Empty>{`没有${REQUEST_STATUSES[status]}的求收录`}</Empty>
+          <Empty>{`暂无${REQUEST_STATUSES[status]}的求收录`}</Empty>
         ) : (
           <List>
             {requests.items.map((item) => (
@@ -240,7 +240,7 @@ function RequestRow({
       meta={
         <>
           <span>
-            提于 <DateTime value={item.created_at} />
+            提交于 <DateTime value={item.created_at} />
           </span>
           {item.url_hint && (
             <a href={item.url_hint} target="_blank" rel="nofollow noopener" className="link">
@@ -280,10 +280,10 @@ function VoteButton({ item, muted }: { item: Request; muted: boolean }) {
         type="submit"
         aria-pressed={on}
         disabled={muted || closed || following || fetcher.state !== "idle"}
-        title={following ? "关注着这个学院，就算同求了" : undefined}
+        title={following ? "已关注该学院，视为同求" : undefined}
         className={cn("chip tabular-nums", on && "selected")}
       >
-        {closed ? "同求过" : following ? "关注着" : "同求"}
+        {closed ? "同求人数" : following ? "已关注" : "同求"}
         <span className="text-xs font-normal">{count}</span>
       </button>
       {fetcher.state === "idle" && fetcher.data && (
@@ -314,7 +314,7 @@ function AskForm({
   const [college, setCollege] = useState(picked && from ? String(picked) : "");
   const listed = schools.find((s) => String(s.id) === school);
   const busy = useNavigation().state !== "idle";
-  const other = { value: "other", label: "清单里没有，手动填写" };
+  const other = { value: "other", label: "未列入清单，手动填写" };
   return (
     <Form method="post" className="space-y-4">
       <input type="hidden" name="intent" value="ask" />
@@ -370,7 +370,7 @@ function AskForm({
             />
           )}
         </div>
-        <Field label="通知列表页的链接" hint="知道的话附上，没有可以不填">
+        <Field label="通知列表页的链接" hint="选填，已知时请附上">
           <input
             name="url_hint"
             type="url"
@@ -386,7 +386,7 @@ function AskForm({
       {error && <FormMessage error={error} />}
       {crawled !== null && (
         <Link to={`/colleges/${crawled}`} className="link text-[13px]">
-          去学院页
+          前往学院页
         </Link>
       )}
       <div className="flex gap-2">
@@ -444,8 +444,8 @@ function Handle({
             required
             maxLength={500}
             defaultValue={item.reason ?? ""}
-            placeholder="原因，比如要登录才能看"
-            aria-label="暂时抓不了的原因"
+            placeholder="原因，例如需要登录才能查看"
+            aria-label="暂时无法抓取的原因"
             className="field min-w-48 flex-1"
           />
         )}
@@ -457,48 +457,48 @@ function Handle({
         <Form method="post" className="flex flex-wrap items-end gap-2">
           {hidden("match_college")}
           <div className="min-w-0 flex-1 space-y-1.5">
-            <span className="block text-[13px] font-medium">对上清单里的学院</span>
+            <span className="block text-[13px] font-medium">关联清单中的学院</span>
             <Select
               name="college"
-              aria-label="对上清单里的学院"
+              aria-label="关联清单中的学院"
               options={schools.flatMap((s) =>
                 s.colleges.map((c) => ({ value: String(c.id), label: `${s.name} ${c.name}` })),
               )}
             />
           </div>
           <Button size="sm" variant="outline" disabled={busy}>
-            对上
+            关联
           </Button>
         </Form>
       )}
       {item.college.id === null && (
         <p className="text-xs text-muted-foreground">
-          清单里没有的学院，先在
+          未列入清单的学院，请先在
           <Link to="/admin/colleges" className="link">
             院校管理
           </Link>
-          里加上再对上；对上的学院接入了来源，就自动算已收录
+          中添加，再进行关联。关联的学院接入来源后，自动标为已收录
         </p>
       )}
       {item.school.id === null && (
         <Form method="post" className="flex flex-wrap items-end gap-2">
           {hidden("match_school")}
           <div className="min-w-0 flex-1 space-y-1.5">
-            <span className="block text-[13px] font-medium">只对上学校</span>
+            <span className="block text-[13px] font-medium">仅关联学校</span>
             <Select
               name="school"
-              aria-label="只对上学校"
+              aria-label="仅关联学校"
               options={schools.map((s) => ({ value: String(s.id), label: s.name }))}
             />
           </div>
           <Button size="sm" variant="outline" disabled={busy}>
-            对上
+            关联
           </Button>
         </Form>
       )}
       <Form method="post" className="flex flex-wrap items-end gap-2">
         {hidden("merge")}
-        <Field label="是重复的，并进" hint="填另一条的编号，在各栏里每条后面的 # 号">
+        <Field label="重复，合并到" hint="填写另一条的编号，即各栏中每条后面的 # 号">
           <input name="into" required inputMode="numeric" pattern="[0-9]+" className="field w-32" />
         </Field>
         <Button size="sm" variant="outline" disabled={busy}>

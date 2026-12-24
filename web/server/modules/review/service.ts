@@ -32,7 +32,7 @@ export async function editProgram(
       basis,
       feedback_id: null,
     });
-    if (edits.length === 0) throw new AppError(400, "no_change", "改后的值和现在的一样");
+    if (edits.length === 0) throw new AppError(400, "no_change", "修改后的值与当前值相同");
     return edits;
   });
   const rows = await editsQuery().where("edits.id", "in", ids).orderBy("edits.id").execute();
@@ -119,7 +119,7 @@ export async function revertEdit(actor: Actor, editId: number) {
       throw new AppError(
         409,
         "edit_superseded",
-        "这一项在这次修改之后又改过或撤销过，要先撤销后来的那次",
+        "该项在这次修改之后又有修改或撤销，请先撤销较晚的一次",
       );
     }
     assertInOrder(reverted.before.reversed, reverted.after);

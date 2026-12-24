@@ -112,7 +112,7 @@ async function writeRequests<T>(operation: (trx: Transaction<DB>) => Promise<T>)
   try {
     return await db.transaction().execute(operation);
   } catch (error) {
-    const asked = [409, "duplicate", "这个学院已经有人提过了，把这条并进那一条"] as const;
+    const asked = [409, "duplicate", "该学院已有求收录，请将这一条合并过去"] as const;
     throw explainConflict(error, {
       inclusion_requests_school_id_fkey: [404, "not_found", "学校不存在"],
       inclusion_requests_college_id_fkey: [404, "not_found", "学院不存在"],
@@ -142,7 +142,7 @@ export async function askForCollege(userId: number, input: z.infer<typeof Inclus
   const { url_hint, note, ...college } = input;
   return writeRequests(async (trx) => {
     if ("college_id" in college && (await crawled(trx, college.college_id))) {
-      throw new AppError(409, "already_included", "这个学院已经收录了");
+      throw new AppError(409, "already_included", "该学院已收录");
     }
     const created = await trx
       .insertInto("inclusion_requests")
@@ -162,7 +162,7 @@ export async function askForCollege(userId: number, input: z.infer<typeof Inclus
         throw new AppError(
           429,
           "daily_limit",
-          `一天内最多求收录 ${REQUESTS_PER_DAY} 个清单里没有的学院`,
+          `一天内最多提交 ${REQUESTS_PER_DAY} 个未列入清单的学院`,
         );
       }
     }
@@ -176,7 +176,7 @@ export async function askForCollege(userId: number, input: z.infer<typeof Inclus
         )
         .executeTakeFirstOrThrow();
       if (asked.status === "included") {
-        throw new AppError(409, "already_included", "这个学院已经收录了");
+        throw new AppError(409, "already_included", "该学院已收录");
       }
       id = asked.id;
     }
@@ -202,7 +202,7 @@ export async function voteFor(userId: number, requestId: number) {
       .executeTakeFirst();
     if (!request) throw new AppError(404, "not_found", "求收录不存在");
     if (request.status === "included") {
-      throw new AppError(409, "already_included", "这个学院已经收录了");
+      throw new AppError(409, "already_included", "该学院已收录");
     }
     await vote(trx, userId, requestId);
   });
@@ -288,10 +288,10 @@ export async function updateRequest(
       .executeTakeFirst();
     if (!before) throw new AppError(404, "not_found", "求收录不存在");
     if ("school_id" in patch && before.college_id !== null) {
-      throw new AppError(409, "already_matched", "已经对上清单里的学院了");
+      throw new AppError(409, "already_matched", "已关联清单中的学院");
     }
     if ("status" in patch && patch.status === "included" && before.college_id === null) {
-      throw new AppError(409, "not_matched", "先对上清单里的学院才能算已收录");
+      throw new AppError(409, "not_matched", "请先关联清单中的学院，再标为已收录");
     }
     const after = await trx
       .updateTable("inclusion_requests")
@@ -337,7 +337,7 @@ export async function updateRequest(
 
 // Its votes go to the other one, each person still once.
 export async function mergeRequest(actor: Actor, id: number, into: number) {
-  if (id === into) throw new AppError(400, "invalid_request", "不能并进自己");
+  if (id === into) throw new AppError(400, "invalid_request", "不能合并到自身");
   await writeRequests(async (trx) => {
     const rows = await trx
       .selectFrom("inclusion_requests")
@@ -351,7 +351,7 @@ export async function mergeRequest(actor: Actor, id: number, into: number) {
     if (!before || !target) throw new AppError(404, "not_found", "求收录不存在");
     // The college it is matched to is what its followers count by and what being crawled includes.
     if (before.college_id !== null && target.college_id === null) {
-      throw new AppError(409, "merge_into_matched", "这条对上了学院，要把另一条并进这一条");
+      throw new AppError(409, "merge_into_matched", "该条已关联学院，请将另一条合并到这一条");
     }
     const moved = await trx
       .insertInto("inclusion_votes")
@@ -418,11 +418,11 @@ async function tell(trx: Transaction<DB>, ids: number[]) {
         row.status === "included"
           ? {
               title: `${name}已收录`,
-              body: "鼠钟开始抓它的通知了",
+              body: "鼠钟已开始抓取该学院的通知",
               link: `/colleges/${row.college_id}` as const,
             }
           : {
-              title: `${name}暂时抓不了`,
+              title: `${name}暂时无法抓取`,
               body: `原因：${row.reason}`,
               link: "/requests?status=unavailable" as const,
             };

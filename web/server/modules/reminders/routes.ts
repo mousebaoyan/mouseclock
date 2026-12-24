@@ -65,12 +65,12 @@ const MailAccount = z.object({
 });
 
 const signedIn = {
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("账号已冻结"),
 };
 
 const ownerOnly = {
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("只有站长能操作"),
 };
 
@@ -182,7 +182,7 @@ export const remindersRoutes = createRouter()
       path: "/programs/{id}/subscription",
       summary: "订阅项目",
       description:
-        "订阅过的照样返回 204。订阅时已过提醒的时候、还没截止的，马上来一条「快截止了」（总体设计 §11.3）。",
+        "订阅过的照样返回 204。订阅时已过提醒的时候、还没截止的，马上来一条「即将截止」（总体设计 §11.3）。",
       request: { params: IdParam },
       responses: {
         204: { description: "已订阅" },
@@ -351,7 +351,7 @@ export const remindersRoutes = createRouter()
       },
       responses: {
         204: { description: "已保存" },
-        400: errorResponse("请求格式有误，或新邮箱没填密码"),
+        400: errorResponse("请求格式有误，或新邮箱未填写密码"),
         ...ownerOnly,
       },
     }),
@@ -385,9 +385,9 @@ export const remindersRoutes = createRouter()
             ),
           ),
         },
-        400: errorResponse("QQ 号的格式不对"),
+        400: errorResponse("QQ 号的格式有误"),
         ...ownerOnly,
-        409: errorResponse("还没有配置发信邮箱"),
+        409: errorResponse("尚未配置发信邮箱"),
       },
     }),
     async (c) => {

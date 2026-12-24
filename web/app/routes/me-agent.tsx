@@ -20,10 +20,10 @@ type Tokens = InferResponseType<Api["me"]["tokens"]["$get"], 200>;
 type Token = Tokens["tokens"][number];
 
 const SCOPE_LABELS = {
-  read: { label: "只读", hint: "查项目，看自己的订阅、报名和消息", color: "gray" },
+  read: { label: "只读", hint: "查询项目，查看自己的订阅、报名和消息", color: "gray" },
   personal: {
     label: "只读和个人操作",
-    hint: "还能替你订阅、关注、记报名，提反馈和修改申请",
+    hint: "还可以代你订阅、关注、记录报名，提交反馈和修改申请",
     color: "blue",
   },
 } as const;
@@ -72,15 +72,15 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
   const setups = made
     ? [
         {
-          label: "Claude Code：在终端里运行",
+          label: "Claude Code：在终端中运行",
           text: `claude mcp add --transport http --scope user mouseclock ${origin}/mcp --header "Authorization: Bearer ${made.token}"`,
         },
         {
-          label: "Codex：加到 ~/.codex/config.toml 里",
+          label: "Codex：添加到 ~/.codex/config.toml",
           text: `[mcp_servers.mouseclock]\nurl = "${origin}/mcp"\nhttp_headers = { Authorization = "Bearer ${made.token}" }`,
         },
         {
-          label: "别的 Agent：把这段话发给它",
+          label: "其他 Agent：将以下内容发送给它",
           text: `请先读 ${origin}/llms.txt 了解鼠钟。它的 MCP 地址是 ${origin}/mcp，调用 MCP 和接口时都带上请求头 Authorization: Bearer ${made.token}`,
         },
       ]
@@ -89,7 +89,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
     <div className="space-y-5">
       <Panel
         title="个人令牌"
-        help="让自己的 Agent（Codex、Claude Code 等）替你查项目、订阅和记报名。令牌代表你本人，不要发给别人"
+        help="让你的 Agent（Codex、Claude Code 等）代你查询项目、订阅和记录报名。令牌代表你本人，请勿提供给他人"
       >
         <div className="space-y-4">
           <FormMessage error={actionData && "error" in actionData ? actionData.error : undefined} />
@@ -97,7 +97,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
             <div className="space-y-2 rounded-xl bg-success/8 p-3 text-[13px]">
               <p className="text-success">
                 已生成「{made.name}
-                」的令牌。令牌只显示这一次，请马上复制；它代表你本人，不要发给别人
+                」的令牌，仅显示这一次，请立即复制。令牌代表你本人，请勿提供给他人
               </p>
               <div className="flex gap-2">
                 <input
@@ -129,7 +129,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
           )}
           {/* A new key once a token is made, so the name typed for it is cleared. */}
           <Form key={made?.token} method="post" className="space-y-3">
-            <Field label="名字" hint="给哪个 Agent 用，例如「我的 Codex」">
+            <Field label="名称" hint="使用该令牌的 Agent，例如「我的 Codex」">
               <input
                 name="name"
                 required
@@ -139,7 +139,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
               />
             </Field>
             <fieldset className="space-y-1.5">
-              <legend className="mb-1.5 text-[13px] font-medium">能做什么</legend>
+              <legend className="mb-1.5 text-[13px] font-medium">权限</legend>
               {SCOPES.map((scope) => (
                 <label key={scope} className="flex items-baseline gap-2 text-[13px]">
                   <input
@@ -159,14 +159,14 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
             <Button disabled={busy}>生成令牌</Button>
           </Form>
           <p className="text-[13px] text-muted-foreground">
-            直接修改、审核和管理只能你本人在网页上做。每人最多 {limit} 个令牌，{unused_days}{" "}
-            天没用过的自动失效
+            直接修改、审核和管理只能由你本人在网页上操作。每人最多 {limit} 个令牌，{unused_days}{" "}
+            天未使用的自动失效
           </p>
         </div>
       </Panel>
       <Panel title="我的令牌" flush>
         {tokens.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">还没有令牌</p>
+          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">暂无令牌</p>
         ) : (
           <List bare>
             {tokens.map((token) => (
@@ -187,7 +187,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
                     </span>
                     <span>
                       {token.last_used_at === null ? (
-                        "还没用过"
+                        "未使用"
                       ) : (
                         <>
                           最近使用 <DateTime value={token.last_used_at} />
@@ -202,7 +202,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
           </List>
         )}
       </Panel>
-      <Panel title="下载项目" help="一届的全部项目，Agent 也可以用令牌调接口下载">
+      <Panel title="下载项目" help="下载一届的全部项目，Agent 也可以使用令牌通过接口下载">
         <div className="space-y-2">
           {cohorts.map((cohort) => (
             <Downloads key={cohort} cohort={cohort} />
@@ -229,7 +229,7 @@ function Revoke({ token, revoking, busy }: { token: Token; revoking: number; bus
   ) : (
     <Link
       to={`?revoke=${token.id}`}
-      title="作废后，用这个令牌的 Agent 马上就不能用了"
+      title="作废后，使用该令牌的 Agent 将立即无法访问"
       className={buttonVariants({
         variant: "outline",
         size: "xs",

@@ -28,12 +28,12 @@ const CollegeTagParams = z.object({ id: IntParam, tag: IntParam });
 
 const members = {
   400: errorResponse("编号的格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("账号已冻结或禁言中"),
 };
 const admins = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("只有管理员能操作"),
 };
 
@@ -148,7 +148,7 @@ export const collegeTagRoutes = createRouter()
       responses: {
         201: { description: "已加上", content: json(z.object({ id: Int })) },
         ...admins,
-        409: errorResponse("已经有这个标签了"),
+        409: errorResponse("该标签已存在"),
       },
     }),
     async (c) => {
@@ -167,7 +167,7 @@ export const collegeTagRoutes = createRouter()
         204: { description: "已改" },
         ...admins,
         404: errorResponse("标签不存在"),
-        409: errorResponse("已经有这个标签了"),
+        409: errorResponse("该标签已存在"),
       },
     }),
     async (c) => {
