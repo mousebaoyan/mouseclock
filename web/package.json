@@ -22,12 +22,12 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.5",
+    "@hono/node-server": "^2.1.13",
     "@hono/zod-openapi": "^1.6.3",
     "@modelcontextprotocol/server": "^2.4.0",
     "@react-router/node": "^8.5.5",
     "cn": "^0.5.0",
-    "hono": "^4.13.14",
+    "hono": "^4.13.28",
     "isbot": "^5.2.2",
     "kysely": "^0.29.7",
     "lucide": "^1.61.0",
@@ -36,7 +36,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.5",
-    "react-router-hono-server": "^4.1.6",
+    "react-router-hono-server": "^4.2.0",
     "xss": "^1.0.17",
     "zod": "^4.6.7"
   },
@@ -56,7 +56,7 @@
     "prettier": "^3.9.10",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
-    "vite": "^8.3.5",
+    "vite": "^8.4.5",
     "vitest": "^5.0.5"
   }
 }

@@ -81,7 +81,8 @@ def _page(page: PageObject) -> list[str | Picture]:
     if text.replace("\x00", "").strip():
         return [text.translate(_RADICALS)]
     # A scanned page is a picture with no text layer; scanners put one picture on each page.
-    return [picture(image.data) for image in page.images]
+    # One without any data can't be opened, which makes it a broken file like any other.
+    return [picture(image.data or b"") for image in page.images]
 
 
 def _lines(lines: Iterable[str]) -> str:
