@@ -56,7 +56,7 @@ export default function Users({ loaderData, actionData }: Route.ComponentProps) 
         )}
         {users.length === 0 ? (
           <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
-            没有被收回修改权限的用户
+            暂无被收回修改权限的用户
           </p>
         ) : (
           <List bare>

@@ -15,7 +15,7 @@ import { RequestStatus } from "./schemas.ts";
 
 const members = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("账号已冻结"),
 };
 

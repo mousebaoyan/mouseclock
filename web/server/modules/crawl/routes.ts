@@ -451,7 +451,7 @@ export const crawlerRoutes = router
                 })
                 .refine(
                   (run) => run.attachment_failure_count >= run.attachment_failures.length,
-                  "没读成的附件总数不能少于列出的个数",
+                  "未能读取的附件总数不能少于列出的个数",
                 )
                 .openapi("Run"),
             },

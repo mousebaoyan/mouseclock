@@ -228,7 +228,7 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
         </Form>
         {sources.items.length === 0 ? (
           <p className="px-4 py-8 text-center text-[13px] text-muted-foreground">
-            没有符合条件的来源
+            暂无符合条件的来源
           </p>
         ) : (
           <>
@@ -307,11 +307,11 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
           title="选择学院"
           description={
             <>
-              找不到学院时，请先到
+              如未找到学院，请先在
               <Link to="/admin/colleges" className="link mx-0.5">
                 院校管理
               </Link>
-              添加
+              中添加
             </>
           }
           flush
@@ -395,7 +395,7 @@ export default function Sources({ loaderData, actionData }: Route.ComponentProps
                   需要浏览器执行 JavaScript
                 </Checkbox>
                 <Checkbox name="keep_all" value="on" defaultChecked={fields?.keep_all ?? false}>
-                  全收：这个列表只发保研的通知，每条都送去抽取，不看初筛的分数
+                  全收：适用于仅发布保研通知的列表，每条通知都进入抽取，不受初筛分数影响
                 </Checkbox>
                 <Field
                   label="抓取配置（JSON）"

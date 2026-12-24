@@ -54,7 +54,7 @@ export async function getLogo(schoolId: number) {
     .select(["content_type", "data"])
     .where("school_id", "=", schoolId)
     .executeTakeFirst();
-  if (!row) throw new AppError(404, "not_found", "该学校没有校徽");
+  if (!row) throw new AppError(404, "not_found", "该学校暂无校徽");
   return row;
 }
 
@@ -87,7 +87,7 @@ export async function removeLogo(actor: Actor, schoolId: number) {
       .deleteFrom("school_logos")
       .where("school_id", "=", schoolId)
       .executeTakeFirst();
-    if (result.numDeletedRows === 0n) throw new AppError(404, "not_found", "该学校没有校徽");
+    if (result.numDeletedRows === 0n) throw new AppError(404, "not_found", "该学校暂无校徽");
     await recordAudit(trx, {
       user_id: actor.user_id,
       action: "update",

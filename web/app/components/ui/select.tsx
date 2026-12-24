@@ -338,7 +338,7 @@ function Options({
   children: ReactNode;
 }) {
   return empty ? (
-    <p className="px-3 py-4 text-center text-[13px] text-muted-foreground">没有匹配的{label}</p>
+    <p className="px-3 py-4 text-center text-[13px] text-muted-foreground">无匹配的{label}</p>
   ) : (
     // Out of the Tab order: Chrome would put a scrolling box whose items are all out of it there
     // in their stead, a stop without a name between an option and the search box.

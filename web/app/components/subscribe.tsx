@@ -55,7 +55,7 @@ export function Subscribe({
           {fetcher.data.full && (
             <span className="mt-1 block">
               <Link to="/me/subscriptions" className="link">
-                去「我的 · 订阅」取消
+                前往「我的 · 订阅」取消
               </Link>
             </span>
           )}

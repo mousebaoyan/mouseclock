@@ -19,12 +19,12 @@ export function named(title: string) {
 function fieldMessage(title: string, issue: z.core.$ZodRawIssue) {
   switch (issue.code) {
     case "invalid_type":
-      return issue.input == null ? `请填写${title}` : `${title}的格式不对`;
+      return issue.input == null ? `请填写${title}` : `${title}的格式有误`;
     case "too_small":
       if (issue.origin === "string") {
-        return issue.minimum === 1 ? `${title}不能为空` : `${title}至少要 ${issue.minimum} 个字`;
+        return issue.minimum === 1 ? `${title}不能为空` : `${title}至少 ${issue.minimum} 个字`;
       }
-      if (issue.origin === "array") return `${title}至少要有 ${issue.minimum} 项`;
+      if (issue.origin === "array") return `${title}至少 ${issue.minimum} 项`;
       return `${title}不能小于 ${issue.minimum}`;
     case "too_big":
       if (issue.origin === "string") return `${title}最多 ${issue.maximum} 个字`;
@@ -34,10 +34,10 @@ function fieldMessage(title: string, issue: z.core.$ZodRawIssue) {
       // A wrong protocol and an unparsable address both come as "url", told apart only by an
       // untyped note, so one message covers both.
       return issue.format === "url"
-        ? `${title}要写完整，以 http:// 或 https:// 开头`
-        : `${title}的格式不对`;
+        ? `请填写完整的${title}，以 http:// 或 https:// 开头`
+        : `${title}的格式有误`;
     case "invalid_value":
-      return `${title}只能从给出的选项里选`;
+      return `${title}只能从给出的选项中选择`;
     // Zod's messages do for these: they aren't about what someone typed into a field.
     case "custom":
     case "invalid_element":

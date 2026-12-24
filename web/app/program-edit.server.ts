@@ -28,7 +28,7 @@ function touched(changes: Change[], form: FormData) {
     .getAll("shown")
     .flatMap((text) => (typeof text === "string" ? Shown.parse(JSON.parse(text)) : []));
   const left = changes.filter((change) => !shown.some((place) => isDeepStrictEqual(place, change)));
-  if (left.length === 0) throw new FormError("没有改动，改好后再提交");
+  if (left.length === 0) throw new FormError("内容未修改，请修改后再提交");
   return left;
 }
 
@@ -79,8 +79,8 @@ function dateChanges(form: FormData): Change[] {
   const set = all("label").flatMap((label, i) => {
     const value = windowIn(label, starts[i], ends[i]);
     if (!label && !value) return [];
-    if (!label) throw new FormError("每个时间都要写上名称，比如「初试」");
-    if (!value) throw new FormError(`「${label}」要写开始或结束的时间`);
+    if (!label) throw new FormError("请为每个时间填写名称，例如「初试」");
+    if (!value) throw new FormError(`「${label}」需要填写开始或结束时间`);
     return [{ field: `dates:${label}`, value }];
   });
   if (new Set(set.map(({ field }) => field)).size < set.length) {
@@ -102,6 +102,6 @@ function windowIn(label: string, startText: string, endText: string) {
 function timeIn(text: string, label: string): TimeValue | undefined {
   if (!text) return undefined;
   const value = parseTime(text);
-  if (!value) throw new FormError(`${label}的写法不对，${TIME_HINT}`);
+  if (!value) throw new FormError(`${label}的格式有误，${TIME_HINT}`);
   return value;
 }

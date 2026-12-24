@@ -29,7 +29,7 @@ export function MergeForm({ programId, cancel, error, onSubmit }: Props & { prog
       <input type="hidden" name="intent" value="merge" />
       <input type="hidden" name="program" value={programId} />
       <p className="text-[13px] text-muted-foreground">
-        各版通知、修改、订阅和反馈都挪到所选项目，名称、届别和类型照所选项目的，它还没有报名通知的用这个项目的名称；合并后不能撤销
+        各版通知、修改、订阅和反馈将移到所选项目，名称、届别和类型以所选项目为准，所选项目暂无报名通知时使用当前项目的名称。合并后不能撤销
       </p>
       <div className="space-y-1.5">
         <span className="block text-[13px] font-medium">合并到</span>

@@ -53,7 +53,7 @@ export function FeedbackCard({ item, thisYear }: { item: Queued; thisYear: numbe
       <header className="space-y-0.5 border-b px-4 py-3 sm:px-5">
         <ProgramLink program={item.program} />
         <p className="text-xs text-subtle-foreground">
-          {item.user.display_name} 提于 <DateTime value={item.created_at} />
+          {item.user.display_name} 提交于 <DateTime value={item.created_at} />
           {item.via === "agent" && "，通过 Agent"}
         </p>
       </header>
@@ -62,24 +62,24 @@ export function FeedbackCard({ item, thisYear }: { item: Queued; thisYear: numbe
         <FeedbackBody feedback={item} thisYear={thisYear} />
         {item.field !== null && (
           <div className="grid gap-1 rounded-xl bg-muted/70 px-3 py-2 text-[13px] sm:grid-cols-[4rem_minmax(0,1fr)]">
-            <span className="text-muted-foreground">现在</span>
+            <span className="text-muted-foreground">当前</span>
             <span>
               {formatValue(item.field, item.current_value, thisYear)}
               {source && <span className="ml-2 text-muted-foreground">（{source}）</span>}
             </span>
             {item.changed && (
               <>
-                <span className="text-muted-foreground">提的时候</span>
+                <span className="text-muted-foreground">提交时</span>
                 <span className="flex flex-wrap items-center gap-2">
                   {formatValue(item.field, item.old_value, thisYear)}
-                  <Tag color="amber">提了以后变过</Tag>
+                  <Tag color="amber">提交后已变更</Tag>
                 </span>
               </>
             )}
           </div>
         )}
         {item.user.id === me?.id ? (
-          <p className="text-[13px] text-muted-foreground">自己提的，由别人处理</p>
+          <p className="text-[13px] text-muted-foreground">自己提交的，由他人处理</p>
         ) : (
           <form method="post" onSubmit={decide} className="space-y-2">
             <input type="hidden" name="id" value={item.id} />
@@ -88,22 +88,22 @@ export function FeedbackCard({ item, thisYear }: { item: Queued; thisYear: numbe
               required
               maxLength={500}
               aria-label="不采纳的理由"
-              placeholder={edit ? "驳回的理由" : "没问题的理由"}
+              placeholder={edit ? "驳回的理由" : "无误的理由"}
               className="field"
             />
             <div className="flex flex-wrap gap-2">
               <Button name="intent" value="feedback_accept" size="sm" formNoValidate>
-                {edit ? "通过，照申请改" : "已改正"}
+                {edit ? "通过并按申请修改" : "已改正"}
               </Button>
               <Button name="intent" value="feedback_reject" variant="outline" size="sm">
-                {edit ? "驳回" : "没问题"}
+                {edit ? "驳回" : "无误"}
               </Button>
               {!edit && (
                 <Link
                   to={`/programs/${item.program.id}?edit=${formOf(item.field)}`}
                   className={buttonVariants({ variant: "ghost", size: "sm" })}
                 >
-                  去项目页改
+                  前往项目页修改
                 </Link>
               )}
             </div>
@@ -125,7 +125,7 @@ export function DisputeCard({ dispute, thisYear }: { dispute: Dispute; thisYear:
       <header className="space-y-0.5 border-b px-4 py-3 sm:px-5">
         <ProgramLink program={dispute.program} />
         <p className="text-xs text-subtle-foreground">
-          <DateTime value={dispute.opened_at} /> 标上有争议
+          <DateTime value={dispute.opened_at} /> 标记为有争议
           <Link to={`/programs/${dispute.program.id}#edits`} className="link ml-3">
             修改记录
           </Link>
@@ -138,7 +138,7 @@ export function DisputeCard({ dispute, thisYear }: { dispute: Dispute; thisYear:
             <li key={f.id} className="space-y-1 border-b pb-3 last:border-0 last:pb-0">
               <FeedbackBody feedback={f} thisYear={thisYear} />
               <p className="flex flex-wrap items-center gap-2 text-xs text-subtle-foreground">
-                {f.user.display_name} 提于 <DateTime value={f.created_at} />
+                {f.user.display_name} 提交于 <DateTime value={f.created_at} />
                 <Tag color={FEEDBACK_STATUSES[f.status].color}>
                   {FEEDBACK_STATUSES[f.status].label}
                 </Tag>
@@ -155,7 +155,7 @@ export function DisputeCard({ dispute, thisYear }: { dispute: Dispute; thisYear:
             {(
               [
                 ["corrected", "已改正"],
-                ["confirmed", "确认没错"],
+                ["confirmed", "确认无误"],
               ] as const
             ).map(([value, label]) => (
               <label key={value} className="flex items-center gap-1.5 text-[13px]">
@@ -176,7 +176,7 @@ export function DisputeCard({ dispute, thisYear }: { dispute: Dispute; thisYear:
             required
             maxLength={500}
             aria-label="复核说明"
-            placeholder={outcome === "corrected" ? "改了什么" : "为什么没错"}
+            placeholder={outcome === "corrected" ? "修改的内容" : "无误的理由"}
             className="field"
           />
           <Button size="sm">提交复核</Button>

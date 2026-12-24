@@ -37,13 +37,13 @@ import {
 
 const readErrors = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("账号已冻结"),
 };
 const reviewErrors = {
   ...readErrors,
-  403: errorResponse("L3 以下、修改权限被收回，或者是自己提的（`own_feedback`）"),
-  404: errorResponse("没有这条待处理的反馈"),
+  403: errorResponse("L3 以下、修改权限被收回，或为自己提交的（`own_feedback`）"),
+  404: errorResponse("反馈不存在或已处理"),
 };
 
 export const feedbackRoutes = createRouter()
@@ -61,7 +61,7 @@ export const feedbackRoutes = createRouter()
         403: errorResponse("账号已冻结或禁言中"),
         404: errorResponse("项目不存在"),
         429: errorResponse(
-          `这一种一天内已经提了 ${FEEDBACK_PER_DAY} 条（\`daily_limit\`），或者通过 Agent 一天内已经提了 ${AGENT_FEEDBACK_PER_DAY} 条（\`agent_feedback_limit\`）`,
+          `同类反馈一天内已提交 ${FEEDBACK_PER_DAY} 条（\`daily_limit\`），或通过 Agent 一天内已提交 ${AGENT_FEEDBACK_PER_DAY} 条（\`agent_feedback_limit\`）`,
         ),
       },
     }),
@@ -117,7 +117,7 @@ export const feedbackRoutes = createRouter()
       responses: {
         204: { description: "已撤回" },
         ...readErrors,
-        404: errorResponse("自己没有这条待处理的反馈"),
+        404: errorResponse("自己反馈不存在或已处理"),
       },
     }),
     async (c) => {
@@ -201,7 +201,7 @@ export const feedbackRoutes = createRouter()
       responses: {
         200: { description: "有争议的项目", content: json(Disputes) },
         ...readErrors,
-        403: errorResponse("只有管理员能看"),
+        403: errorResponse("只有管理员能查看"),
       },
     }),
     async (c) => {
@@ -221,8 +221,8 @@ export const feedbackRoutes = createRouter()
         204: { description: "已复核" },
         ...readErrors,
         403: errorResponse("只有管理员能操作"),
-        404: errorResponse("没有这条争议"),
-        409: errorResponse("这条争议已经复核过了（`already_resolved`）"),
+        404: errorResponse("争议不存在"),
+        409: errorResponse("该争议已复核（`already_resolved`）"),
       },
     }),
     async (c) => {

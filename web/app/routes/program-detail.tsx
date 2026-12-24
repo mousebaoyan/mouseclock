@@ -335,7 +335,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
           className="rounded-xl bg-destructive/8 px-4 py-3 text-[13px] text-pretty sm:px-5"
         >
           <span className="font-medium text-destructive">有争议：</span>
-          有几个人反馈这里可能有错，请以原文为准
+          多人反馈此处可能有误，请以原文为准
         </p>
       )}
       {can?.admin && search.get("remove") === "merge" && (
@@ -451,7 +451,7 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
             <Panel
               id="feedback"
               title={`待处理的反馈${feedback.length > 0 ? `（${feedback.length}）` : ""}`}
-              help="别人说过的问题，不用再提"
+              help="他人已反馈的问题无需重复提交"
             >
               <WaitingFeedback feedback={feedback} me={me?.id} thisYear={thisYear} />
               {actionData?.intent === "withdraw_feedback" && (

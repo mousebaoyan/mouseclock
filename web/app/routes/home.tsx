@@ -81,13 +81,13 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <Empty>
           {notYet ? (
             <>
-              {cohort} 届的通知还没发出来，可以先看{" "}
+              {cohort} 届的通知尚未发布，可以先查看{" "}
               <Link to={hrefWith("cohort", [String(cohort - 1)])} replace className="link">
                 {cohort - 1} 届
               </Link>
             </>
           ) : (
-            "没有符合条件的项目"
+            "暂无符合条件的项目"
           )}
         </Empty>
       ) : (

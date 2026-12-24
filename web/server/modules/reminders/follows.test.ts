@@ -184,7 +184,7 @@ test("followers hear once of a round's new notices, by college, not of those rea
     .execute();
   const one = [
     "college_news",
-    "测试大学 计算机学院发了 1 条新通知",
+    "测试大学 计算机学院发布了 1 条新通知",
     "「夏令营通知」（报名）",
     `/programs/${program.id}`,
   ];
@@ -203,7 +203,7 @@ test("followers hear once of a round's new notices, by college, not of those rea
     one,
     [
       "college_news",
-      "测试大学 计算机学院发了 2 条新通知",
+      "测试大学 计算机学院发布了 2 条新通知",
       "「补充通知」（报名）；「延期通知」（报名）",
       `/colleges/${cs}`,
     ],
@@ -288,5 +288,5 @@ test("a held program is told of once a reviewer places it", async () => {
     editor,
   );
   expect(res.status).toBe(204);
-  expect((await messages()).map((m) => m[1])).toEqual(["测试大学 计算机学院发了 1 条新通知"]);
+  expect((await messages()).map((m) => m[1])).toEqual(["测试大学 计算机学院发布了 1 条新通知"]);
 });

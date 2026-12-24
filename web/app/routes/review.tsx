@@ -25,50 +25,51 @@ const REASONS: Record<Reason, { label: string; color: TagColor; guide: string }>
   unparsed_date: {
     label: "未识别的时间",
     color: "amber",
-    guide: "原文写了时间，但程序未能识别是哪一天。对照原文补上，无需补充的直接关闭。",
+    guide: "原文注明了时间，但程序未能识别具体日期。请对照原文补充，无需补充的直接关闭。",
   },
   no_deadline: {
-    label: "未写截止",
+    label: "未注明截止",
     color: "red",
     guide:
-      "报名通知中未找到报名截止时间。通读下面的通知核对：确实没写的选「确实没写」，写了的在这里补上。",
+      "报名通知中未找到报名截止时间。请通读下方的通知：确实未注明的，选择「确实未注明」；已注明的，在此处补充。",
   },
   conflicts_edit: {
     label: "与人工修改不同",
     color: "orange",
     guide:
-      "这些字段有人修改过，新通知又给出了不同的值。总表暂时保留人工修改的值，请决定是否改用新通知的值。",
+      "这些字段经人工修改过，新通知给出了不同的值。总表暂时保留人工修改的值，请决定是否改用新通知的值。",
   },
   implausible: {
     label: "时间异常",
     color: "amber",
     guide:
-      "报名截止早于通知发布日期，或一段时间的开始晚于结束，可能有误。对照原文，值正确再写入总表；这一端或另一端有误的，选「有误，改正」一起改。",
+      "报名截止早于通知发布日期，或时间段的开始晚于结束，可能有误。请对照原文，值正确时写入总表；任意一端有误时，选择「有误，改正」一并修改。",
   },
   evidence_not_found: {
     label: "原句未找到",
     color: "violet",
-    guide: "模型引用的原句在通知中找不到，值可能有误。对照原文，值正确再写入总表。",
+    guide: "模型引用的原句未在通知中找到，值可能有误。请对照原文，值正确时写入总表。",
   },
   evidence_in_picture: {
     label: "图片中的文字",
     color: "gray",
-    guide: "这些值出自图片或扫描件，文字由模型识别，可能有错字。对照下面的原图，值正确再写入总表。",
+    guide:
+      "这些值出自图片或扫描件，文字由模型识别，可能有错字。请对照下方的原图，值正确时写入总表。",
   },
   low_confidence: {
     label: "模型不确定",
     color: "sky",
-    guide: "模型对这些值把握不足。对照原文，值正确再写入总表。",
+    guide: "模型对这些值把握不足。请对照原文，值正确时写入总表。",
   },
   unknown_program: {
-    label: "项目对不上",
+    label: "项目不匹配",
     color: "blue",
-    guide: "模型认为通知属于已有项目，但该校没有对应的项目。请选择它应归入的项目，或新建项目。",
+    guide: "模型认为通知属于已有项目，但该校无对应的项目。请选择它应归入的项目，或新建项目。",
   },
   unknown_college: {
-    label: "学院对不上",
+    label: "学院不匹配",
     color: "teal",
-    guide: "抽取出的学院不属于该校。请选择它应归入的项目，或选好学院后新建项目。",
+    guide: "抽取出的学院不属于该校。请选择它应归入的项目，或选择学院后新建项目。",
   },
   implausible_cohort: {
     label: "届别异常",
@@ -89,13 +90,13 @@ const OTHERS = {
     label: "争议",
     color: "red",
     guide:
-      "这些项目有 3 人以上反馈有问题。看过反馈和修改记录后，到项目页改正，或者确认没错，写上说明再提交；待处理的反馈会一起关掉，说明就是处理结果。",
+      "这些项目有 3 人以上反馈存在问题。请查看反馈和修改记录，前往项目页改正，或确认无误，填写说明后提交。待处理的反馈将一并关闭，说明即为处理结果。",
   },
   feedback: {
     label: "反馈",
     color: "orange",
     guide:
-      "成员说项目哪里不对，或者申请改成什么。修改申请核对依据后通过就照申请改；只说有问题的，到项目页改好后点「已改正」，没问题的写明为什么。提了以后这一处又变过的会标出来。",
+      "成员反馈项目内容有误，或申请修改。修改申请经核对依据后通过，即按申请修改；仅反馈问题的，在项目页改正后点击「已改正」，无误的请写明理由。提交后该处又有变更的会标注出来。",
   },
 } satisfies Record<string, { label: string; color: TagColor; guide: string }>;
 
@@ -231,7 +232,7 @@ export default function Review({ loaderData }: Route.ComponentProps) {
   return (
     <Page title="审核" hideTitle>
       {waiting.length === 0 ? (
-        <Empty>没有待审核的条目</Empty>
+        <Empty>暂无待审核的条目</Empty>
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
           <nav
@@ -264,7 +265,7 @@ export default function Review({ loaderData }: Route.ComponentProps) {
             <Empty>
               「{current.label}」已全部处理，
               <Link to={`?reason=${waiting[0].key}`} className="link">
-                接着处理「{waiting[0].label}」
+                继续处理「{waiting[0].label}」
               </Link>
             </Empty>
           ) : (

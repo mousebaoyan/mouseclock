@@ -125,7 +125,7 @@ const Removal = z
 
 const errors = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("账号已冻结、禁言中、L3 以下，或修改权限被收回"),
 };
 
@@ -157,8 +157,8 @@ export const reviewItemsRoutes = createRouter()
       responses: {
         204: { description: "已通过" },
         ...errors,
-        404: errorResponse("条目不存在，或者选的项目、学院不是这所学校的"),
-        409: errorResponse("已经处理过了，或者这条通知已经是所选项目的版本"),
+        404: errorResponse("条目不存在，或所选的项目、学院不属于该学校"),
+        409: errorResponse("已处理，或该通知已是所选项目的版本"),
       },
     }),
     async (c) => {
@@ -182,7 +182,7 @@ export const reviewItemsRoutes = createRouter()
         204: { description: "已驳回" },
         ...errors,
         404: errorResponse("条目不存在"),
-        409: errorResponse("已经处理过了"),
+        409: errorResponse("已处理"),
       },
     }),
     async (c) => {
@@ -203,7 +203,7 @@ export const reviewItemsRoutes = createRouter()
         204: { description: "已改正" },
         ...errors,
         404: errorResponse("条目不存在"),
-        409: errorResponse("已经处理过了"),
+        409: errorResponse("已处理"),
       },
     }),
     async (c) => {
@@ -248,7 +248,7 @@ export const reviewItemsRoutes = createRouter()
         204: { description: "已合并" },
         ...errors,
         403: errorResponse("只有管理员能合并"),
-        404: errorResponse("项目不存在，或者所选的不是这所学校的"),
+        404: errorResponse("项目不存在，或所选的不属于该学校"),
       },
     }),
     async (c) => {

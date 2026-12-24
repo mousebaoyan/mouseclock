@@ -117,11 +117,11 @@ function countRequest(c: Context, kind: keyof typeof LIMITS, who: string | numbe
   const retryAfter = String(Math.ceil(((minute + 1) * 60_000 - now) / 1000));
   // A page gets the words, which the browser or the page's error shows as they are.
   if (!c.req.path.startsWith("/api/") && c.req.path !== "/mcp") {
-    const res = c.text(`${message}，请稍后再试`, 429, { "Retry-After": retryAfter });
+    const res = c.text(`${message}，请稍后重试`, 429, { "Retry-After": retryAfter });
     throw new HTTPException(429, { res });
   }
   c.header("Retry-After", retryAfter);
-  throw new AppError(429, "rate_limited", `${message}，请稍后再试`);
+  throw new AppError(429, "rate_limited", `${message}，请稍后重试`);
 }
 
 // Each test starts with nothing counted, so a test file's writes don't add up across its tests.
@@ -173,7 +173,7 @@ export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
     const found = await resolveApiToken(bearer);
     if (found) countRequest(c, "token", found.id);
     else if (!c.req.path.startsWith("/api/v1/crawler/")) {
-      throw new AppError(401, "invalid_token", "令牌不对、已作废或者太久没用失效了");
+      throw new AppError(401, "invalid_token", "令牌无效、已作废或因长期未使用而失效");
     }
     c.set("viewer", found?.viewer ?? null);
     c.set("sessionId", null);
@@ -280,7 +280,7 @@ export const accountsRoutes = createRouter()
       summary: "自己的资料",
       responses: {
         200: { description: "自己的资料", content: { "application/json": { schema: Me } } },
-        401: errorResponse("没有登录"),
+        401: errorResponse("未登录"),
       },
     }),
     async (c) => {
@@ -321,7 +321,7 @@ export const accountsRoutes = createRouter()
       responses: {
         204: { description: "已记下" },
         400: errorResponse("请求格式有误"),
-        401: errorResponse("没有登录"),
+        401: errorResponse("未登录"),
         403: errorResponse("账号已冻结"),
       },
     }),

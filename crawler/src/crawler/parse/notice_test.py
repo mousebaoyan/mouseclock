@@ -288,7 +288,7 @@ def test_a_broken_link_against_the_pages_base_spoils_only_itself(
     ],
 )
 def test_a_page_no_template_knows_is_not_guessed_at(page: str) -> None:
-    with pytest.raises(ParseError, match="认不出正文"):
+    with pytest.raises(ParseError, match="无法识别正文"):
         parse_notice(page.encode(), URL, None)
 
 

@@ -174,7 +174,7 @@ test("120 requests a minute an address not logged in, pages and API alike, emble
     // A page gets the words rather than the API's error.
     const page = await app.request("/colleges", from("203.0.113.1"));
     expect(page.status).toBe(429);
-    expect(await page.text()).toBe("未登录时每分钟最多访问 120 次，请稍后再试");
+    expect(await page.text()).toBe("未登录时每分钟最多访问 120 次，请稍后重试");
     expect((await app.request("/api/v1/schools/999999/logo", from("203.0.113.1"))).status).toBe(
       404,
     );

@@ -159,7 +159,7 @@ export async function deliver(mail: Mail) {
 export async function testMailAccounts(to: string, mail: Omit<Mail, "to">) {
   const accounts = await mailAccounts();
   if (accounts.length === 0) {
-    throw new AppError(409, "email_not_configured", "还没有配置发信邮箱");
+    throw new AppError(409, "email_not_configured", "尚未配置发信邮箱");
   }
   const results = [];
   for (const account of accounts) {

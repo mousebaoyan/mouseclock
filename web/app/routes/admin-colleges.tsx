@@ -221,7 +221,7 @@ export default function Colleges({ loaderData, actionData }: Route.ComponentProp
                 ...TIERS.map((t) => ({ value: t.value, label: t.label })),
               ]}
             />
-            <p className="text-xs text-muted-foreground">只选最高的一个</p>
+            <p className="text-xs text-muted-foreground">仅选择最高的一项</p>
           </div>
         </div>
         <div className="flex gap-2">
@@ -418,7 +418,7 @@ export default function Colleges({ loaderData, actionData }: Route.ComponentProp
                         options={schoolOptions.map((s) => ({ value: String(s.id), label: s.name }))}
                       />
                       <p className="text-xs text-muted-foreground">
-                        找不到学校时可在学校列表中搜索
+                        如未找到学校，可在学校列表中搜索
                       </p>
                     </div>
                     <Field label="学院名称">

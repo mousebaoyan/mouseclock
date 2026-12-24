@@ -24,7 +24,7 @@ import { createSource, getSource, latestRuns, listSources, updateSource } from "
 
 const errors = {
   400: errorResponse("请求格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("只有管理员能操作"),
   404: errorResponse("学院或来源不存在"),
   409: errorResponse("网址重复"),

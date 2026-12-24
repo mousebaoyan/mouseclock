@@ -147,5 +147,5 @@ def test_a_broken_file_is_an_error() -> None:
         file_parts(b"\x89PNG\r\n\x1a\n")
     # What a site sends in place of the file, or a file cut short of its header.
     for data in (b"Access denied", b"PK"):
-        with pytest.raises(ParseError, match="认不出文件格式"):
+        with pytest.raises(ParseError, match="无法识别文件格式"):
             file_parts(data)

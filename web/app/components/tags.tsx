@@ -118,7 +118,7 @@ export const REQUEST_STATUSES: Record<RequestStatus, string> = {
   queued: "排队中",
   onboarding: "接入中",
   included: "已收录",
-  unavailable: "暂时抓不了",
+  unavailable: "暂时无法抓取",
 };
 
 // How far one's application went (design §9.4), in the order the stages are offered.

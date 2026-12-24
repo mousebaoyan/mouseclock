@@ -154,7 +154,7 @@ def parse_notice(body: bytes, url: str, content_type: str | None) -> Notice:
     root.make_links_absolute(base, resolve_base_href=False, handle_failures="ignore")
     content = _body(root)
     if content is None:
-        raise ParseError("认不出正文")
+        raise ParseError("无法识别正文")
     text = _Text()
     text.walk(content)
     return Notice(

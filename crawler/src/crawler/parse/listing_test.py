@@ -430,11 +430,11 @@ def test_explicit_http_config_and_redirect_base_are_used_for_pagination_and_link
 @pytest.mark.parametrize(
     ("config", "detail"),
     [
-        ({"unknown": True}, "配置不对: unknown"),
-        ({"force_http": "true"}, "配置不对: force_http"),
+        ({"unknown": True}, "配置有误: unknown"),
+        ({"force_http": "true"}, "配置有误: force_http"),
         (
             {"selectors": {"items": "[", "title": ".//a", "link": ".//a/@href"}},
-            "配置不对: selectors.items",
+            "配置有误: selectors.items",
         ),
         (
             {"selectors": {"items": "string(//li)", "title": ".//a", "link": ".//a/@href"}},
@@ -712,7 +712,7 @@ def test_a_list_behind_a_login_says_so() -> None:
     )
     with pytest.raises(StepError) as caught:
         sites.run(lambda f: list_items(PageSession(f, None), source(), clock=lambda: 0.0))
-    assert (caught.value.failure, caught.value.detail) == ("restricted", "要登录")
+    assert (caught.value.failure, caught.value.detail) == ("restricted", "需要登录")
 
 
 def test_a_later_page_kept_back_ends_the_list_with_what_came_before() -> None:

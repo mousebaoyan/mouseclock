@@ -43,16 +43,16 @@ export default function EmailSettings({ loaderData, actionData }: Route.Componen
   const { settings, saved } = loaderData;
   const busy = useNavigation().state !== "idle";
   return (
-    <Panel title="邮件提醒" help="消息都会出现在站内的消息页；勾选的几类同时发到你的 QQ 邮箱">
+    <Panel title="邮件提醒" help="所有消息都会显示在站内的消息页，勾选的类型同时发送到你的 QQ 邮箱">
       <Form method="post" className="space-y-4">
         <FormMessage error={actionData?.error} saved={saved && "已保存"} />
         {!settings.receives && (
           <p className="text-[13px] text-muted-foreground">
-            你的账号没有绑定 QQ 号，收不到邮件，消息仍会出现在站内
+            你的账号未绑定 QQ 号，无法接收邮件，消息仍会显示在站内
           </p>
         )}
         {settings.kinds.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">目前没有会发邮件的消息</p>
+          <p className="text-[13px] text-muted-foreground">暂无可发送邮件的消息类型</p>
         ) : (
           <ul className="space-y-3">
             {settings.kinds.map((kind) => (

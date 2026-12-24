@@ -140,7 +140,7 @@ export async function finishExtraction(
       .where("e.id", "=", id)
       .forUpdate(["e", "s"])
       .executeTakeFirst();
-    if (!extraction) throw new AppError(404, "not_found", "没有领过这次抽取");
+    if (!extraction) throw new AppError(404, "not_found", "未领取过这次抽取");
     if (extraction.finished_at) return;
     const { snapshot_id, source_id, started_at, queued_at } = extraction;
 

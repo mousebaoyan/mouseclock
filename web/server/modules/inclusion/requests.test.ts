@@ -160,7 +160,7 @@ test("admins move asks along; those who asked and voted hear how it ended", asyn
   expect((await patch(admin, id, { status: "unavailable", reason })).status).toBe(204);
   const unavailable = [
     "inclusion_result",
-    "测试大学 计算机学院暂时抓不了",
+    "测试大学 计算机学院暂时无法抓取",
     "/requests?status=unavailable",
   ];
   expect(await messages()).toEqual([

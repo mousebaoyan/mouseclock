@@ -36,7 +36,7 @@ const collator = new Intl.Collator("zh-CN");
 export default function MeFollows({ loaderData }: Route.ComponentProps) {
   const { schools, cohort } = loaderData;
   if (schools.length === 0) {
-    return <Empty>还没有关注的学院，在学院页或院校清单里点「关注」</Empty>;
+    return <Empty>暂无关注的学院，可在学院页或院校清单中点击「关注」</Empty>;
   }
   return (
     <div className="space-y-6">
@@ -71,7 +71,7 @@ export default function MeFollows({ loaderData }: Route.ComponentProps) {
                       <span>
                         {cohort} 届 {programs} 个项目
                       </span>
-                      <span>{latest_notice ? `最近一条通知 ${latest_notice}` : "还没有通知"}</span>
+                      <span>{latest_notice ? `最近一条通知 ${latest_notice}` : "暂无通知"}</span>
                       {request && (
                         <Link to={`/requests?status=${request.status}`} className="link">
                           求收录{REQUEST_STATUSES[request.status]}

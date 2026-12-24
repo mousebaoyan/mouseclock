@@ -77,7 +77,7 @@ export default function AdminTags({ loaderData, actionData }: Route.ComponentPro
     <Page title="学院标签" hideTitle>
       <Panel
         title="学院标签"
-        help="成员只能从这些标签里选；改名不影响已经贴的，删除连同大家贴的一起删"
+        help="成员只能从这些标签中选择。改名不影响已贴的标签，删除时一并删除成员已贴的"
         flush
       >
         {(actionData?.error || saved) && (
@@ -144,9 +144,7 @@ export default function AdminTags({ loaderData, actionData }: Route.ComponentPro
                   <input type="hidden" name="id" value={tag.id} />
                   <p className="text-[13px]">
                     删除「{tag.name}」？
-                    {tag.voters > 0
-                      ? `${tag.voters} 个人贴过，他们贴的会一起删掉。`
-                      : "还没有人贴过。"}
+                    {tag.voters > 0 ? `已有 ${tag.voters} 人贴过，将一并删除` : "暂无人贴过"}
                   </p>
                   <div className="flex gap-2">
                     <Button size="sm" variant="destructive" disabled={busy}>
@@ -162,7 +160,7 @@ export default function AdminTags({ loaderData, actionData }: Route.ComponentPro
           ))}
         </List>
       </Panel>
-      <Panel title="新增标签" help="用词要中性；说明讲清楚贴它是什么意思">
+      <Panel title="新增标签" help="用词应保持中性，说明中写明标签的含义">
         {/* Empty again once one is added. */}
         <TagForm tag={null} tags={tags} busy={busy} key={tags.map((t) => t.id).join()} />
       </Panel>

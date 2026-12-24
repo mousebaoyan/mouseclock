@@ -20,9 +20,9 @@ type Rules = InferResponseType<Api["admin"]["email-rules"]["$get"], 200>;
 type Accounts = InferResponseType<Api["admin"]["mail-accounts"]["$get"], 200>;
 
 const RULES = [
-  { value: "default_on", label: "默认发" },
-  { value: "default_off", label: "默认不发" },
-  { value: "never", label: "不发" },
+  { value: "default_on", label: "默认发送" },
+  { value: "default_off", label: "默认不发送" },
+  { value: "never", label: "不发送" },
 ] as const;
 
 export function meta() {
@@ -153,7 +153,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       <Panel
         id="email"
         title="邮件规则"
-        help="每类消息是否发邮件。成员没改过的按默认，改过的按自己的；设为「不发」的任何人都不发"
+        help="每类消息是否发送邮件。成员未设置的使用默认值，已设置的以成员设置为准。设为「不发送」的，对所有人都不发送"
       >
         <Form method="post" className="space-y-4">
           <input type="hidden" name="intent" value="rules" />
@@ -178,7 +178,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
       <Panel
         id="mailboxes"
         title="发信邮箱"
-        help="按顺序使用，一个发不出去时换下一个。密码加密保存，不会再显示"
+        help="按顺序使用，发送失败时改用下一个。密码加密保存，不再显示"
       >
         <div className="space-y-4">
           <FormMessage error={errorAt("accounts")} saved={saved === "accounts" && "已保存"} />
@@ -216,7 +216,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
                   type="password"
                   autoComplete="new-password"
                   aria-label="密码"
-                  placeholder={account ? "已设置，留空不改" : "授权码"}
+                  placeholder={account ? "已设置，留空则不修改" : "授权码"}
                   className="field"
                 />
                 {account ? (
@@ -234,14 +234,14 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             <Form method="post" className="flex flex-wrap items-start gap-2 border-t pt-4">
               <input type="hidden" name="intent" value="test" />
               <Field
-                label="试发到"
-                hint="填你自己的 QQ 号，每个邮箱各发一封"
+                label="测试邮件收件人"
+                hint="填写你的 QQ 号，每个邮箱各发送一封"
                 className="min-w-48 flex-1"
               >
                 <input name="qq" required inputMode="numeric" className="field" />
               </Field>
               <Button variant="outline" disabled={busy} className="mt-6.5">
-                试发
+                发送测试邮件
               </Button>
             </Form>
           )}
@@ -251,7 +251,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
                 <li key={result.username}>
                   {result.username}：
                   {result.error === null ? (
-                    <span className="text-success">已发出</span>
+                    <span className="text-success">已发送</span>
                   ) : (
                     <span className="text-destructive">{result.error}</span>
                   )}
@@ -287,7 +287,7 @@ export default function Settings({ loaderData, actionData }: Route.ComponentProp
             <input type="hidden" name="intent" value="create" />
             <Field
               label="令牌名称"
-              hint="标明用于哪个抓取节点，例如「上海」"
+              hint="标明所属的抓取节点，例如「上海」"
               className="min-w-48 flex-1"
             >
               <input

@@ -23,9 +23,9 @@ def refusal(body: bytes, url: str, content_type: str | None) -> str | None:
     `url`, says so."""
     path = urlsplit(url).path.lower()
     if _LOGIN.search(path):
-        return "要登录"
+        return "需要登录"
     if _CAPTCHA.search(path):
-        return "要验证码"
+        return "需要验证码"
     try:
         root = parse_webpage(body, content_type)
     except ParseError:
@@ -36,5 +36,5 @@ def refusal(body: bytes, url: str, content_type: str | None) -> str | None:
     # VSB asks for a captcha before some downloads, under the heading 请输入验证码下载附件.
     code = root.get_element_by_id("codeValue", None)
     if code is not None and code.tag == "input" and root.xpath("//h1[contains(., '验证码')]"):
-        return "要验证码"
+        return "需要验证码"
     return None

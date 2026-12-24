@@ -99,7 +99,7 @@ export const dashboardRoutes = createRouter()
       },
       responses: {
         200: { description: "这一天的抓取", content: { "application/json": { schema: CrawlDay } } },
-        401: errorResponse("没有登录"),
+        401: errorResponse("未登录"),
         403: errorResponse("账号已冻结"),
       },
     }),
@@ -118,7 +118,7 @@ export const dashboardRoutes = createRouter()
       request: { params: IdParam },
       responses: {
         204: { description: "已排队" },
-        401: errorResponse("没有登录"),
+        401: errorResponse("未登录"),
         403: errorResponse("不是管理员"),
         404: errorResponse("快照不存在"),
         409: errorResponse("这条通知有更新的快照"),

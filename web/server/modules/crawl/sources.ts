@@ -19,7 +19,7 @@ async function write<T>(operation: (trx: Transaction<DB>) => Promise<T>) {
     return await db.transaction().execute(operation);
   } catch (error) {
     throw explainConflict(error, {
-      sources_url_key: [409, "duplicate", "已有这个来源网址"],
+      sources_url_key: [409, "duplicate", "该来源网址已存在"],
       sources_college_id_fkey: [404, "not_found", "所属学院不存在"],
     });
   }

@@ -24,7 +24,7 @@ const CrawlerToken = z
   .openapi("CrawlerToken");
 
 const errors = {
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("只有站长能操作"),
 };
 
@@ -56,7 +56,7 @@ export const tokenRoutes = createRouter()
           content: json(
             z.strictObject({
               name: z
-                .string(named("名字"))
+                .string(named("名称"))
                 .trim()
                 .min(1)
                 .max(100)
@@ -86,10 +86,10 @@ export const tokenRoutes = createRouter()
       request: { params: IdParam },
       responses: {
         204: { description: "已作废" },
-        400: errorResponse("编号不对"),
+        400: errorResponse("编号有误"),
         ...errors,
         404: errorResponse("令牌不存在"),
-        409: errorResponse("已经作废了"),
+        409: errorResponse("已作废"),
       },
     }),
     async (c) => {

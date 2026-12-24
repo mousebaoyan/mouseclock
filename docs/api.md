@@ -52,7 +52,7 @@
 | 消息 | `GET /messages` | 自己的消息，最新的在前，分页；每条带 `seen`，这一次新来的为 `false`，`programs` 是说的哪几个项目（[总体设计 §11.1](design.md#111-站内消息)） |
 | | `POST /messages/seen` | `{ up_to }`：把这一条和更早的标成看过了；消息页打开后，用页上最新的那条调，之后才到的不受影响。或者 `{ ids }`：只标这几条 |
 | | `POST /messages/shown` | `{ ids }`：手机上已经弹出了这几条，还在等手机的邮件不再发；不标成看过。鼠兜用（[总体设计 §11.6](design.md#116-鼠兜安卓-app)） |
-| 订阅和关注 | `PUT`、`DELETE /programs/{id}/subscription` | 订阅、取消；到了上限返回 `409 subscription_limit`；订阅时已过提醒时候、还没截止的，马上来一条「快截止了」（[总体设计 §11.3](design.md#113-订阅和截止提醒)） |
+| 订阅和关注 | `PUT`、`DELETE /programs/{id}/subscription` | 订阅、取消；到了上限返回 `409 subscription_limit`；订阅时已过提醒时候、还没截止的，马上来一条「即将截止」（[总体设计 §11.3](design.md#113-订阅和截止提醒)） |
 | | `GET /me/subscriptions` | 自己订阅的项目，字段同总表，还没截止的按截止排在前，截止了的在后；以及最多能订几个（`limit`）。「我的 · 订阅」和总表卡片上的「已订阅」用 |
 | | `DELETE /me/subscriptions/closed` | 取消全部已截止的订阅 |
 | | `PUT`、`DELETE /colleges/{id}/follow` | 关注、取消（[总体设计 §11.4](design.md#114-关注学院)）；关注还没收录的学院，算替它求收录 |
@@ -74,10 +74,10 @@
 | | `POST /review-items/{id}/accept`、`POST /review-items/{id}/reject` | 通过或驳回，效果见[总体设计 §12.2](design.md#122-审核)；通过时，对不上的项目要从这所学校里选好放到哪，可能重复的选出原来的那个；用不上的选择返回 400，通过后哪段时间的开始晚于结束返回 `400 reversed_window` |
 | | `POST /review-items/{id}/correct` | 在条目里直接改正：带 `{ changes }`，写法同 `PATCH /programs/{id}`，算一次人工修改，依据是这条通知的链接，同时关掉条目；没写截止的要补上截止或额满即止。L3 以上，只认网页会话 |
 | | `GET /feedback` | 待处理的反馈，先提的在前，分页，审核页用：每条带这一处现在的值和来源（`current_version`），提了以后又变过的标出来（`changed`）。L3 以上，只认网页会话 |
-| | `POST /feedback/{id}/accept`、`POST /feedback/{id}/reject` | 处理反馈（[总体设计 §12.2](design.md#122-审核)）：修改申请通过就照申请改，只说有问题的是「已改正」；驳回和「没问题」要带 `{ note }`。L3 以上，只认网页会话；处理自己提的返回 `403 own_feedback`，照申请改完哪段时间的开始晚于结束返回 `400 reversed_window` |
+| | `POST /feedback/{id}/accept`、`POST /feedback/{id}/reject` | 处理反馈（[总体设计 §12.2](design.md#122-审核)）：修改申请通过就照申请改，只说有问题的是「已改正」；驳回和「无误」要带 `{ note }`。L3 以上，只认网页会话；处理自己提的返回 `403 own_feedback`，照申请改完哪段时间的开始晚于结束返回 `400 reversed_window` |
 | | `POST /programs/{id}/verify` | 标记已核对，L3 以上，只认网页会话 |
 | | `GET /disputes` | 有争议的项目和上次复核以后的反馈，各带现在的状态，审核页用；管理员 |
-| | `POST /disputes/{id}/resolve` | 复核这条争议，管理员，只认网页会话：带 `{ result, note }`，`result` 是改正了 `corrected` 还是确认没错 `confirmed`；这个项目待处理的反馈照它一起关掉（[总体设计 §12.3](design.md#123-争议)）。已经复核过的返回 `409 already_resolved` |
+| | `POST /disputes/{id}/resolve` | 复核这条争议，管理员，只认网页会话：带 `{ result, note }`，`result` 是改正了 `corrected` 还是确认无误 `confirmed`；这个项目待处理的反馈照它一起关掉（[总体设计 §12.3](design.md#123-争议)）。已经复核过的返回 `409 already_resolved` |
 | | `GET /programs/{id}/merge-targets`、`POST /programs/{id}/merge` | 合并到其他项目，管理员，只认网页会话：列出这所学校的别的项目；带 `{ into }` 把这个项目并进所选的，效果见[总体设计 §12.2](design.md#122-审核)，记进操作日志 |
 | | `DELETE /programs/{id}` | 删除项目，管理员，只认网页会话：带 `{ reason }`，理由必填。软删除，版本、快照和记录都留着，它待审的条目一起关掉，记进操作日志 |
 | 求收录 | `GET /inclusion-requests?status=`、`POST /inclusion-requests` | 列表、提交（[总体设计 §10.1](design.md#101-求收录)）：学院已收录的返回 `409 already_included`；有人提过、还没收录的算同求，返回那一条。列表里关注着这个学院的也算同求：`votes` 每人算一次，`mine` 是自己同求了或关注着，`following` 是关注着 |
@@ -98,7 +98,7 @@
 | | `GET /admin/users`，`POST /admin/users/{id}/restore-edits` | 管理员查看收回了修改权限的人，恢复某人的修改权限：收回时撤销的修改不跟着回来；没被收回的返回 `409 not_revoked`。恢复记进操作日志 |
 | | `GET`、`POST /admin/crawler-tokens`，`POST /admin/crawler-tokens/{id}/revoke` | 站长查询、生成、作废抓取节点令牌：生成时返回的令牌只出现这一次，作废马上生效；生成和作废记进操作日志 |
 | | `GET`、`POST /admin/tags`，`PATCH`、`DELETE /admin/tags/{id}` | 管理员管学院标签的预设：名字、说明、颜色、顺序；删除连同大家贴的一起删。都记进操作日志 |
-| | `GET`、`PUT /admin/email-rules` | 站长查看、设定每类消息的邮件规则：默认发、默认不发、不发；记进操作日志 |
+| | `GET`、`PUT /admin/email-rules` | 站长查看、设定每类消息的邮件规则：默认发送、默认不发送、不发送；记进操作日志 |
 | | `GET`、`PUT /admin/mail-accounts`，`POST /admin/mail-accounts/test` | 站长查看、保存发信邮箱，按顺序整个替换；密码只写不读，返回时只说设没设过。测试时填站长自己的 QQ 号，每个邮箱各给它发一封，返回各自成没成。保存记进操作日志 |
 
 ## 4. MCP

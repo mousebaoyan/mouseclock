@@ -53,7 +53,7 @@ export async function revokeCrawlerToken(owner: Actor, id: number) {
       .forUpdate()
       .executeTakeFirst();
     if (!token) throw new AppError(404, "not_found", "令牌不存在");
-    if (token.revoked_at) throw new AppError(409, "already_revoked", "这个令牌已经作废了");
+    if (token.revoked_at) throw new AppError(409, "already_revoked", "该令牌已作废");
     await trx
       .updateTable("crawler_tokens")
       .set({ revoked_at: new Date() })

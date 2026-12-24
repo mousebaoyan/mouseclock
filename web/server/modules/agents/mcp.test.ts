@@ -178,7 +178,7 @@ test("a tool calls the API as the token's owner, as far as its scope goes", asyn
   // What isn't a parameter isn't sent anywhere.
   const stray = await call(personal, "get_program", { id: program, body: {} });
   expect(stray.isError).toBe(true);
-  expect(stray.text).toContain("没有这些参数：body");
+  expect(stray.text).toContain("不支持的参数：body");
 });
 
 async function expectError(res: Response, status: number, code: string) {

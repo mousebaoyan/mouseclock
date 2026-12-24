@@ -63,7 +63,7 @@ export default function MeApplications({ loaderData }: Route.ComponentProps) {
       </fieldset>
       {applications.length === 0 ? (
         <Empty>
-          {total === 0 ? "还没有记过报名，在项目页上点「记报名」" : "没有这个进度的报名"}
+          {total === 0 ? "暂无报名记录，可在项目页点击「记报名」添加" : "暂无该进度的报名"}
         </Empty>
       ) : (
         <ul className="space-y-3">

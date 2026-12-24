@@ -67,7 +67,7 @@ const unlessUnchanged = createMiddleware<AppEnv>(async (c, next) => {
 
 const errors = {
   400: errorResponse("编号的格式有误"),
-  401: errorResponse("没有登录"),
+  401: errorResponse("未登录"),
   403: errorResponse("账号已冻结"),
 };
 
@@ -120,7 +120,7 @@ export const programsRoutes = createRouter()
       request: { query: NoticeQuery },
       responses: {
         200: { description: "项目，还没截止的在前", content: json(ProgramTable) },
-        400: errorResponse("没有给网址"),
+        400: errorResponse("未提供网址"),
       },
     }),
     async (c) => {
@@ -144,7 +144,7 @@ export const programsRoutes = createRouter()
           },
         },
         ...errors,
-        400: errorResponse("届或格式不对"),
+        400: errorResponse("届或格式有误"),
       },
     }),
     async (c) => {
@@ -235,7 +235,7 @@ export const programsRoutes = createRouter()
       responses: {
         204: { description: "已记下" },
         ...errors,
-        400: errorResponse("编号或填的内容有误"),
+        400: errorResponse("编号或填写的内容有误"),
         404: errorResponse("项目不存在"),
       },
     }),
@@ -271,8 +271,8 @@ export const programsRoutes = createRouter()
       request: { query: z.object({ stage: Stage.optional() }) },
       responses: {
         200: { description: "报名记录", content: json(Applications) },
-        400: errorResponse("进度的写法有误"),
-        401: errorResponse("没有登录"),
+        400: errorResponse("进度的格式有误"),
+        401: errorResponse("未登录"),
         403: errorResponse("账号已冻结"),
       },
     }),
@@ -314,7 +314,7 @@ export const programsRoutes = createRouter()
           },
         },
         ...errors,
-        404: errorResponse("附件不存在，或没有保存文件"),
+        404: errorResponse("附件不存在，或未保存文件"),
       },
     }),
     async (c) => {

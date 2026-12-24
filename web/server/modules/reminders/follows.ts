@@ -146,7 +146,7 @@ export async function announceNews(
           };
         });
       const message = {
-        title: `${college.school_name} ${college.name}发了 ${notices.length} 条新通知`,
+        title: `${college.school_name} ${college.name}发布了 ${notices.length} 条新通知`,
         body: notices.map((n) => `「${n.title}」（${n.roles.join("、")}）`).join("；"),
         // One goes to its program; more to the college.
         link:

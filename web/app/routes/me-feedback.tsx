@@ -42,7 +42,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 export default function MeFeedback({ loaderData, actionData }: Route.ComponentProps) {
   const { items, total, page, per_page, thisYear } = loaderData;
   const busy = useNavigation().state !== "idle";
-  if (total === 0) return <Empty>还没有提过反馈，在项目页上点「反馈」</Empty>;
+  if (total === 0) return <Empty>暂无反馈，可在项目页点击「反馈」提交</Empty>;
   return (
     <div className="space-y-4">
       <FormMessage error={actionData?.error} />
@@ -67,7 +67,7 @@ export default function MeFeedback({ loaderData, actionData }: Route.ComponentPr
               </p>
             )}
             <div className="flex items-center gap-2 text-xs text-subtle-foreground">
-              提于 <DateTime value={f.created_at} />
+              提交于 <DateTime value={f.created_at} />
               {f.status === "pending" && (
                 <Form method="post" className="ml-auto">
                   <input type="hidden" name="feedback_id" value={f.id} />

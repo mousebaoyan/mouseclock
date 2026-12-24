@@ -24,7 +24,7 @@ async def list_items(
         config = ListConfig.model_validate(source.config or {})
     except ValidationError as error:
         location = ".".join(str(value) for value in error.errors(include_input=False)[0]["loc"])
-        raise StepError("error", f"配置不对: {location}") from error
+        raise StepError("error", f"配置有误: {location}") from error
 
     def request_url(url: str) -> str:
         parts = urlsplit(url)

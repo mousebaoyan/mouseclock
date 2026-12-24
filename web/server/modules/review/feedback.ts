@@ -38,18 +38,18 @@ export async function giveFeedback(actor: Actor, programId: number, input: Feedb
       throw new AppError(
         429,
         "agent_feedback_limit",
-        `通过 Agent 一天内最多提 ${AGENT_FEEDBACK_PER_DAY} 条反馈`,
+        `通过 Agent 一天内最多提交 ${AGENT_FEEDBACK_PER_DAY} 条反馈`,
       );
     }
     if (given.kind >= FEEDBACK_PER_DAY) {
       const what = input.kind === "edit" ? "修改申请" : "反馈";
-      throw new AppError(429, "daily_limit", `一天内最多提 ${FEEDBACK_PER_DAY} 条${what}`);
+      throw new AppError(429, "daily_limit", `一天内最多提交 ${FEEDBACK_PER_DAY} 条${what}`);
     }
     const program = await lockProgram(trx, programId);
     const { field } = input;
     const old = field === null ? null : valueAt(program, field);
     if (input.kind === "edit" && isDeepStrictEqual(old, input.value)) {
-      throw new AppError(400, "no_change", "改后的值和现在的一样");
+      throw new AppError(400, "no_change", "修改后的值与当前值相同");
     }
     await trx
       .deleteFrom("feedback")
@@ -91,7 +91,7 @@ export async function withdrawFeedback(userId: number, id: number) {
     .where("status", "=", "pending")
     .returning("id")
     .executeTakeFirst();
-  if (!row) throw new AppError(404, "not_found", "没有这条待处理的反馈");
+  if (!row) throw new AppError(404, "not_found", "反馈不存在或已处理");
 }
 
 // When the last review of a program was, to count afresh from.
@@ -246,7 +246,7 @@ export async function listFeedbackQueue(paging: { page: number; per_page: number
 }
 
 function notWaiting() {
-  return new AppError(404, "not_found", "没有这条待处理的反馈");
+  return new AppError(404, "not_found", "反馈不存在或已处理");
 }
 
 // One still waiting that its reviewer didn't give, and its program. The program is locked before
@@ -279,7 +279,7 @@ async function pending(trx: Transaction<DB>, reviewer: Actor, id: number) {
     .executeTakeFirst();
   if (!row) throw notWaiting();
   if (row.user_id === reviewer.user_id) {
-    throw new AppError(403, "own_feedback", "不能处理自己提的反馈");
+    throw new AppError(403, "own_feedback", "不能处理自己提交的反馈");
   }
   return { ...row, program };
 }
@@ -450,7 +450,7 @@ export async function resolveDispute(
       .select("program_id")
       .where("id", "=", id)
       .executeTakeFirst();
-    if (!found) throw new AppError(404, "not_found", "没有这条争议");
+    if (!found) throw new AppError(404, "not_found", "争议不存在");
     const programId = found.program_id;
     await lockProgram(trx, programId);
     const resolved = await trx
@@ -461,7 +461,7 @@ export async function resolveDispute(
       .where("resolved_at", "is", null)
       .returning("id")
       .executeTakeFirst();
-    if (!resolved) throw new AppError(409, "already_resolved", "这条争议已经复核过了");
+    if (!resolved) throw new AppError(409, "already_resolved", "该争议已复核");
     const waiting = await trx
       .selectFrom("feedback")
       .select("id")

@@ -43,7 +43,7 @@ export default function FeedbackPage({ loaderData }: Route.ComponentProps) {
       <div className="card space-y-3 px-4 py-3.5 sm:px-5">
         <FeedbackBody feedback={f} thisYear={thisYear} />
         <p className="text-xs text-subtle-foreground">
-          {f.user.display_name} 提于 <DateTime value={f.created_at} />
+          {f.user.display_name} 提交于 <DateTime value={f.created_at} />
           {f.via === "agent" && "，通过 Agent"}
         </p>
         {f.review && (
