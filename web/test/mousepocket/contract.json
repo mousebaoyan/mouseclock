@@ -102,6 +102,36 @@
       "call": "DELETE /colleges/{}/follow"
     },
     {
+      "call": "PUT /colleges/{}/tags/{}"
+    },
+    {
+      "call": "DELETE /colleges/{}/tags/{}"
+    },
+    {
+      "call": "GET /inclusion-requests",
+      "answer": "InclusionRequests"
+    },
+    {
+      "call": "POST /inclusion-requests",
+      "body": {
+        "school_id": "integer",
+        "college_name": "string"
+      }
+    },
+    {
+      "call": "POST /inclusion-requests",
+      "body": {
+        "school_name": "string",
+        "college_name": "string"
+      }
+    },
+    {
+      "call": "PUT /inclusion-requests/{}/vote"
+    },
+    {
+      "call": "DELETE /inclusion-requests/{}/vote"
+    },
+    {
       "call": "GET /programs",
       "query": {
         "cohort": "integer"
@@ -148,6 +178,19 @@
       "call": "DELETE /programs/{}/subscription"
     },
     {
+      "call": "POST /programs/{}/feedback",
+      "body": {
+        "kind": "problem",
+        "field": "string|null",
+        "reason": "string",
+        "basis": "string|null"
+      }
+    },
+    {
+      "call": "GET /snapshots/{}",
+      "answer": "Snapshot"
+    },
+    {
       "call": "GET /snapshots/{}/attachments/{}"
     }
   ],
@@ -167,6 +210,10 @@
       "start?": "TimeValue",
       "end?": "TimeValue",
       "rolling?": "boolean"
+    },
+    "Asked": {
+      "id?": "integer",
+      "name": "string"
     },
     "Attachment": {
       "position": "integer",
@@ -224,6 +271,9 @@
       "id": "integer",
       "name": "string",
       "followers?": "integer",
+      "tag_counts?": [
+        "CollegeTag"
+      ],
       "programs?": [
         "CollegeCohort"
       ]
@@ -236,6 +286,13 @@
       "apply_start?": "integer",
       "apply_deadline?": "integer",
       "closes_at": "integer"
+    },
+    "CollegeTag": {
+      "id": "integer",
+      "name": "string",
+      "description?": "string",
+      "count?": "integer",
+      "mine?": "boolean"
     },
     "CollegeTagCount": {
       "name": "string",
@@ -259,8 +316,7 @@
       "college": "ExpectedCollege",
       "kind": "string",
       "published": "TimeValue",
-      "deadline?": "TimeValue",
-      "previous": "ExpectedPrevious"
+      "deadline?": "TimeValue"
     },
     "ExpectedCollege": {
       "id": "integer",
@@ -271,11 +327,6 @@
       "expected": [
         "Expected"
       ]
-    },
-    "ExpectedPrevious": {
-      "id": "integer",
-      "published_on": "string",
-      "deadline?": "TimeValue"
     },
     "ExpectedSchool": {
       "name": "string",
@@ -303,6 +354,20 @@
     "Follows": {
       "follows": [
         "Follow"
+      ]
+    },
+    "InclusionRequest": {
+      "id": "integer",
+      "school": "Asked",
+      "college": "Asked",
+      "status": "string",
+      "reason?": "string",
+      "votes?": "integer",
+      "mine?": "boolean"
+    },
+    "InclusionRequests": {
+      "items": [
+        "InclusionRequest"
       ]
     },
     "NoticeRef": {
@@ -415,6 +480,15 @@
     "SchoolList": {
       "schools": [
         "School"
+      ]
+    },
+    "Snapshot": {
+      "id": "integer",
+      "fetched_at": "integer",
+      "notice": "NoticeRef",
+      "html": "string",
+      "attachments?": [
+        "Attachment"
       ]
     },
     "SnapshotRef": {
