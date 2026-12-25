@@ -20,7 +20,6 @@ import { apiContext, type createApi } from "../api.server.ts";
 import { readApi, readIfMember } from "../api.ts";
 import { forgetTable } from "../table-cache.ts";
 import { currentCohort, useNow } from "../time.ts";
-import { TAG_THRESHOLD } from "../../server/modules/schools/tag-rules.ts";
 import { beijingYear } from "../../server/modules/programs/time.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import type { Route } from "./+types/college-detail.ts";
@@ -185,10 +184,7 @@ function CollegeTagPanel({
   const member = me && !me.frozen ? me : null;
   const opened = college.tag_counts.find((t) => t.id === votes?.tag);
   return (
-    <Panel
-      title="学院标签"
-      help={`有成员贴过的标签显示在学院名称下方，${TAG_THRESHOLD} 人以上贴过的可用于筛选`}
-    >
+    <Panel title="学院标签">
       <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
           {college.tag_counts.map((tag) =>

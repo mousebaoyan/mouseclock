@@ -26,7 +26,7 @@ export function ExpectedNotices({
 }) {
   const key = ({ college, kind }: Expected) => `${college.id}-${kind}`;
   return (
-    <Panel title={title} help="根据上一届的时间推测，只显示到旬，请以原文为准" flush>
+    <Panel title={title} help="根据上一届的时间推测，请以原文为准" flush>
       <Table
         bare
         className="max-lg:hidden"
