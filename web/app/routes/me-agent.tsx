@@ -33,10 +33,10 @@ export function meta() {
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
-  const tokens = await readApi<Tokens>(await context.get(apiContext).me.tokens.$get());
+  const { tokens } = await readApi<Tokens>(await context.get(apiContext).me.tokens.$get());
   const url = new URL(request.url);
   return {
-    ...tokens,
+    tokens,
     revoking: Number(url.searchParams.get("revoke")),
     origin: url.origin,
     cohorts: cohortChoices(currentCohort(new Date())),
@@ -65,7 +65,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 
 // Personal tokens for one's own Agent, and downloading the cohorts (design §13).
 export default function Agent({ loaderData, actionData }: Route.ComponentProps) {
-  const { tokens, limit, unused_days, revoking, origin, cohorts } = loaderData;
+  const { tokens, revoking, origin, cohorts } = loaderData;
   const busy = useNavigation().state !== "idle";
   const made = actionData && "token" in actionData ? actionData : null;
   // Connecting an Agent, the token filled in (design §13).
@@ -87,10 +87,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
     : [];
   return (
     <div className="space-y-5">
-      <Panel
-        title="个人令牌"
-        help="让你的 Agent（Codex、Claude Code 等）代你查询项目、订阅和记录报名。令牌代表你本人，请勿提供给他人"
-      >
+      <Panel title="个人令牌" help="让你的 Agent 代你查询项目、订阅和记录报名">
         <div className="space-y-4">
           <FormMessage error={actionData && "error" in actionData ? actionData.error : undefined} />
           {made && (
@@ -158,10 +155,6 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
             </fieldset>
             <Button disabled={busy}>生成令牌</Button>
           </Form>
-          <p className="text-[13px] text-muted-foreground">
-            直接修改、审核和管理只能由你本人在网页上操作。每人最多 {limit} 个令牌，{unused_days}{" "}
-            天未使用的自动失效
-          </p>
         </div>
       </Panel>
       <Panel title="我的令牌" flush>
@@ -202,7 +195,7 @@ export default function Agent({ loaderData, actionData }: Route.ComponentProps) 
           </List>
         )}
       </Panel>
-      <Panel title="下载项目" help="下载一届的全部项目，Agent 也可以使用令牌通过接口下载">
+      <Panel title="下载项目" help="下载一届的全部项目">
         <div className="space-y-2">
           {cohorts.map((cohort) => (
             <Downloads key={cohort} cohort={cohort} />

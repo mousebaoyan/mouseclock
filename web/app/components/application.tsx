@@ -44,7 +44,7 @@ export function ApplicationForm({
             options={STAGE_OPTIONS}
           />
         </div>
-        <Field label="备注" hint="仅自己可见，最多 1000 字">
+        <Field label="备注" hint="仅自己可见">
           <textarea
             name="note"
             rows={2}

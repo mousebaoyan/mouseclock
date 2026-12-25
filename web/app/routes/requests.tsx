@@ -170,7 +170,7 @@ export default function Requests({ loaderData, actionData }: Route.ComponentProp
         />
       )}
       {asking && schools && !muted && (
-        <Panel title="求收录" help="所需学院尚未收录时，可以提交求收录。已有人提交的，记为同求">
+        <Panel title="求收录" help="所需学院尚未收录时，可以在此提交">
           <AskForm
             schools={schools}
             picked={picked}
@@ -379,7 +379,7 @@ function AskForm({
             className="field"
           />
         </Field>
-        <Field label="备注" hint="非必填，最多 500 字">
+        <Field label="备注" hint="非必填">
           <input name="note" maxLength={500} className="field" />
         </Field>
       </div>
