@@ -244,7 +244,7 @@ function RequestRow({
           </span>
           {item.url_hint && (
             <a href={item.url_hint} target="_blank" rel="nofollow noopener" className="link">
-              通知列表页
+              官网链接
             </a>
           )}
           {item.reason && <span>原因：{item.reason}</span>}
@@ -340,7 +340,7 @@ function AskForm({
               name="school_name"
               required
               maxLength={200}
-              placeholder="学校名称"
+              placeholder="学校全称，如「南京航空航天大学」"
               className="field"
             />
           )}
@@ -365,12 +365,12 @@ function AskForm({
               name="college_name"
               required
               maxLength={200}
-              placeholder="学院名称"
+              placeholder="学院全称，如「计算机科学与技术学院」"
               className="field"
             />
           )}
         </div>
-        <Field label="通知列表页的链接" hint="选填，已知时请附上">
+        <Field label="官网链接" hint="非必填，学校官网或学院的通知列表页均可">
           <input
             name="url_hint"
             type="url"
@@ -379,7 +379,7 @@ function AskForm({
             className="field"
           />
         </Field>
-        <Field label="备注" hint="最多 500 字">
+        <Field label="备注" hint="非必填，最多 500 字">
           <input name="note" maxLength={500} className="field" />
         </Field>
       </div>
