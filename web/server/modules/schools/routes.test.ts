@@ -31,7 +31,7 @@ test("admins put up and take down a school's emblem, which anyone loads from its
       headers: { ...admin.headers, "content-type": type },
       body,
     });
-  expect((await put("text/html", new Uint8Array([1]))).status).toBe(400);
+  expect((await put("image/svg+xml", new Uint8Array([1]))).status).toBe(400);
   expect((await put("image/png", new Uint8Array(LOGO_MAX_BYTES + 1))).status).toBe(413);
   expect((await put("image/png", new Uint8Array([1, 2, 3]))).status).toBe(204);
   const res = await api.admin.schools[":id"].$get({ param: { id: String(school.id) } }, admin);
@@ -39,12 +39,10 @@ test("admins put up and take down a school's emblem, which anyone loads from its
   const { logo } = await res.json();
   if (logo === null) throw new Error("No emblem");
   expect(logo).toMatch(new RegExp(`^/api/v1/schools/${school.id}/logo\\?v=\\d+$`));
-  // No sign-in needed; it changes address when it changes, so browsers may keep it, and an SVG
-  // opened on its own runs nothing.
+  // No sign-in needed; it changes address when it changes, so browsers may keep it.
   const image = await app.request(logo);
   expect(image.headers.get("content-type")).toBe("image/png");
   expect(image.headers.get("cache-control")).toContain("immutable");
-  expect(image.headers.get("content-security-policy")).toContain("sandbox");
   expect(new Uint8Array(await image.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
   const removed = await app.request(`/api/v1/admin/schools/${school.id}/logo`, {
     method: "DELETE",
