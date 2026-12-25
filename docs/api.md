@@ -48,7 +48,7 @@
 | | `POST /snapshots/{id}/extraction` | 重新抽取，管理员，只认网页会话：把快照重新排进抽取的队里（[总体设计 §8.2](design.md#82-抽取)），记进操作日志；不是这条通知最新的那份返回 `409 superseded` |
 | | `GET /programs/{id}/edits` | 修改记录：修改、撤销和争议的复核，最新的在前 |
 | 学院 | `GET /colleges`、`GET /colleges/{id}` | 院校清单、学院页。学院带有人贴的标签、颜色和人数；学院页还带关注人数、每个预设几个人贴了，以及自己关注没有、贴了哪些（没登录的都是没有）。不用登录 |
-| | `GET /schools/{id}/logo` | 校徽图片，不用登录。学校的 `logo` 字段就是这个地址，带着最后修改的时间（`?v=`），换了图片地址就变，所以响应可以一直缓存；SVG 加了 `sandbox`，单独打开也不会运行脚本 |
+| | `GET /schools/{id}/logo` | 校徽图片，不用登录。学校的 `logo` 字段就是这个地址，带着最后修改的时间（`?v=`），换了图片地址就变，所以响应可以一直缓存 |
 | 消息 | `GET /messages` | 自己的消息，最新的在前，分页；每条带 `seen`，这一次新来的为 `false`，`programs` 是说的哪几个项目（[总体设计 §11.1](design.md#111-站内消息)） |
 | | `POST /messages/seen` | `{ up_to }`：把这一条和更早的标成看过了；消息页打开后，用页上最新的那条调，之后才到的不受影响。或者 `{ ids }`：只标这几条 |
 | | `POST /messages/shown` | `{ ids }`：手机上已经弹出了这几条，还在等手机的邮件不再发；不标成看过。鼠兜用（[总体设计 §11.6](design.md#116-鼠兜安卓-app)） |
@@ -90,7 +90,7 @@
 | 数据下载 | `GET /export?cohort=&format=` | 一届的全部项目，`csv` 或 `json`，作为文件下载，登录后可用，`json` 里每个项目的 `fields` 同详情；和总表一样带 ETag（[总体设计 §13](design.md#13-agent-接入)） |
 | 群汇总 | `GET /bot/summary` | `{ text }`：写好的整段汇总，没什么可发时为 `null`（[总体设计 §11.5](design.md#115-群汇总)）。不用登录 |
 | 管理 | `GET`、`POST /admin/schools`，`GET`、`PATCH /admin/schools/{id}` | 管理员查询、新增、修改学校 |
-| | `PUT`、`DELETE /admin/schools/{id}/logo` | 管理员上传、更换或移除校徽：请求体就是图片本身，PNG、JPEG、WebP 或 SVG，不超过 16 KB |
+| | `PUT`、`DELETE /admin/schools/{id}/logo` | 管理员上传、更换或移除校徽：请求体就是图片本身，PNG、JPEG 或 WebP，不超过 16 KB；鼠兜画不了 SVG，不收 |
 | | `GET`、`POST /admin/colleges`，`GET`、`PATCH /admin/colleges/{id}` | 管理员查询、新增、修改学院 |
 | | `GET`、`POST /admin/sources`，`GET`、`PATCH /admin/sources/{id}` | 管理员查询、接入、配置来源，暂停或恢复抓取 |
 | | `POST /admin/source-probes`，`GET /admin/source-probes/{id}` | 管理员发起试抓（网址、要不要浏览器、可选的配置），查看结果：抓到的条目和生成的配置，或者失败的原因；`finished_at` 为空是还在等抓取节点。发起记进操作日志；采用结果就是用它的配置保存来源（[总体设计 §7.2](design.md#72-怎么抓)） |

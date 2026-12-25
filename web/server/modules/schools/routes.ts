@@ -78,8 +78,6 @@ export const schoolsRoutes = router
       return c.body(new Uint8Array(logo.data), 200, {
         "Content-Type": logo.content_type,
         "Cache-Control": "public, max-age=31536000, immutable",
-        // An SVG opened on its own could run scripts; this keeps it a picture.
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
         "X-Content-Type-Options": "nosniff",
       });
     },
@@ -89,7 +87,7 @@ export const schoolsRoutes = router
       method: "put",
       path: "/admin/schools/{id}/logo",
       summary: "上传或更换校徽",
-      description: `请求体就是图片本身，Content-Type 写它的类型：PNG、JPEG、WebP 或 SVG，不超过 ${LOGO_MAX_BYTES / 1024} KB`,
+      description: `请求体就是图片本身，Content-Type 写它的类型：PNG、JPEG 或 WebP，不超过 ${LOGO_MAX_BYTES / 1024} KB`,
       request: { params: IdParam, body: { required: true, content: image } },
       responses: {
         204: { description: "已保存" },
@@ -101,8 +99,7 @@ export const schoolsRoutes = router
       const admin = authorize(c, "admin");
       const declared = c.req.header("content-type")?.split(";")[0].trim().toLowerCase();
       const type = LOGO_TYPES.find((item) => item === declared);
-      if (!type)
-        throw new AppError(400, "invalid_request", "校徽只能是 PNG、JPEG、WebP 或 SVG 图片");
+      if (!type) throw new AppError(400, "invalid_request", "校徽只能是 PNG、JPEG 或 WebP 图片");
       const data = Buffer.from(await c.req.arrayBuffer());
       if (data.length === 0) throw new AppError(400, "invalid_request", "请选择校徽图片");
       await setLogo({ user_id: admin.id, via: "web" }, c.req.valid("param").id, {
