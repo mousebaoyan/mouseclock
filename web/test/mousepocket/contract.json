@@ -114,15 +114,24 @@
     {
       "call": "POST /inclusion-requests",
       "body": {
+        "college_id": "integer",
+        "url_hint": "string|null"
+      }
+    },
+    {
+      "call": "POST /inclusion-requests",
+      "body": {
         "school_id": "integer",
-        "college_name": "string"
+        "college_name": "string",
+        "url_hint": "string|null"
       }
     },
     {
       "call": "POST /inclusion-requests",
       "body": {
         "school_name": "string",
-        "college_name": "string"
+        "college_name": "string",
+        "url_hint": "string|null"
       }
     },
     {
