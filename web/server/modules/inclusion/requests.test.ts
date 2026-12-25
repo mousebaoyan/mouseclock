@@ -115,6 +115,19 @@ test("asking for a college asked for already is a vote; the queue goes by votes"
   expect((await ask(one, { school_id: schoolId, college_name: "", ...noHint })).status).toBe(400);
 });
 
+test("whoever asks after others brings the college's site where none was given, and the first one stays", async () => {
+  const [one, two, three] = await Promise.all(fakeUsers.slice(0, 3).map(writer));
+  await ask(one, { college_id: collegeId, ...noHint });
+  await ask(two, { college_id: collegeId, url_hint: "https://cs.example/", note: "" });
+  await ask(three, { college_id: collegeId, url_hint: "https://other.example/", note: "" });
+  await ask(one, { college_id: collegeId, ...noHint });
+  const res = await api["inclusion-requests"].$get({ query: { status: "queued" } }, one);
+  if (res.status !== 200) throw new Error("List failed");
+  expect((await res.json()).items.map((r) => [r.url_hint, r.votes])).toEqual([
+    ["https://cs.example/", 3],
+  ]);
+});
+
 test("one vote each; a queued ask no one votes for leaves; muted and frozen can't ask", async () => {
   const [one, two, admin, , muted, frozen] = await Promise.all(fakeUsers.map(writer));
   const { id } = await ask(one, { college_id: collegeId, ...noHint });

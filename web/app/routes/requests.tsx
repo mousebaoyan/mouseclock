@@ -244,7 +244,7 @@ function RequestRow({
           </span>
           {item.url_hint && (
             <a href={item.url_hint} target="_blank" rel="nofollow noopener" className="link">
-              官网链接
+              学院官网
             </a>
           )}
           {item.reason && <span>原因：{item.reason}</span>}
@@ -370,12 +370,12 @@ function AskForm({
             />
           )}
         </div>
-        <Field label="官网链接" hint="非必填，学校官网或学院的通知列表页均可">
+        <Field label="学院官网链接" hint="非必填，附上后便于收录">
           <input
             name="url_hint"
             type="url"
             maxLength={2000}
-            placeholder="https://"
+            placeholder="如 https://cs.nuaa.edu.cn"
             className="field"
           />
         </Field>
