@@ -12,7 +12,7 @@ const SchoolName = z.string(named("学校名称")).trim().min(1).max(200);
 const CollegeName = z.string(named("学院名称")).trim().min(1).max(200);
 const asked = {
   url_hint: z
-    .url({ protocol: /^https?$/, ...named("官网链接") })
+    .url({ protocol: /^https?$/, ...named("学院官网链接") })
     .max(2000)
     .nullable()
     .default(null),

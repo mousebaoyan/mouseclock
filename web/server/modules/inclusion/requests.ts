@@ -137,7 +137,8 @@ export function crawled(executor: Kysely<DB>, collegeId: number) {
 // names (api.md §1). Those on the list are as many as the list.
 export const REQUESTS_PER_DAY = 20;
 
-// Asking for a college someone already asked for counts as a vote for theirs.
+// Asking for a college someone already asked for counts as a vote for theirs, and brings the link it
+// didn't have.
 export async function askForCollege(userId: number, input: z.infer<typeof InclusionRequestInput>) {
   const { url_hint, note, ...college } = input;
   return writeRequests(async (trx) => {
@@ -179,6 +180,12 @@ export async function askForCollege(userId: number, input: z.infer<typeof Inclus
         throw new AppError(409, "already_included", "该学院已收录");
       }
       id = asked.id;
+      await trx
+        .updateTable("inclusion_requests")
+        .set({ url_hint })
+        .where("id", "=", id)
+        .where("url_hint", "is", null)
+        .execute();
     }
     await vote(trx, userId, id);
     return { id, created: created !== undefined };
