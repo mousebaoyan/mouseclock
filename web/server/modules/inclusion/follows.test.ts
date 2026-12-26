@@ -52,6 +52,10 @@ function unfollow(as: As, id: number) {
   return api.colleges[":id"].follow.$delete({ param: { id: String(id) } }, as);
 }
 
+function change(as: As, on: number[], off: number[]) {
+  return api.me.follows.$patch({ json: { follow: on, unfollow: off } }, as);
+}
+
 async function detail(as: As, id: number) {
   const res = await api.colleges[":id"].$get({ param: { id: String(id) } }, as);
   if (res.status !== 200) throw new Error("College failed");
@@ -103,6 +107,31 @@ test("following a college not crawled yet asks for it: one vote each, gone with 
   expect(await asks(two)).toEqual([["软件学院", 1, true, true]]);
   await unfollow(two, waiting);
   expect(await asks(two)).toEqual([]);
+});
+
+test("several are followed and unfollowed at once, for one write, but for those that are gone", async () => {
+  const [one, two] = await Promise.all(fakeUsers.slice(0, 2).map(writer));
+  await follow(two, waiting);
+  await unfollow(two, waiting);
+  expect((await change(one, [waiting, waiting + 100, crawled], [])).status).toBe(204);
+  expect(await detail(one, crawled)).toEqual({ followers: 1, following: true });
+  expect(await asks(one)).toEqual([["软件学院", 1, true, true]]);
+
+  // Again it changes nothing, and what isn't followed is unfollowed as well.
+  expect((await change(one, [crawled], [waiting, waiting + 100])).status).toBe(204);
+  expect(await detail(one, crawled)).toEqual({ followers: 1, following: true });
+  expect(await detail(one, waiting)).toEqual({ followers: 0, following: false });
+  expect(await asks(one)).toEqual([]);
+
+  const many = await Promise.all(Array.from({ length: 40 }, (_, i) => college(`第 ${i} 学院`)));
+  expect((await change(two, many, [])).status).toBe(204);
+  expect(
+    await db.selectFrom("follows").selectAll().where("college_id", "in", many).execute(),
+  ).toHaveLength(40);
+  expect(await db.selectFrom("inclusion_requests").selectAll().execute()).toHaveLength(40);
+  // The limit counts what is submitted, not the colleges in it.
+  expect((await follow(two, crawled)).status).toBe(204);
+  expect((await change({ headers: { origin: env.PUBLIC_URL } }, [crawled], [])).status).toBe(401);
 });
 
 test("the muted follow a college not crawled yet without asking for it or counting as a vote", async () => {
