@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { env } from "../../platform/env.ts";
 import { SITE_DESCRIPTION, SITE_NAME } from "../../platform/site.ts";
-import { TOKEN_REQUESTS_PER_MINUTE } from "../accounts/service.ts";
+import { AGENT_REQUESTS_PER_MINUTE } from "../accounts/limits.ts";
 import { AGENT_FEEDBACK_PER_DAY } from "../review/feedback.ts";
 
 // What an Agent reads first (design §13, api.md §5): what the site is, its pages, MCP and the API.
@@ -29,7 +29,7 @@ const LLMS_TXT = `# ${SITE_NAME}
 
 - 文档：[OpenAPI](${site}/api/v1/openapi.json)，地址都以 \`${site}/api/v1\` 开头，请求和返回都是 JSON（下载的文件除外）
 - 认证：本人在[「我的 · Agent」](${site}/me/agent)生成个人令牌，请求带 \`Authorization: Bearer <令牌>\`。范围 \`read\` 只能查询；\`personal\` 还可以订阅、关注、记录报名、提交反馈和修改申请。直接修改、审核和管理只能由本人在网页上操作
-- 每个令牌每分钟最多 ${TOKEN_REQUESTS_PER_MINUTE} 次请求，超出返回 429；通过 Agent 每人一天最多提交 ${AGENT_FEEDBACK_PER_DAY} 条反馈
+- 每人每分钟最多 ${AGENT_REQUESTS_PER_MINUTE} 次请求，几个令牌合在一起算，超出返回 429；通过 Agent 每人一天最多提交 ${AGENT_FEEDBACK_PER_DAY} 条反馈
 - 下载一届的全部项目：\`GET /api/v1/export?cohort=<届>&format=json\`，包含全部字段、证据和原文链接；\`format=csv\` 仅包含总表中的列
 
 ## 使用须知

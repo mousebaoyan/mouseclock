@@ -7,7 +7,9 @@ import {
   authenticate,
   autoLogin,
   loginRoutes,
+  tellProxy,
 } from "./modules/accounts/routes.ts";
+import { limitRoutes } from "./modules/accounts/limit-routes.ts";
 import { apiTokenRoutes } from "./modules/accounts/token-routes.ts";
 import { mcpRoute } from "./modules/agents/mcp.ts";
 import { agentRoutes } from "./modules/agents/routes.ts";
@@ -26,12 +28,13 @@ import { collegeTagRoutes } from "./modules/schools/college-tag-routes.ts";
 import { schoolsRoutes } from "./modules/schools/routes.ts";
 import { db } from "./platform/db.ts";
 import { env } from "./platform/env.ts";
-import { bearerToken, createRouter, handleError, type AppEnv } from "./platform/http.ts";
+import { bearerToken, createRouter, handleError, limitBody, type AppEnv } from "./platform/http.ts";
 import { SITE_NAME } from "./platform/site.ts";
 
 const api = createRouter()
   .route("/", accountsRoutes)
   .route("/", apiTokenRoutes)
+  .route("/", limitRoutes)
   .route("/", schoolsRoutes)
   .route("/", collegeTagRoutes)
   .route("/", programsRoutes)
@@ -63,15 +66,29 @@ api.all("*", (c) => c.json({ error: { code: "not_found", message: "接口不存�
 
 const checkOrigin = csrf({ origin: env.PUBLIC_URL });
 
+// Crawlers that crawl on whatever robots.txt says (design §15).
+const HEEDLESS = /\bmeta-(?:externalagent|webindexer)\b/i;
+
+// A body is read into memory before the route asks who sent it. The crawler's are larger, and read
+// once its token is checked (modules/crawl/routes.ts).
+const limitBodies = limitBody(1024 * 1024, "提交的内容过大");
+
 // Mounted into the outer server, so the middleware here also runs for page requests.
 export const app = new Hono<AppEnv>()
   .get("/healthz", async (c) => {
     await sql`select 1`.execute(db);
     return c.text("ok");
   })
+  .use(async (c, next) => {
+    if (HEEDLESS.test(c.req.header("user-agent") ?? "")) {
+      return c.text("robots.txt 不允许抓取本站", 403);
+    }
+    return next();
+  })
   // A cross-site page can make the browser send our cookie, but not a bearer token.
   .use((c, next) => (bearerToken(c) ? next() : checkOrigin(c, next)))
-  .use(authenticate, autoLogin)
+  .use(tellProxy, authenticate, autoLogin)
+  .use((c, next) => (c.req.path.startsWith("/api/v1/crawler/") ? next() : limitBodies(c, next)))
   .route("/", loginRoutes)
   .route("/", agentRoutes)
   .route("/api/v1", api)

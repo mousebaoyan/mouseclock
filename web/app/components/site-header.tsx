@@ -58,6 +58,7 @@ function pagesFor(me: Me | null) {
           { to: "/admin/sources", label: "来源管理" },
           { to: "/admin/tags", label: "学院标签" },
           { to: "/admin/users", label: "修改权限" },
+          { to: "/admin/limits", label: "异常访问" },
         ]
       : []),
     ...(me?.can.owner ? [{ to: "/admin/settings", label: "系统设置" }] : []),

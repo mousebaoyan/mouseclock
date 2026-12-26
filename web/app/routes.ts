@@ -30,5 +30,6 @@ export default [
   route("admin/sources", "routes/admin-sources.tsx"),
   route("admin/tags", "routes/admin-tags.tsx"),
   route("admin/users", "routes/admin-users.tsx"),
+  route("admin/limits", "routes/admin-limits.tsx"),
   route("admin/settings", "routes/admin-settings.tsx"),
 ] satisfies RouteConfig;

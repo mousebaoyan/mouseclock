@@ -19,7 +19,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 512m
+    mem_limit: 768m
     logging:
       driver: json-file
       options:

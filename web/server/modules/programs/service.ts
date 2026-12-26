@@ -437,16 +437,44 @@ export async function getSnapshot(id: number) {
   };
 }
 
+const PIECE_BYTES = 256 * 1024;
+
 export async function getAttachmentFile(snapshotId: number, position: number) {
-  const row = await db
+  const attachment = db
     .selectFrom("attachments")
-    .select(["name", "content_type", "data"])
     .where("snapshot_id", "=", snapshotId)
-    .where("position", "=", position)
+    .where("position", "=", position);
+  const row = await attachment
+    .select(["name", "content_type", sql<number | null>`octet_length(data)`.as("size")])
     .executeTakeFirst();
   if (!row) throw new AppError(404, "not_found", "附件不存在");
-  if (!row.data) throw new AppError(404, "not_uploaded", "未保存该附件的文件");
-  return { name: row.name, content_type: row.content_type, data: row.data };
+  const { name, content_type, size } = row;
+  if (size === null) throw new AppError(404, "not_uploaded", "未保存该附件的文件");
+  // Read a piece at a time as the browser takes it: whole, a 10 MB file takes several times that
+  // in memory, and a few at once more than the site has.
+  const data = () => {
+    let read = 0;
+    return new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          const { piece } = await attachment
+            .select(
+              sql<Buffer | null>`substring(data from ${read + 1} for ${PIECE_BYTES})`.as("piece"),
+            )
+            .executeTakeFirstOrThrow();
+          // Extracted again meanwhile, a notice's files can go: better cut off than end short.
+          if (piece?.length !== Math.min(PIECE_BYTES, size - read)) {
+            throw new Error("The file changed while it was being sent");
+          }
+          controller.enqueue(new Uint8Array(piece));
+          read += piece.length;
+          if (read === size) controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+  };
+  return { name, content_type, size, data };
 }
 
 // What the table's data is as of. It changes only when a program is worked out anew, with what

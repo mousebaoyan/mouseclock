@@ -1,5 +1,4 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
 import { AppError } from "../../platform/errors.ts";
 import {
@@ -11,6 +10,7 @@ import {
   IntParam,
   param,
   UnixSeconds,
+  limitBody,
 } from "../../platform/http.ts";
 import { ApplyValue, IsoDate, Kind } from "../programs/schemas.ts";
 import { getAttachmentFile } from "../programs/service.ts";
@@ -167,16 +167,8 @@ const FailedExtraction = z
   })
   .openapi("FailedExtraction", { description: "没抽取成；下一轮开始后再领" });
 
-const limit = (maxSize: number, message: string) =>
-  bodyLimit({
-    maxSize,
-    onError() {
-      throw new AppError(413, "too_large", message);
-    },
-  });
-
 const router = createRouter<CrawlerEnv>();
-router.use("/crawler/*", authenticate, limit(50 * MB, "内容太大"));
+router.use("/crawler/*", authenticate, limitBody(50 * MB, "内容太大"));
 
 export const crawlerRoutes = router
   .openapi(
@@ -310,7 +302,7 @@ export const crawlerRoutes = router
       path: "/crawler/snapshots/{id}/attachments/{position}",
       summary: "上传一个附件的文件，请求体就是文件本身，最大 10MB",
       security,
-      middleware: [limit(10 * MB, "文件太大")] as const,
+      middleware: [limitBody(10 * MB, "文件太大")] as const,
       request: {
         params: z.object({ id: IntParam, position: param(Int.min(0)) }),
         body: {
@@ -352,8 +344,11 @@ export const crawlerRoutes = router
     }),
     async (c) => {
       const { id, position } = c.req.valid("param");
-      const { data } = await getAttachmentFile(id, position);
-      return c.body(new Uint8Array(data), 200, { "Content-Type": "application/octet-stream" });
+      const { data, size } = await getAttachmentFile(id, position);
+      return c.body(data(), 200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Length": String(size),
+      });
     },
   )
   .openapi(

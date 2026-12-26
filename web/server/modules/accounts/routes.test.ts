@@ -114,6 +114,13 @@ test("scripts and search engines aren't sent round to mousehole", async () => {
   expect((await app.request("/")).headers.get("location")).toBeNull();
   const fetched = { "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" };
   expect((await app.request("/", { headers: fetched })).headers.get("location")).toBeNull();
+  // Nor is a crawler that says it is a browser, but keeps no cookies from page to page.
+  const crawling = { ...NAVIGATE, referer: `${env.PUBLIC_URL}/programs/1` };
+  expect(
+    (await app.request("/colleges", { headers: crawling })).headers.get("location"),
+  ).toBeNull();
+  const arriving = { ...NAVIGATE, referer: "https://elsewhere.example/t/1" };
+  expect((await app.request("/colleges", { headers: arriving })).status).toBe(302);
 });
 
 test("an answer that doesn't belong to a login this browser started leaves a guest", async () => {

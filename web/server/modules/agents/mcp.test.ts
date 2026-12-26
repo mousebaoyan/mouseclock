@@ -222,3 +222,35 @@ test("a tool call is one request of the token's minute, not two", async () => {
     vi.useRealTimers();
   }
 });
+
+test("each call in a batch counts", async () => {
+  const token = await make("read");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date());
+    const res = await app.request("/mcp", {
+      method: "POST",
+      headers: {
+        ...token,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify(
+        Array.from({ length: 62 }, (_, id) => ({
+          jsonrpc: "2.0",
+          id,
+          method: "tools/call",
+          params: { name: "list_subscriptions", arguments: {} },
+        })),
+      ),
+    });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text.match(/"isError":false/g)).toHaveLength(60);
+    expect(text.match(/"isError":true/g)).toHaveLength(2);
+    expect(text).toContain("每分钟最多请求 60 次");
+    await expectError(await rpc(token, "tools/list"), 429, "rate_limited");
+  } finally {
+    vi.useRealTimers();
+  }
+});

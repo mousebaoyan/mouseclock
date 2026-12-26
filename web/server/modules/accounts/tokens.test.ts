@@ -133,12 +133,13 @@ test("a token works until revoked, unused for long, or its owner frozen or turne
   await expectError(await api.me.subscriptions.$get({}, again), 401, "invalid_token");
 });
 
-test("ten tokens a person, and sixty requests a minute a token", async () => {
+test("ten tokens a person, and sixty requests a minute for all of theirs", async () => {
   for (let i = 0; i < 10; i++) await make(editor, "read", `第 ${i + 1} 个`);
   const res = await api.me.tokens.$post({ json: { name: "多的", scope: "read" } }, editor);
   await expectError(res, 409, "too_many_tokens");
 
   const token = await make(member, "read", "忙的");
+  const another = await make(member, "read", "另一个");
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
     vi.setSystemTime(new Date());
@@ -148,6 +149,7 @@ test("ten tokens a person, and sixty requests a minute a token", async () => {
     const over = await api.me.subscriptions.$get({}, token);
     expect(over.headers.get("retry-after")).toMatch(/^\d+$/);
     await expectError(over, 429, "rate_limited");
+    await expectError(await api.me.subscriptions.$get({}, another), 429, "rate_limited");
     await expectError(await app.request("/mcp", { method: "POST", ...token }), 429, "rate_limited");
     vi.setSystemTime(Date.now() + 60_000);
     expect((await api.me.subscriptions.$get({}, token)).status).toBe(200);

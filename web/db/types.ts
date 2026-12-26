@@ -227,6 +227,19 @@ export interface InclusionVotes {
   user_id: number;
 }
 
+export interface LimitHits {
+  day: string;
+  first_at: Timestamp;
+  id: Generated<number>;
+  ip: string | null;
+  last_at: Timestamp;
+  path: string | null;
+  rule: string;
+  times: number;
+  user_agent: string | null;
+  user_id: number | null;
+}
+
 export interface MailAccounts {
   host: string;
   id: Generated<number>;
@@ -438,6 +451,7 @@ export interface DB {
   follows: Follows;
   inclusion_requests: InclusionRequests;
   inclusion_votes: InclusionVotes;
+  limit_hits: LimitHits;
   mail_accounts: MailAccounts;
   messages: Messages;
   model_calls: ModelCalls;
