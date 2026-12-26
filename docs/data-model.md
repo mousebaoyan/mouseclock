@@ -18,6 +18,7 @@
 | --- | --- | --- |
 | `users` | `accounts` | 鼠洞账号的副本（[总体设计 §6.1](design.md#61-登录)），登录时和每小时用 `mousehole_token` 刷新。`frozen` 按访客算；`muted` 为真、`muted_until` 为空是永久禁言；`qq` 只用来发邮件；`edit_revoked_at` 有值是管理员收回了在鼠钟的修改权限；`token_refused_at` 有值是刷新时鼠洞不认令牌了（封禁或收回了授权），不再收消息和邮件，也不再刷新，重新登录后清空 |
 | `sessions` | `accounts` | 网页会话，只存令牌的 SHA-256；`notifies` 是这台手机弹通知（鼠兜，[总体设计 §11.6](design.md#116-鼠兜安卓-app)） |
+| `limit_hits` | `accounts` | 异常访问（[总体设计 §15](design.md#15-安全与隐私)）：谁在哪一天（北京时间）超过了哪条访问上限 `rule`，`busy` 是一天内请求特别多。成员写 `user_id`，访客只有 `ip`，全部访客合计的两个都空；`times` 是这一天拒绝了几次，`busy` 是请求了几次；`user_agent`、`path` 和成员的 `ip` 是最近一次的。成员每天每条上限一行，访客每个 IP 一行（`limit_hits_who` 唯一），每分钟把新的次数加上去；最近一次在 180 天以前的删掉 |
 
 ## 学校与来源
 

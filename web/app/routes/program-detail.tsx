@@ -511,10 +511,10 @@ export default function ProgramDetail({ loaderData, actionData }: Route.Componen
                     <span>
                       抓取于 <DateTime value={version.snapshot.fetched_at} />
                     </span>
-                    <Link to={`/snapshots/${version.snapshot.id}`} className="link">
+                    <SnapshotLink id={version.snapshot.id}>
                       查看快照
                       {version.attachments.length > 0 && `及 ${version.attachments.length} 个附件`}
-                    </Link>
+                    </SnapshotLink>
                   </p>
                 </li>
               ))}
@@ -617,9 +617,7 @@ function Evidence({ parts, versions }: { parts: FieldRow["parts"]; versions: Ver
               {from ? (
                 <>
                   出自第 {from.number} 版：
-                  <Link to={`/snapshots/${from.snapshot_id}`} className="link">
-                    {from.notice.title}
-                  </Link>
+                  <SnapshotLink id={from.snapshot_id}>{from.notice.title}</SnapshotLink>
                 </>
               ) : (
                 <>
@@ -701,5 +699,20 @@ function groupValue(group: string, parts: ProgramField[], thisYear: number) {
     <List items={part.value} />
   ) : (
     show(part)
+  );
+}
+
+// Snapshots are for members (design §6.2). Guests get no link to one, which crawlers would follow.
+function SnapshotLink({ id, children }: { id: number; children: ReactNode }) {
+  const me = useRouteLoaderData<typeof rootLoader>("root")?.me;
+  const to = `/snapshots/${id}`;
+  return me && !me.frozen ? (
+    <Link to={to} className="link">
+      {children}
+    </Link>
+  ) : (
+    <MembersOnly next={to} className="link text-left">
+      {children}
+    </MembersOnly>
   );
 }

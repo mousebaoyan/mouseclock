@@ -1,5 +1,6 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context, Env } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { checkPermission, type Capability, type Scope, type Viewer } from "./access.ts";
 import { AppError } from "./errors.ts";
@@ -111,6 +112,15 @@ export function authorize(c: Context<AppEnv>, need: Capability, scope?: Scope | 
     }
   }
   return { ...checkPermission(viewer, need), via: token ? ("agent" as const) : ("web" as const) };
+}
+
+export function limitBody(maxSize: number, message: string) {
+  return bodyLimit({
+    maxSize,
+    onError() {
+      throw new AppError(413, "too_large", message);
+    },
+  });
 }
 
 // Set by the reverse proxy in front of the site.

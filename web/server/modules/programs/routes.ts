@@ -1,5 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { createMiddleware } from "hono/factory";
+import { can } from "../../platform/access.ts";
 import {
   authorize,
   createRouter,
@@ -11,6 +12,7 @@ import {
   type AppEnv,
   json,
 } from "../../platform/http.ts";
+import { count } from "../accounts/limits.ts";
 import { clearApplication, listApplications, setApplication } from "./applications.ts";
 import { expectedNotices } from "./expected.ts";
 import { beijingYear } from "./time.ts";
@@ -64,6 +66,10 @@ const unlessUnchanged = createMiddleware<AppEnv>(async (c, next) => {
   if (c.req.header("if-none-match") === etag) return c.body(null, 304);
   return next();
 });
+
+const MB = 1024 * 1024;
+// Bytes a second for one file, 4 Mbps of the server's 25; the proxy in front keeps to it.
+const FILE_RATE = 500 * 1024;
 
 const errors = {
   400: errorResponse("编号的格式有误"),
@@ -148,7 +154,7 @@ export const programsRoutes = createRouter()
       },
     }),
     async (c) => {
-      authorize(c, "read");
+      const { id } = authorize(c, "read");
       const { cohort, format } = c.req.valid("query");
       // The CSV writes dates without this year's number, so the year is part of the tag too.
       const thisYear = beijingYear(new Date());
@@ -156,6 +162,7 @@ export const programsRoutes = createRouter()
       c.header("ETag", etag);
       c.header("Cache-Control", "private, no-cache");
       if (c.req.header("if-none-match") === etag) return c.body(null, 304);
+      count(c, "export", id);
       c.header("Content-Disposition", `attachment; filename="mouseclock-${cohort}.${format}"`);
       const data = await exportPrograms(cohort);
       if (format === "json") return c.json(data, 200);
@@ -318,11 +325,15 @@ export const programsRoutes = createRouter()
       },
     }),
     async (c) => {
-      authorize(c, "read");
+      const viewer = authorize(c, "read");
       const { id, position } = c.req.valid("param");
       const file = await getAttachmentFile(id, position);
-      return c.body(new Uint8Array(file.data), 200, {
+      // Those who review go through the notices' files one after another.
+      if (!can(viewer, "edit")) count(c, "files", viewer.id, Math.ceil(file.size / MB));
+      return c.body(file.data(), 200, {
         "Content-Type": file.content_type,
+        "Content-Length": String(file.size),
+        "X-Accel-Limit-Rate": String(FILE_RATE),
         "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
         "X-Content-Type-Options": "nosniff",
       });

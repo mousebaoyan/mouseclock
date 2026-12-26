@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { testClient } from "hono/testing";
 import { sql } from "kysely";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -347,8 +348,13 @@ test("a cohort downloads as the table's columns for a spreadsheet, or as JSON wi
   // Unchanged, it isn't sent again; guests get none.
   const etag = json.headers.get("etag");
   if (etag === null) throw new Error("No ETag");
-  expect((await download("json", { ...member.headers, "if-none-match": etag })).status).toBe(304);
+  const again = { ...member.headers, "if-none-match": etag };
+  expect((await download("json", again)).status).toBe(304);
   expect((await download("csv", {})).status).toBe(401);
+  // Ten made a minute.
+  for (let i = 0; i < 8; i++) expect((await download("csv")).status).toBe(200);
+  expect((await download("csv")).status).toBe(429);
+  expect((await download("json", again)).status).toBe(304);
 });
 
 test("the table carries the college tags that count, and a vote changes its tag", async () => {
@@ -645,6 +651,58 @@ test("versions list their notices, what each changed and the attachments", async
     member,
   );
   expect(missing.status).toBe(404);
+});
+
+test("a large file comes whole, and a day's files end at a hundred, a large one as several", async () => {
+  const id = await program(await college(), { notices: [{ role: "call" }] });
+  const { snapshot_id } = await db
+    .selectFrom("program_versions")
+    .select("snapshot_id")
+    .where("program_id", "=", id)
+    .executeTakeFirstOrThrow();
+  const large = randomBytes(3 * 1024 * 1024 + 1);
+  await db
+    .insertInto("attachments")
+    .values(
+      [large, Buffer.from("%PDF")].map((data, position) => ({
+        snapshot_id,
+        position,
+        name: `附件${position}.pdf`,
+        url: `https://college.example/files/${position}.pdf`,
+        content_type: "application/pdf",
+        text: "",
+        read_from_pictures: false,
+        data,
+      })),
+    )
+    .execute();
+  const download = (position: number, as = member) =>
+    api.snapshots[":id"].attachments[":position"].$get(
+      { param: { id: String(snapshot_id), position: String(position) } },
+      as,
+    );
+  const file = await download(0);
+  expect(file.headers.get("content-length")).toBe(String(large.length));
+  expect(large.equals(Buffer.from(await file.arrayBuffer()))).toBe(true);
+  // One that goes while it is being sent breaks off rather than ends short.
+  const going = (await download(0, await session(fakeUsers[1]))).body?.getReader();
+  if (!going) throw new Error("No body");
+  expect((await going.read()).value).toHaveLength(256 * 1024);
+  await db.updateTable("attachments").set({ data: null }).where("position", "=", 0).execute();
+  await expect(going.read()).rejects.toThrow("The file changed");
+  await db.updateTable("attachments").set({ data: large }).where("position", "=", 0).execute();
+
+  // That was 4 of the hundred.
+  for (let i = 0; i < 94; i++) expect((await download(1)).status).toBe(200);
+  expect((await download(0)).status).toBe(429);
+  expect((await download(1)).status).toBe(200);
+  expect((await download(1)).status).toBe(200);
+  expect((await download(1)).status).toBe(429);
+  // Reviewers open one after another.
+  const reviewer = await session(fakeUsers[1]);
+  for (let i = 0; i < 101; i++) expect((await download(1, reviewer)).status).toBe(200);
+  vi.setSystemTime(now.getTime() + 24 * 3600_000);
+  expect((await download(1)).status).toBe(200);
 });
 
 test("a snapshot shows the notice's words and links, nothing that runs or loads", async () => {

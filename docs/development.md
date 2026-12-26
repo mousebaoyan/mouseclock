@@ -36,7 +36,7 @@ crawler/                抓取节点
 
 | 部署单元 | 模块 | 管什么 |
 | --- | --- | --- |
-| 网站 | `accounts` | 鼠洞登录、会话、个人令牌、权限 |
+| 网站 | `accounts` | 鼠洞登录、会话、个人令牌、权限，访问上限和异常访问 |
 | | `schools` | 学校和校徽、院校清单、学院标签 |
 | | `programs` | 项目：版本、字段怎么算出来、待审的条目、已核对；学院页、我的报名、数据下载、预计什么时候发通知 |
 | | `reminders` | 站内消息、邮件、订阅、关注、群汇总 |
@@ -69,7 +69,7 @@ crawler/                抓取节点
 - 第三方库只在一个文件里用：`pg` 在 `platform/db.ts`，发信、净化、MCP 和图标各在自己的文件，由 `.oxlintrc.json` 的 `no-restricted-imports` 检查；数据库约束的错误用 `platform/db.ts` 的 `explainConflict` 按约束名换成给人看的提示，没列出的约束照常抛出。
 - 项目的值只由 `programs/record.ts` 写：加了版本、修改或审核的决定，先锁住项目，写完调 `rebuild` 重算（[总体设计 §8.4](design.md#84-归并与版本)）。规则都在 `programs/project.ts` 的纯函数里，用单元测试覆盖。
 - 项目有哪些字段只在 `programs/fields.ts` 的表里定义：键、名称、值的类型和先后。页面上的名称和写法、修改、反馈和审核时改正的输入框（`app/components/field-input.tsx`）、接口的校验和顺序都从它来。加一个字段：表里加一行，抽取的格式 `ExtractedFields` 也加上（漏了类型检查会报错），再改抓取节点的提示词。
-- 认证、令牌和 CSRF 这些全站的规矩在 `app.ts` 统一处理，权限规则在 `platform/access.ts`，模块里不各挂中间件再补一遍。
+- 认证、令牌和 CSRF 这些全站的规矩在 `app.ts` 统一处理，权限规则在 `platform/access.ts`，访问上限的数字、数法和提示在 `accounts/limits.ts`，模块里不各挂中间件再补一遍。
 - 其余的写法（服务和事务、纯函数、文件命名）照[鼠洞的开发约定 §1](https://github.com/mousebaoyan/mousehole/blob/main/docs/development.md#1-结构与分层)。
 
 ## 2. 抓取和判别
@@ -193,4 +193,5 @@ CI 不装浏览器。自动测试用假的浏览器对象、固定响应和假�
 | 抓取看板 | crawl dashboard | |
 | 审核页 | review | |
 | 个人令牌 | token | 抓取节点用的叫 crawler token |
+| 异常访问 | limit hit | 超过访问上限，或一天内请求特别多 |
 | 群汇总 | summary | |

@@ -1,5 +1,4 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { bodyLimit } from "hono/body-limit";
 import { AppError } from "../../platform/errors.ts";
 import {
   authorize,
@@ -9,6 +8,7 @@ import {
   json,
   Page,
   PageQuery,
+  limitBody,
 } from "../../platform/http.ts";
 import { LOGO_MAX_BYTES, LOGO_TYPES } from "./logo-files.ts";
 import {
@@ -50,12 +50,7 @@ const image = Object.fromEntries(
 const router = createRouter();
 router.use(
   "/admin/schools/:id/logo",
-  bodyLimit({
-    maxSize: LOGO_MAX_BYTES,
-    onError() {
-      throw new AppError(413, "too_large", `校徽不能超过 ${LOGO_MAX_BYTES / 1024} KB`);
-    },
-  }),
+  limitBody(LOGO_MAX_BYTES, `校徽不能超过 ${LOGO_MAX_BYTES / 1024} KB`),
 );
 
 export const schoolsRoutes = router

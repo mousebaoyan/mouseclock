@@ -28,5 +28,5 @@ vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
   return mousehole.fetch(request);
 });
 
-const { forgetRequests } = await import("../server/modules/accounts/routes.ts");
+const { forgetRequests } = await import("../server/modules/accounts/limits.ts");
 beforeEach(forgetRequests);

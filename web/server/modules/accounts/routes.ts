@@ -1,7 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { HTTPException } from "hono/http-exception";
 import { createMiddleware } from "hono/factory";
 import { can } from "../../platform/access.ts";
 import { env } from "../../platform/env.ts";
@@ -20,18 +19,16 @@ import {
 } from "../../platform/http.ts";
 import { log } from "../../platform/log.ts";
 import { newToken } from "../../platform/tokens.ts";
+import { count, countDay, countVisit, countWrite } from "./limits.ts";
 import { authorizeUrl, exchangeCode, fetchProfile } from "./mousehole.ts";
 import {
   endSession,
-  GUEST_REQUESTS_PER_MINUTE,
   login,
   profileOf,
   resolveApiToken,
   resolveSession,
   SESSION_TTL_MS,
   setNotifies,
-  TOKEN_REQUESTS_PER_MINUTE,
-  WRITES_PER_MINUTE,
 } from "./service.ts";
 
 // Prefixed: in development mousehole's `session` sits on the same localhost (api.md §2).
@@ -91,78 +88,30 @@ export function asVisitor(request: Request, visitor: Visitor) {
   return request;
 }
 
-// Each personal token's requests, each member's writes on the site and each guest address's
-// requests, this minute (api.md §1). The site is one process, so memory keeps them, and a new
-// minute starts them afresh.
-let minute = 0;
-const requests = new Map<string, number>();
-
-const LIMITS = {
-  token: [TOKEN_REQUESTS_PER_MINUTE, `每个令牌每分钟最多 ${TOKEN_REQUESTS_PER_MINUTE} 次请求`],
-  user: [WRITES_PER_MINUTE, `每分钟最多提交 ${WRITES_PER_MINUTE} 次`],
-  ip: [GUEST_REQUESTS_PER_MINUTE, `未登录时每分钟最多访问 ${GUEST_REQUESTS_PER_MINUTE} 次`],
-} as const;
-
-function countRequest(c: Context, kind: keyof typeof LIMITS, who: string | number) {
-  const key = `${kind}:${who}`;
-  const now = Date.now();
-  if (Math.floor(now / 60_000) !== minute) {
-    minute = Math.floor(now / 60_000);
-    requests.clear();
-  }
-  const count = (requests.get(key) ?? 0) + 1;
-  requests.set(key, count);
-  const [limit, message] = LIMITS[kind];
-  if (count <= limit) return;
-  const retryAfter = String(Math.ceil(((minute + 1) * 60_000 - now) / 1000));
-  // A page gets the words, which the browser or the page's error shows as they are.
-  if (!c.req.path.startsWith("/api/") && c.req.path !== "/mcp") {
-    const res = c.text(`${message}，请稍后重试`, 429, { "Retry-After": retryAfter });
-    throw new HTTPException(429, { res });
-  }
-  c.header("Retry-After", retryAfter);
-  throw new AppError(429, "rate_limited", `${message}，请稍后重试`);
+function setVisitor(c: Context<AppEnv>, visitor: Visitor) {
+  c.set("viewer", visitor.viewer);
+  c.set("sessionId", visitor.sessionId);
+  c.set("token", visitor.token);
 }
 
-// Each test starts with nothing counted, so a test file's writes don't add up across its tests.
-export function forgetRequests() {
-  requests.clear();
-}
-
-// A member's writes through the API, made by the browser or by a page's action. Logging out is
-// always let through: one stopped there would believe they had.
-function countWrite(c: Context, userId: number) {
-  const { path, method } = c.req;
-  if (
-    path.startsWith("/api/") &&
-    path !== "/api/v1/auth/logout" &&
-    method !== "GET" &&
-    method !== "HEAD"
-  ) {
-    countRequest(c, "user", userId);
-  }
-}
-
-// Guests by the address the proxy in front gives (design §16), pages and API alike; a page's
-// loaders calling the API in-process count once, with the page. Emblems don't count: a page of
-// cards loads a score of them at once, each kept for good after. Nor do logging in, the way out,
-// and logging out, which a frozen account stopped there would believe it had.
-const UNCOUNTED =
-  /^\/api\/v1\/schools\/\d+\/logo$|^\/login(\/callback)?$|^(\/api\/v1\/auth)?\/logout$/;
-function countGuest(c: Context) {
-  if (!UNCOUNTED.test(c.req.path)) countRequest(c, "ip", String(clientIp(c)));
-}
+// Who a request came from, for the log of the proxy in front, which takes it out of the response
+// (design §15). Outside `authenticate`, as it also goes on what that turns down.
+export const tellProxy = createMiddleware<AppEnv>(async (c, next) => {
+  await next();
+  const { viewer, sessionId, token } = c.var;
+  if (!viewer) return;
+  const by = token ? `token ${token.id}` : `session ${sessionId}`;
+  c.res.headers.set("X-Viewer", `user ${viewer.id} ${by}`);
+});
 
 // Runs for every request, pages included.
 export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
   const known = visitors.get(c.req.raw);
   if (known) {
-    // A page's action calling the API: its form shows the error. An Agent's calls inside MCP
-    // already counted once, as the token's.
+    setVisitor(c, known);
+    // A page's action calling the API: its form shows the error. An Agent's calls inside MCP are
+    // counted there.
     if (known.viewer && !known.token) countWrite(c, known.viewer.id);
-    c.set("viewer", known.viewer);
-    c.set("sessionId", known.sessionId);
-    c.set("token", known.token);
     return next();
   }
   // A request with a bearer token skips the Origin check (app.ts), so its cookie can't speak for
@@ -171,23 +120,23 @@ export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
   const bearer = bearerToken(c);
   if (bearer) {
     const found = await resolveApiToken(bearer);
-    if (found) countRequest(c, "token", found.id);
-    else if (!c.req.path.startsWith("/api/v1/crawler/")) {
+    setVisitor(c, {
+      viewer: found?.viewer ?? null,
+      sessionId: null,
+      token: found && { id: found.id, scope: found.scope },
+    });
+    if (found) {
+      count(c, "agent", found.viewer.id);
+      countDay(c, `user ${found.viewer.id}`);
+    } else if (!c.req.path.startsWith("/api/v1/crawler/")) {
       throw new AppError(401, "invalid_token", "令牌无效、已作废或因长期未使用而失效");
     }
-    c.set("viewer", found?.viewer ?? null);
-    c.set("sessionId", null);
-    c.set("token", found && { id: found.id, scope: found.scope });
     return next();
   }
   const token = getCookie(c, SESSION_COOKIE);
   const found = token ? await resolveSession(token) : null;
-  // Frozen accounts count as guests (design §6.2).
-  if (found && !found.viewer.frozen) countWrite(c, found.viewer.id);
-  else countGuest(c);
-  c.set("viewer", found?.viewer ?? null);
-  c.set("sessionId", found?.id ?? null);
-  c.set("token", null);
+  setVisitor(c, { viewer: found?.viewer ?? null, sessionId: found?.id ?? null, token: null });
+  countVisit(c);
   await next();
 
   // Written after next(): React Router returns its own Response, which drops headers set before.
@@ -200,7 +149,9 @@ export const authenticate = createMiddleware<AppEnv>(async (c, next) => {
 
 // Design §6.1: a browser opening a page without a session goes by mousehole once, and comes
 // back logged in if it is logged in there. Only page loads a browser makes say they are one
-// (Fetch Metadata), so search engines and scripts aren't sent round.
+// (Fetch Metadata), so search engines and scripts aren't sent round. Nor is one going from page to
+// page here that has yet to try: it keeps no cookies, as crawlers don't, and would go round for
+// every page.
 export const autoLogin = createMiddleware<AppEnv>(async (c, next) => {
   if (
     c.var.viewer ||
@@ -208,6 +159,7 @@ export const autoLogin = createMiddleware<AppEnv>(async (c, next) => {
     c.req.method !== "GET" ||
     c.req.header("sec-fetch-mode") !== "navigate" ||
     c.req.header("sec-fetch-dest") !== "document" ||
+    c.req.header("referer")?.startsWith(`${env.PUBLIC_URL}/`) ||
     c.req.path.startsWith("/api/") ||
     c.req.path === "/mcp" ||
     c.req.path.startsWith("/login")

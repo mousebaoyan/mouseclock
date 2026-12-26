@@ -1,3 +1,4 @@
+import { use } from "react";
 import {
   isRouteErrorResponse,
   Link,
@@ -16,6 +17,7 @@ import type { InferResponseType } from "hono/client";
 import { readIfMember } from "./api.ts";
 import { apiContext, type createApi } from "./api.server.ts";
 import { useLeftAt } from "./left-at.ts";
+import { Nonce } from "./nonce.ts";
 import { SiteHeader } from "~/components/site-header";
 import { buttonVariants } from "~/components/ui/button";
 import { MAIN_SITE } from "../server/platform/site.ts";
@@ -53,6 +55,7 @@ export function shouldRevalidate({
 export function Layout({ children }: { children: React.ReactNode }) {
   // Missing when the page failed before the root loader ran.
   const me = useRouteLoaderData<typeof loader>("root")?.me ?? null;
+  const nonce = use(Nonce);
   return (
     // themeScript sets data-theme and data-app before hydration; this only silences those.
     <html lang="zh-CN" suppressHydrationWarning>
@@ -62,7 +65,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="theme-color" content="#fff8f6" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#1a110e" media="(prefers-color-scheme: dark)" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeScript }} />
         <Meta />
         <Links />
       </head>
@@ -70,8 +73,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <body className="max-lg:pb-16">
         <SiteHeader me={me} />
         {children}
-        <ScrollRestoration />
-        <Scripts />
+        <ScrollRestoration nonce={nonce} />
+        <Scripts nonce={nonce} />
       </body>
     </html>
   );

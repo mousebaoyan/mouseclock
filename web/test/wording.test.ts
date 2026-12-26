@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 
 // Everything written in these is for people; in the rest of the server, what errors say is.
 const FOR_PEOPLE =
-  /^app\/|^server\/modules\/(?:reminders\/(?:email|follows|kinds|subscriptions)|inclusion\/requests|review\/feedback|programs\/(?:fields|kinds|time))\.ts$/;
+  /^app\/|^server\/modules\/(?:accounts\/limits|reminders\/(?:email|follows|kinds|subscriptions)|inclusion\/requests|review\/feedback|programs\/(?:fields|kinds|time))\.ts$/;
 const ERRORS = new Set(["AppError", "explainConflict", "named", "refine"]);
 
 // What something is called by: `named`, or `refine` in `schema.refine`.
