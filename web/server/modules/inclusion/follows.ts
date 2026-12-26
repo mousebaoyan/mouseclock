@@ -1,4 +1,5 @@
-import { sql } from "kysely";
+import { sql, type Transaction } from "kysely";
+import type { DB } from "../../../db/types.ts";
 import type { Viewer } from "../../platform/access.ts";
 import { db } from "../../platform/db.ts";
 import { AppError } from "../../platform/errors.ts";
@@ -13,43 +14,73 @@ import type { RequestStatus } from "./schemas.ts";
 
 export async function followCollege(viewer: Viewer, collegeId: number) {
   await db.transaction().execute(async (trx) => {
-    const college = await trx
-      .selectFrom("colleges")
-      .select("id")
-      .where("id", "=", collegeId)
-      .executeTakeFirst();
-    if (!college) throw new AppError(404, "not_found", "学院不存在");
-    await follow(trx, viewer.id, collegeId);
-    // The muted follow, but may not ask.
-    if (viewer.muted) return;
-    // Locked, so the last vote withdrawn meanwhile can't drop the ask without seeing this follow.
-    const asked = await trx
-      .selectFrom("inclusion_requests")
-      .select("id")
-      .where("college_id", "=", collegeId)
-      .forUpdate()
-      .executeTakeFirst();
-    if (asked || (await crawled(trx, collegeId))) return;
-    // No one asked yet: this one does.
-    await trx
-      .insertInto("inclusion_requests")
-      .values({ college_id: collegeId, user_id: viewer.id, note: "" })
-      .onConflict((oc) => oc.column("college_id").doNothing())
-      .execute();
+    if (!(await followIn(trx, viewer, collegeId))) {
+      throw new AppError(404, "not_found", "学院不存在");
+    }
   });
 }
 
 export async function unfollowCollege(userId: number, collegeId: number) {
+  await db.transaction().execute((trx) => unfollowIn(trx, userId, collegeId));
+}
+
+// All of someone's picks at once: a school has up to a dozen colleges, and half of the people who
+// follow any follow 28 or more. One that is gone meanwhile doesn't hold back the others.
+export async function changeFollows(
+  viewer: Viewer,
+  changes: { follow: number[]; unfollow: number[] },
+) {
+  // By college, as every such change locks what was asked for in this order and none waits for
+  // another that waits for it.
+  const all = [
+    ...changes.follow.map((id) => ({ id, on: true })),
+    ...changes.unfollow.map((id) => ({ id, on: false })),
+  ].sort((a, b) => a.id - b.id);
   await db.transaction().execute(async (trx) => {
-    await unfollow(trx, userId, collegeId);
-    const request = await trx
-      .selectFrom("inclusion_requests")
-      .select("id")
-      .where("college_id", "=", collegeId)
-      .forUpdate()
-      .executeTakeFirst();
-    if (request) await dropUnwanted(trx, request.id);
+    for (const { id, on } of all) {
+      if (on) await followIn(trx, viewer, id);
+      else await unfollowIn(trx, viewer.id, id);
+    }
   });
+}
+
+// False for a college there isn't.
+async function followIn(trx: Transaction<DB>, viewer: Viewer, collegeId: number) {
+  const college = await trx
+    .selectFrom("colleges")
+    .select("id")
+    .where("id", "=", collegeId)
+    .executeTakeFirst();
+  if (!college) return false;
+  await follow(trx, viewer.id, collegeId);
+  // The muted follow, but may not ask.
+  if (viewer.muted) return true;
+  // Locked, so the last vote withdrawn meanwhile can't drop the ask without seeing this follow.
+  const asked = await trx
+    .selectFrom("inclusion_requests")
+    .select("id")
+    .where("college_id", "=", collegeId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (asked || (await crawled(trx, collegeId))) return true;
+  // No one asked yet: this one does.
+  await trx
+    .insertInto("inclusion_requests")
+    .values({ college_id: collegeId, user_id: viewer.id, note: "" })
+    .onConflict((oc) => oc.column("college_id").doNothing())
+    .execute();
+  return true;
+}
+
+async function unfollowIn(trx: Transaction<DB>, userId: number, collegeId: number) {
+  await unfollow(trx, userId, collegeId);
+  const request = await trx
+    .selectFrom("inclusion_requests")
+    .select("id")
+    .where("college_id", "=", collegeId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (request) await dropUnwanted(trx, request.id);
 }
 
 // One's colleges by school, each with how many programs of `cohort` it has and when its latest

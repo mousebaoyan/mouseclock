@@ -8,7 +8,7 @@ import {
   param,
   json,
 } from "../../platform/http.ts";
-import { followCollege, listFollows, unfollowCollege } from "./follows.ts";
+import { changeFollows, followCollege, listFollows, unfollowCollege } from "./follows.ts";
 import { RequestStatus } from "./schemas.ts";
 
 // 关注学院 (design §11.4).
@@ -32,6 +32,9 @@ const Follow = z
       .openapi({ description: "还没在抓的，它的求收录" }),
   })
   .openapi("Follow");
+
+// Several times as many as there are.
+const Colleges = z.array(Int).max(1000);
 
 export const followRoutes = createRouter()
   .openapi(
@@ -80,5 +83,25 @@ export const followRoutes = createRouter()
     async (c) => {
       const { id } = authorize(c, "read");
       return c.json({ follows: await listFollows(id, c.req.valid("query").cohort) }, 200);
+    },
+  )
+  .openapi(
+    createRoute({
+      method: "patch",
+      path: "/me/follows",
+      summary: "一次关注、取消多个学院",
+      description:
+        "`follow` 里的关注，`unfollow` 里的取消，和逐个关注、取消一样，只算一次提交。已经不在清单里的学院跳过，其余照办。",
+      request: {
+        body: {
+          required: true,
+          content: json(z.strictObject({ follow: Colleges, unfollow: Colleges })),
+        },
+      },
+      responses: { 204: { description: "已改好" }, ...members },
+    }),
+    async (c) => {
+      await changeFollows(authorize(c, "read", "personal"), c.req.valid("json"));
+      return c.body(null, 204);
     },
   );
