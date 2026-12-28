@@ -1,4 +1,6 @@
 school,college,url,months,note
+安徽大学,研究生院,http://graschool.ahu.edu.cn/9537/list.htm,9 10,要执行脚本才显示内容
+安徽大学,计算机科学与技术学院,http://cs.ahu.edu.cn/11157/list.htm,9,要执行脚本才显示内容
 北京大学,人工智能研究院,https://www.ai.pku.edu.cn/xwgg1/tzgg.htm,6 7,
 北京大学,信息工程学院,https://www.ece.pku.edu.cn/zsjy/zs/zsgg1.htm,8 9,
 北京大学,智能学院,https://sai.pku.edu.cn/rcpy/yjszs.htm,5 6 8 9,
@@ -79,6 +81,7 @@ school,college,url,months,note
 哈尔滨工程大学,智能科学与工程学院,http://cisse.hrbeu.edu.cn/rcpy/yjspy.htm,8 9,
 哈尔滨工程大学,研究生院,https://yzb.hrbeu.edu.cn/3279/list.htm,7 8 9,
 哈尔滨工程大学,计算机科学与技术学院,https://cstc.hrbeu.edu.cn/3688/list.htm,5 9,
+哈尔滨工业大学,电子与信息工程学院,http://seie.hit.edu.cn/zsjx/list.htm,5 6 7 8 10,
 哈尔滨工业大学,研究生院,https://yzb.hit.edu.cn/ssgg_22276/list.htm,11,列表要按配置读
 哈尔滨工业大学,网络空间安全学院,http://cys.hit.edu.cn/xwzx/tzgg.htm,,
 哈尔滨工业大学,计算学部,http://cs.hit.edu.cn/11474/list.htm,,
@@ -183,6 +186,7 @@ school,college,url,months,note
 山东大学,集成电路学院,https://ic.sdu.edu.cn/yjsjy/yjszs.htm,6 7 9,
 上海大学,人工智能研究院,https://ai.shu.edu.cn/rcpy/yjspy.htm,5 9 11,
 上海大学,微电子学院,https://sme.shu.edu.cn/xspy/yjspy.htm,9,
+上海大学,机电工程与自动化学院,https://auto.shu.edu.cn/synr/tzgg.htm,6 9,
 上海大学,研究生院,https://gs.shu.edu.cn/xwlb/zs.htm,,
 上海大学,计算机工程与科学学院,https://cs.shu.edu.cn/xxgk/tzgg.htm,9,
 上海大学,通信与信息工程学院,https://scie.shu.edu.cn/sywzzl/tzgg.htm,3 4 6 9,
