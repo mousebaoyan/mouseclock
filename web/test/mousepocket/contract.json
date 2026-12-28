@@ -16,7 +16,10 @@
     "GET /programs/by-notice (ProgramTable).programs[] (Program).notice (NoticeRef).removed isn't there",
     "GET /programs/{} (ProgramDetail).school (ProgramSchool).short_names isn't there",
     "GET /programs/{} (ProgramDetail).college (ProgramCollege).directions isn't there",
-    "GET /programs/{} (ProgramDetail).college (ProgramCollege).tags isn't there"
+    "GET /programs/{} (ProgramDetail).college (ProgramCollege).tags isn't there",
+    "GET /review-items (Findings).items[] (Finding).extracted (Extracted).colleges[] (ProgramCollege).region isn't there",
+    "GET /review-items (Findings).items[] (Finding).extracted (Extracted).colleges[] (ProgramCollege).directions isn't there",
+    "GET /review-items (Findings).items[] (Finding).extracted (Extracted).colleges[] (ProgramCollege).tags isn't there"
   ],
   "calls": [
     {
@@ -207,6 +210,33 @@
       }
     },
     {
+      "call": "GET /review-items",
+      "query": {
+        "reason?": "unparsed_date|no_deadline|conflicts_edit|implausible|evidence_not_found|evidence_in_picture|low_confidence|unknown_program|unknown_college|implausible_cohort|possible_duplicate",
+        "page?": "integer",
+        "per_page": "100"
+      },
+      "answer": "Findings"
+    },
+    {
+      "call": "POST /review-items/{}/accept",
+      "body": {
+        "program_id?": "integer"
+      }
+    },
+    {
+      "call": "POST /review-items/{}/reject"
+    },
+    {
+      "call": "POST /programs/{}/verify"
+    },
+    {
+      "call": "DELETE /programs/{}",
+      "body": {
+        "reason": "string"
+      }
+    },
+    {
       "call": "GET /snapshots/{}",
       "answer": "Snapshot"
     },
@@ -240,6 +270,15 @@
       "name": "string",
       "content_type?": "string",
       "size?": "integer"
+    },
+    "Candidate": {
+      "college_id": "integer",
+      "cohort": "integer",
+      "kind": "string",
+      "name": "string",
+      "unresolved_dates?": [
+        "Unresolved"
+      ]
     },
     "ClockCan": {
       "edit?": "boolean",
@@ -352,9 +391,38 @@
       "name": "string",
       "logo?": "string"
     },
+    "Extracted": {
+      "colleges?": [
+        "ProgramCollege"
+      ],
+      "programs?": [
+        "Known"
+      ],
+      "program": "Candidate"
+    },
     "FieldVersion": {
       "number": "integer",
       "snapshot_id": "integer"
+    },
+    "Finding": {
+      "id": "integer",
+      "notice": "FoundIn",
+      "program?": "FoundProgram",
+      "field?": "FoundField",
+      "extracted?": "Extracted",
+      "created_at": "integer"
+    },
+    "Findings": {
+      "reason": "string",
+      "counts": {
+        "*": "integer"
+      },
+      "items": [
+        "Finding"
+      ],
+      "total": "integer",
+      "page": "integer",
+      "per_page": "integer"
     },
     "Follow": {
       "college": "FollowCollege",
@@ -376,6 +444,27 @@
         "Follow"
       ]
     },
+    "FoundField": {
+      "key": "string",
+      "value": "any",
+      "evidence?": [
+        "Evidence"
+      ],
+      "current?": {
+        "*": "any"
+      }
+    },
+    "FoundIn": {
+      "title": "string",
+      "url": "string",
+      "snapshot_id": "integer"
+    },
+    "FoundProgram": {
+      "id": "integer",
+      "name": "string",
+      "college": "string",
+      "school": "string"
+    },
     "InclusionRequest": {
       "id": "integer",
       "school": "Asked",
@@ -389,6 +478,14 @@
       "items": [
         "InclusionRequest"
       ]
+    },
+    "Known": {
+      "id": "integer",
+      "college_id": "integer",
+      "cohort": "integer",
+      "kind": "string",
+      "name": "string",
+      "apply?": "Window"
     },
     "NoticeRef": {
       "url": "string",
@@ -526,6 +623,13 @@
       "mark?": "string",
       "month?": "string",
       "part?": "string"
+    },
+    "Unresolved": {
+      "text": "string"
+    },
+    "Window": {
+      "start?": "TimeValue",
+      "end?": "TimeValue"
     }
   }
 }
