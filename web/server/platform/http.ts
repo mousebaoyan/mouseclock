@@ -1,6 +1,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context, Env } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { checkPermission, type Capability, type Scope, type Viewer } from "./access.ts";
 import { AppError } from "./errors.ts";
@@ -115,11 +116,18 @@ export function authorize(c: Context<AppEnv>, need: Capability, scope?: Scope | 
 }
 
 export function limitBody(maxSize: number, message: string) {
-  return bodyLimit({
+  const limit = bodyLimit({
     maxSize,
     onError() {
       throw new AppError(413, "too_large", message);
     },
+  });
+  return createMiddleware(async (c, next) => {
+    const { raw } = c.req;
+    // To count a body of unstated length, bodyLimit makes a new Request of the one it gets, which
+    // fails on the stand-in that Node's server hands over; its clone is a real one.
+    if (raw.body !== null && !raw.headers.has("content-length")) c.req.raw = raw.clone();
+    return limit(c, next);
   });
 }
 
