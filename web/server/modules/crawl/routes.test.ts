@@ -375,13 +375,22 @@ test("the same words make no new snapshot, changed attachment text or its readin
   const { pending } = await list(source.id, [{ url: "https://c.edu.cn/1.htm", title: "推免通知" }]);
   const noticeId = pending[0].id;
 
-  const first = await snapshot(noticeId, "表");
+  const first = await snapshot(noticeId, "9 月22 日前交表");
   expect(first).toMatchObject({ missing_files: [0] });
-  expect(await snapshot(noticeId, "表")).toEqual(first);
-  const changed = await snapshot(noticeId, "新表");
+  // Read by another version of the library, which puts the spaces elsewhere.
+  expect(await snapshot(noticeId, "9 月 22 日前\n交表")).toEqual(first);
+  const changed = await snapshot(noticeId, "6-11 7:00 前交新表");
   expect(changed.snapshot_id).not.toBe(first.snapshot_id);
+  // Only the space moved, and with it the deadline.
+  const moved = await snapshot(noticeId, "6-1 17:00 前交新表");
+  expect(moved.snapshot_id).not.toBe(changed.snapshot_id);
+  const table = await snapshot(noticeId, "计算机\t10");
+  const shifted = await snapshot(noticeId, "计算机\t\t10");
+  expect(shifted.snapshot_id).not.toBe(table.snapshot_id);
   // The same words, read from a scan this time.
-  expect((await snapshot(noticeId, "新表", true)).snapshot_id).not.toBe(changed.snapshot_id);
+  expect((await snapshot(noticeId, "计算机\t\t10", true)).snapshot_id).not.toBe(
+    shifted.snapshot_id,
+  );
 });
 
 async function stored(snapshotId: number) {
