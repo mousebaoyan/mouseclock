@@ -209,6 +209,12 @@ export async function recordScreening(
   });
 }
 
+// A text without the spaces and line breaks that move when the library reading it is updated. Those
+// between digits stay, as 6-11 7:00 isn't 6-1 17:00, and so do the tabs between a table's cells.
+function wordsOf(text: string) {
+  return text.replace(/[^\S\t]+/g, " ").replace(/(?<!\d) | (?!\d)/g, "");
+}
+
 // A new snapshot, waiting for extraction, only when the words changed, the attachments' included
 // (design §7.4).
 export async function recordSnapshot(
@@ -259,14 +265,14 @@ export async function recordSnapshot(
     // words read stand (design §7.4, §8.3).
     const unchanged =
       latest !== undefined &&
-      latest.text === submission.text &&
+      wordsOf(latest.text) === wordsOf(submission.text) &&
       latestAttachments?.length === attachments.length &&
       latestAttachments.every((a, i) => {
         const b = attachments[i];
         return (
           (a.url === b.url || a.url === otherScheme(b.url)) &&
           ((a.failure === null && b.failure === "download_failed") ||
-            (a.text === b.text &&
+            (wordsOf(a.text) === wordsOf(b.text) &&
               a.read_from_pictures === b.read_from_pictures &&
               a.failure === b.failure))
         );
