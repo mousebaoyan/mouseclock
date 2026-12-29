@@ -1,6 +1,6 @@
 # 鼠钟 · 总体设计
 
-> 状态：草案，待评审。表结构见[数据表](data-model.md)，接口见[接口](api.md)。想法的来源和讨论见鼠洞的[征集意见帖](https://bbs.mousebaoyan.cn/t/6771)。
+> 状态：已上线（[ddl.mousebaoyan.cn](https://ddl.mousebaoyan.cn)）。表结构见[数据表](data-model.md)，接口见[接口](api.md)。想法的来源和讨论见鼠洞的[征集意见帖](https://bbs.mousebaoyan.cn/t/6771)。
 
 ## 1. 目标
 
@@ -931,4 +931,4 @@ https://ddl.mousebaoyan.cn
 - 收录学院和研究生院的官方公众号：官网链到的文章已经能抓（第 7.2 节），把公众号本身当作来源、读它的文章列表，能不能抓到还不确定。
 - 订阅到手机日历，看帖子里的反馈再定。
 
-目标是一期和二期在 2027 年 3 月底前上线，赶上 28 届的夏令营季。今年冬天（2026 年 12 月到 2027 年 1 月）的冬令营赶不上。
+一期 2026 年 11 月上线，二期和三期的功能随后陆续上线，还差什么见置顶的[路线图 Issue](https://github.com/mousebaoyan/mouseclock/issues/2)。
