@@ -1,6 +1,8 @@
 """The website's side of the crawl (docs/api.md §6). What to crawl comes from it and everything
 found goes back to it; the crawler keeps nothing of its own between rounds."""
 
+import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Self
 
 import httpx
@@ -21,7 +23,11 @@ from crawler.contract import (
     Work,
 )
 
-TIMEOUT = 60.0
+TIMEOUT = httpx.Timeout(60.0, connect=10.0)
+# Seconds before asking again when the website isn't reached or breaks off, or its proxy answers for
+# it while it restarts. At times its line drops some connections whole, for hours; every step may be
+# done again (docs/api.md §6).
+RETRY_WAITS = (1, 3, 10, 30)
 
 
 class RefusedError(httpx.HTTPStatusError):
@@ -31,7 +37,11 @@ class RefusedError(httpx.HTTPStatusError):
 
 class Website:
     def __init__(
-        self, url: str, token: str, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        url: str,
+        token: str,
+        transport: httpx.AsyncBaseTransport | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._client = httpx.AsyncClient(
             base_url=f"{url.rstrip('/')}/api/v1/crawler",
@@ -39,6 +49,7 @@ class Website:
             timeout=TIMEOUT,
             transport=transport,
         )
+        self._sleep = sleep
 
     async def __aenter__(self) -> Self:
         return self
@@ -61,16 +72,19 @@ class Website:
         return SnapshotResult.model_validate_json(body)
 
     async def attachment(self, snapshot_id: int, position: int, data: bytes) -> None:
-        response = await self._client.put(
+        request = self._client.build_request(
+            "PUT",
             f"/snapshots/{snapshot_id}/attachments/{position}",
             content=data,
             headers={"Content-Type": "application/octet-stream"},
         )
-        response.raise_for_status()
+        (await self._send(request)).raise_for_status()
 
     async def file(self, snapshot_id: int, position: int) -> bytes | None:
         """An attachment's file; None when the website has none."""
-        response = await self._client.get(f"/snapshots/{snapshot_id}/attachments/{position}")
+        response = await self._send(
+            self._client.build_request("GET", f"/snapshots/{snapshot_id}/attachments/{position}")
+        )
         if response.status_code == 404:
             return None
         response.raise_for_status()
@@ -95,10 +109,22 @@ class Website:
     async def _call(self, method: str, path: str, body: BaseModel | None = None) -> bytes:
         # Values the crawler doesn't have are left out rather than sent as null (development §1).
         json = None if body is None else body.model_dump(mode="json", exclude_none=True)
-        response = await self._client.request(method, path, json=json)
+        response = await self._send(self._client.build_request(method, path, json=json))
         # It checks more than the contract's types say, as that an application window has a time.
         if response.status_code == 400:
             message = Error.model_validate_json(response.content).error.message
             raise RefusedError(message, request=response.request, response=response)
         response.raise_for_status()
         return response.content
+
+    async def _send(self, request: httpx.Request) -> httpx.Response:
+        for wait in RETRY_WAITS:
+            try:
+                response = await self._client.send(request)
+            except httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError:
+                pass
+            else:
+                if response.status_code not in (502, 503):
+                    return response
+            await self._sleep(wait)
+        return await self._client.send(request)

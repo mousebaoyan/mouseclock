@@ -282,7 +282,8 @@ async function page(kind: MessageKind, { title, body, link, links = [] }: Writte
 }
 
 // A failed email waits 5, 10, 20 and 40 minutes before trying again, then is dropped, as is one
-// still unsent after a day: a reminder that late is no use.
+// still unsent after a day: a reminder that late is no use. While no mail server is reached at all,
+// that isn't counted.
 const RETRY_MINUTES = 5;
 const MAX_ATTEMPTS = 5;
 
@@ -337,19 +338,27 @@ export async function sendEmails() {
     });
     delivered = true;
     if (outcome === "resting") return;
+    if (outcome === "unreached") {
+      // The next run starts with the others, should it be this one that breaks the connections off.
+      await putOff(email.id, email.attempts, RETRY_MINUTES);
+      return;
+    }
     const attempts = email.attempts + 1;
     if (outcome === "failed" && attempts < MAX_ATTEMPTS) {
-      const minutes = RETRY_MINUTES * 2 ** (attempts - 1);
-      await db
-        .updateTable("emails")
-        .set({ attempts, next_at: new Date(Date.now() + minutes * 60_000) })
-        .where("id", "=", email.id)
-        .execute();
+      await putOff(email.id, attempts, RETRY_MINUTES * 2 ** (attempts - 1));
       continue;
     }
     if (outcome !== "sent") log("warn", "Dropped email", { id: email.id, outcome });
     await settle(email.id, outcome === "sent" ? "sent_at" : "dropped_at");
   }
+}
+
+async function putOff(id: number, attempts: number, minutes: number) {
+  await db
+    .updateTable("emails")
+    .set({ attempts, next_at: new Date(Date.now() + minutes * 60_000) })
+    .where("id", "=", id)
+    .execute();
 }
 
 async function settle(id: number, done: "sent_at" | "dropped_at") {

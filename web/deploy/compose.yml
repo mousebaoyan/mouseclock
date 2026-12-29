@@ -12,6 +12,9 @@ services:
       - 127.0.0.1:3280:3000
     networks:
       - 1panel-network
+    # Mousehole is on the same server: asked there, whatever the line out does.
+    extra_hosts:
+      - bbs.mousebaoyan.cn:host-gateway
     read_only: true
     tmpfs:
       - /tmp

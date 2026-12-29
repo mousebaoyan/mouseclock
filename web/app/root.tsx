@@ -18,8 +18,10 @@ import { readIfMember } from "./api.ts";
 import { apiContext, type createApi } from "./api.server.ts";
 import { useLeftAt } from "./left-at.ts";
 import { Nonce } from "./nonce.ts";
+import { keepPage, useRouterForKeepPage } from "./unreached.ts";
 import { SiteHeader } from "~/components/site-header";
-import { buttonVariants } from "~/components/ui/button";
+import { Button, buttonVariants } from "~/components/ui/button";
+import { Toaster } from "~/components/ui/toast";
 import { MAIN_SITE } from "../server/platform/site.ts";
 import "./app.css";
 
@@ -35,6 +37,8 @@ type Me = InferResponseType<ReturnType<typeof createApi>["me"]["$get"], 200>;
 export async function loader({ context }: Route.LoaderArgs) {
   return { me: await readIfMember<Me>(await context.get(apiContext).me.$get()) };
 }
+
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [keepPage];
 
 // Changing only the address's query, such as the table's filters and pages, doesn't ask for /me
 // again; going to another page, opening the same address again or sending a form does, as
@@ -56,6 +60,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   // Missing when the page failed before the root loader ran.
   const me = useRouteLoaderData<typeof loader>("root")?.me ?? null;
   const nonce = use(Nonce);
+  useRouterForKeepPage();
   return (
     // themeScript sets data-theme and data-app before hydration; this only silences those.
     <html lang="zh-CN" suppressHydrationWarning>
@@ -73,6 +78,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <body className="max-lg:pb-16">
         <SiteHeader me={me} />
         {children}
+        <Toaster />
         <ScrollRestoration nonce={nonce} />
         <Scripts nonce={nonce} />
       </body>
@@ -97,6 +103,7 @@ const TITLES: Partial<Record<number, string>> = {
   403: "无访问权限",
   404: "页面不存在",
   429: "访问过于频繁",
+  503: "无法打开页面",
 };
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
@@ -122,7 +129,8 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   return (
     <main className="mx-auto flex max-w-xl flex-col items-center px-4 py-20 text-center">
       <title>{title}</title>
-      {response && (
+      {/* A page that never came has no status of its own (unreached.ts). */}
+      {response && status !== 503 && (
         <p className="text-5xl font-semibold tracking-tight text-subtle-foreground tabular-nums">
           {response.status}
         </p>
@@ -130,6 +138,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       <h1 className="mt-3 text-xl font-semibold">{title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{detail}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
+        {status === 503 && <Button onClick={() => location.reload()}>重新加载</Button>}
         {login && (
           <a
             href={`/login?next=${encodeURIComponent(pathname + search)}`}

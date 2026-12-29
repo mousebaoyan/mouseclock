@@ -50,17 +50,26 @@ let kept: {
 const KEEP_MS = 5 * 60_000;
 
 export async function keptTable(cohort: string, now: number) {
-  if (kept?.cohort !== cohort || now - kept.at > KEEP_MS) {
-    const api = hc<ApiType>("/api/v1");
-    const table = await readApi<TableData>(await api.programs.$get({ query: { cohort } }));
-    const [subscribed, stages, expected] = await Promise.all([
-      subscribedTo(api),
-      stagesOf(api),
-      expectedIn(api, cohort),
-    ]);
-    kept = { cohort, at: now, table, subscribed, stages, expected };
+  if (kept?.cohort === cohort && now - kept.at <= KEEP_MS) return kept;
+  try {
+    kept = await askedFor(cohort, now);
+  } catch (error) {
+    // While the server can't be reached, the table as it was does; what the API refuses isn't an
+    // Error (api.ts).
+    if (kept?.cohort !== cohort || !(error instanceof Error)) throw error;
   }
   return kept;
+}
+
+async function askedFor(cohort: string, now: number) {
+  const api = hc<ApiType>("/api/v1");
+  const table = await readApi<TableData>(await api.programs.$get({ query: { cohort } }));
+  const [subscribed, stages, expected] = await Promise.all([
+    subscribedTo(api),
+    stagesOf(api),
+    expectedIn(api, cohort),
+  ]);
+  return { cohort, at: now, table, subscribed, stages, expected };
 }
 
 export function forgetTable() {
