@@ -1,6 +1,5 @@
 // A white mouse peeking over a clock at eleven: the hour of the Rat (子时) starts at 11 pm and
-// takes in midnight, when deadlines mostly fall. Drawn for the header's 24px; public/favicon.svg
-// is the same mark with less detail for 16px.
+// takes in midnight, when deadlines mostly fall. public/favicon.svg is this in its light colours.
 export function LogoMark({ className }: { className?: string }) {
   const fur = "fill-[#fffdfb] stroke-[#b5562f] dark:fill-[#f8ece7] dark:stroke-[#ffb59a]";
   const ink = "fill-[#3b2a23] dark:fill-[#f1dfd9]";
