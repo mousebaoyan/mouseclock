@@ -1,6 +1,6 @@
 import type { InferResponseType } from "hono/client";
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { Link, useFetcher, useRouteLoaderData } from "react-router";
+import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
+import { Link, useRouteLoaderData } from "react-router";
 import { cn } from "cn";
 import type { createApi } from "../api.server.ts";
 import {
@@ -14,6 +14,7 @@ import { formatApply } from "../../server/modules/programs/time.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import type { action } from "../routes/review.tsx";
 import type { loader as snapshotLoader } from "../routes/snapshot.tsx";
+import { usePart } from "../unreached.ts";
 import { attachmentFailureText } from "./crawl.tsx";
 import { DatesInputs, FieldInputs } from "./field-input.tsx";
 import { FormMessage } from "./form.tsx";
@@ -348,10 +349,12 @@ function quoteLink(snapshotId: number, quote: string) {
 function Original({ notice, initial }: { notice: Item["notice"]; initial: boolean }) {
   const { open, opened, toggle, box } = useSlide<HTMLDivElement>(initial);
   const id = useId();
-  const { load, data } = useFetcher<typeof snapshotLoader>();
+  const { load, data, failed } = usePart<typeof snapshotLoader>();
+  const path = `/snapshots/${notice.snapshot_id}`;
+  const onOpened = useEffectEvent(load);
   useEffect(() => {
-    if (opened) void load(`/snapshots/${notice.snapshot_id}`);
-  }, [opened, load, notice.snapshot_id]);
+    if (opened) onOpened(path);
+  }, [opened, path]);
   return (
     <div>
       <Button
@@ -374,6 +377,10 @@ function Original({ notice, initial }: { notice: Item["notice"]; initial: boolea
                 // Sanitized on the server against an allowlist (programs/sanitize.ts).
                 dangerouslySetInnerHTML={{ __html: data.snapshot.html }}
               />
+            ) : failed ? (
+              <button type="button" onClick={() => load(path)} className="link text-[13px]">
+                无法加载，点击重试
+              </button>
             ) : (
               <p className="text-[13px] text-muted-foreground">正在加载…</p>
             )}

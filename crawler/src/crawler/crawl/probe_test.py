@@ -214,7 +214,7 @@ def test_explicit_http_and_redirect_determine_link_base() -> None:
 
 def test_reporting_failure_propagates_for_lease_recovery() -> None:
     def receive(_request: httpx.Request) -> httpx.Response:
-        return httpx.Response(503)
+        return httpx.Response(500)
 
     async def main(fetcher: Fetcher) -> None:
         async with Website(

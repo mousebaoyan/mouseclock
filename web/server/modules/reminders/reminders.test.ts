@@ -9,18 +9,25 @@ import { sendEmails } from "./email.ts";
 import type { MessageKind } from "./kinds.ts";
 import { sendMessages } from "./messages.ts";
 
-// What went out, from which mailbox with which password; the mailboxes that fail to log in, and
-// the addresses the receiving server turns down.
+// What went out, from which mailbox with which password; the mailboxes that fail to log in, the
+// addresses the receiving server turns down, and how many more connections get no answer.
 const smtp = vi.hoisted(() => ({
   sent: new Array<string>(),
   failing: new Set<string>(),
   refusing: new Set<string>(),
+  silent: 0,
 }));
 
 vi.mock("nodemailer", () => ({
   createTransport: ({ auth }: { auth: { user: string; pass: string } }) => ({
     sendMail: async ({ to }: { to: string }) => {
-      if (smtp.failing.has(auth.user)) throw new Error("Invalid login: 535 Login fail");
+      if (smtp.silent > 0) {
+        smtp.silent -= 1;
+        throw Object.assign(new Error("Connection timeout"), { command: "CONN" });
+      }
+      if (smtp.failing.has(auth.user)) {
+        throw Object.assign(new Error("Invalid login: 535 Login fail"), { responseCode: 535 });
+      }
       if (smtp.refusing.has(to)) {
         throw Object.assign(new Error("550 Mailbox not found"), {
           command: "RCPT TO",
@@ -248,6 +255,28 @@ test("emails leave through the mailboxes in order, and go no further once their 
     .execute();
   await sendEmails();
   expect((await emailsTo("管理鼠")).map((email) => email.state)).toEqual(["sent", "dropped"]);
+});
+
+test("while no mail server can be reached, emails wait uncounted, and all go once one can", async () => {
+  smtp.sent.length = 0;
+  await send("deadline_soon", "管理鼠", "鼠鼠");
+  // Each of the two mailboxes tries three times.
+  smtp.silent = 6;
+  await sendEmails();
+  expect((await emailsTo("管理鼠")).at(-1)).toMatchObject({ state: "waiting", attempts: 0 });
+  // The next one first, over the third connection.
+  smtp.silent = 2;
+  await sendEmails();
+  expect(smtp.sent).toEqual(["a@qq.com:pa → 10001@qq.com"]);
+  await db
+    .updateTable("emails")
+    .set({ next_at: new Date() })
+    .where("sent_at", "is", null)
+    .where("dropped_at", "is", null)
+    .execute();
+  smtp.refusing.clear();
+  await sendEmails();
+  expect((await emailsTo("管理鼠")).at(-1)).toMatchObject({ state: "sent" });
 });
 
 test("an email still unsent a day after it was queued is dropped, and not a moment before", async () => {

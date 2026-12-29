@@ -89,8 +89,13 @@ export async function saveMailAccounts(
   resting.clear();
 }
 
-function send(account: MailAccount, { to, subject, text, html }: Mail) {
-  return createTransport({
+// A mail server that isn't reached, or breaks off, is tried again at once: at times the line out of
+// the server drops some connections whole, and the next one often gets through (design §16).
+const TRIES = 3;
+const TRY_AGAIN_WITHIN_MS = 12_000;
+
+async function send(account: MailAccount, { to, subject, text, html }: Mail) {
+  const transport = createTransport({
     host: account.host,
     port: account.port,
     // 465 speaks TLS from the start; the others must upgrade with STARTTLS before the password
@@ -98,9 +103,23 @@ function send(account: MailAccount, { to, subject, text, html }: Mail) {
     secure: account.port === 465,
     requireTLS: true,
     auth: { user: account.username, pass: account.password },
-    connectionTimeout: 10_000,
-    socketTimeout: 20_000,
-  }).sendMail({ from: { name: SITE_NAME, address: account.username }, to, subject, text, html });
+    connectionTimeout: 5_000,
+    socketTimeout: 10_000,
+  });
+  const from = { name: SITE_NAME, address: account.username };
+  const until = Date.now() + TRY_AGAIN_WITHIN_MS;
+  for (let left = TRIES; ; left -= 1) {
+    try {
+      return await transport.sendMail({ from, to, subject, text, html });
+    } catch (error) {
+      if (left === 1 || answered(error) || Date.now() > until) throw error;
+    }
+  }
+}
+
+// The mail server said why, rather than not being reached or breaking off.
+function answered(error: unknown) {
+  return error instanceof Error && "responseCode" in error;
 }
 
 // The server turned the address down, rather than this mailbox failing to send.
@@ -125,11 +144,13 @@ function failureOf(error: unknown) {
 }
 
 // "refused" when every mailbox turned the address down, so sending again won't help; while one
-// resting hasn't tried yet, it is only "failed". "resting" when no mailbox could try.
+// resting hasn't tried yet, it is only "failed". "unreached" when none of their servers answered,
+// "resting" when no mailbox could try.
 export async function deliver(mail: Mail) {
   const accounts = await mailAccounts();
   let tried = 0;
   let refusals = 0;
+  let unreached = 0;
   for (const account of accounts) {
     const rest = resting.get(account.username);
     if (rest && rest.until > Date.now()) continue;
@@ -145,13 +166,19 @@ export async function deliver(mail: Mail) {
         refusals += 1;
         continue;
       }
+      // The line's fault, not the mailbox's, which needs no rest.
+      if (!answered(error)) {
+        unreached += 1;
+        continue;
+      }
       const failures = (rest?.failures ?? 0) + 1;
       const ms = Math.min(FIRST_REST_MS * 2 ** (failures - 1), MAX_REST_MS);
       resting.set(account.username, { until: Date.now() + ms, failures });
     }
   }
   if (tried === 0) return "resting";
-  return refusals === accounts.length ? "refused" : "failed";
+  if (refusals === accounts.length) return "refused";
+  return unreached === tried ? "unreached" : "failed";
 }
 
 // One email from each mailbox to the owner's own address, resting or not; one that sends is no

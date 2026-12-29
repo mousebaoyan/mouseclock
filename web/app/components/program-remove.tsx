@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from "react";
-import { Form, useFetcher, useNavigation } from "react-router";
+import { useEffect, useEffectEvent, type ReactNode } from "react";
+import { Form, useNavigation } from "react-router";
 import type { loader } from "../routes/program-merge-targets.ts";
+import { usePart } from "../unreached.ts";
 import { Field, FormMessage } from "./form.tsx";
 import type { Decide } from "./review-decision.tsx";
 import { PROGRAM_KINDS } from "./tags.tsx";
@@ -20,10 +21,12 @@ export function targetLabel({ name, college, cohort, kind }: Target) {
 
 export function MergeForm({ programId, cancel, error, onSubmit }: Props & { programId: number }) {
   const busy = useNavigation().state !== "idle";
-  const { load, data } = useFetcher<typeof loader>();
+  const { load, data, failed } = usePart<typeof loader>();
+  const path = `/programs/${programId}/merge-targets`;
+  const onShown = useEffectEvent(load);
   useEffect(() => {
-    void load(`/programs/${programId}/merge-targets`);
-  }, [load, programId]);
+    onShown(path);
+  }, [path]);
   return (
     <Form method="post" preventScrollReset onSubmit={onSubmit} className="space-y-3">
       <input type="hidden" name="intent" value="merge" />
@@ -39,7 +42,7 @@ export function MergeForm({ programId, cancel, error, onSubmit }: Props & { prog
           aria-label="合并到"
           required
           options={[
-            { value: "", label: data ? "请选择项目" : "正在加载…" },
+            { value: "", label: data ? "请选择项目" : failed ? "无法加载" : "正在加载…" },
             ...(data?.programs ?? []).map((program) => ({
               value: String(program.id),
               label: targetLabel(program),
@@ -49,6 +52,11 @@ export function MergeForm({ programId, cancel, error, onSubmit }: Props & { prog
       </div>
       <FormMessage error={error} />
       <div className="flex gap-2">
+        {failed && !data && (
+          <Button type="button" size="sm" variant="outline" onClick={() => load(path)}>
+            重新加载
+          </Button>
+        )}
         <Button size="sm" disabled={busy || !data}>
           合并
         </Button>

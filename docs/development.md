@@ -52,7 +52,7 @@ crawler/                抓取节点
 - 网站和抓取节点只通过[抓取节点接口](api.md#6-抓取节点)交接：不共享数据库，不互相引用代码。接口的类型由网站的定义生成，抓取节点不手写（[总体设计 §5.1](design.md#51-选定的方案)）：改了接口的 Zod 定义，运行 `pnpm openapi` 和 `uv run datamodel-codegen`，两边的 CI 都检查生成的文件是最新的。
 - 抓取节点交的请求里，没有的值不写这个键，不传 `null`：Zod 用 `.optional()`，抓取节点用 Pydantic 的 `model_dump(mode="json", exclude_none=True)`。网站返回的空值写成 `null`；引用了命名 schema 的可空字段写成 `z.union([Schema, z.null()])`，`.nullable()` 会把空值并进那个 schema 本身。
 - 网站里依赖只能单向：页面 → 接口 → 服务 → 数据库。网页、API 和 MCP 都调用服务导出的函数，不各写一套规则。
-- 页面的 loader 和 action 用 `context.get(apiContext)` 拿到的 hc 客户端调接口，用它带类型的方法（`$get`、`$post`、`$patch`），不手拼请求，也不再校验接口的返回。权限和校验以接口为准：页面不另判权限；表单的值用接口的同一个 Zod schema 转成有类型的值再提交，这和接口是同一套规则；接口返回的错误抛给 ErrorBoundary，或者显示在表单上。
+- 页面的 loader 和 action 用 `context.get(apiContext)` 拿到的 hc 客户端调接口，用它带类型的方法（`$get`、`$post`、`$patch`），不手拼请求，也不再校验接口的返回。权限和校验以接口为准：页面不另判权限；表单的值用接口的同一个 Zod schema 转成有类型的值再提交，这和接口是同一套规则；接口返回的错误抛给 ErrorBoundary，或者显示在表单上。没连上服务器的由根路由的 `keepPage`（`app/unreached.ts`）统一处理：提交表单或刷新当前页的，页面原样留着，用 `toast` 说明；打不开的页面显示原因和「重新加载」。页面上自己加载的一部分用 `usePart`，不直接用 `useFetcher` 的 `load`：没取到时不影响整页，由那一处自己说明、可以重试。
 - 页面可以从服务端模块引常量，但不能把服务端的库（Zod、@hono/zod-openapi、Kysely、pg）带进浏览器：光 Zod 一个，用到它的页面首次打开就要多下载约 80KB（压缩后）。所以页面要用的常量放在不依赖这些库的文件里，比如项目类型在 `programs/kinds.ts`、学院标签的门槛和颜色在 `schools/tag-rules.ts`；只引类型的（`import type`）不受限，只在 loader 和 action 里用的 schema 也不受限，它们不进浏览器。浏览器的脚本里带了这几个库，构建就报错（`vite.config.ts`）。
 - 要人填的字段在 schema 上用 `named("中文名")` 起名（`platform/http.ts`），校验不通过时接口和表单的提示就会写明是哪一项、怎么改，比如「学校名称不能为空」「网址要写完整，以 http:// 或 https:// 开头」。抓取节点交来的字段没人看提示，不用起名。
 - 页面上同一种东西用同一个组件，不用浏览器原生的下拉框和复选框：

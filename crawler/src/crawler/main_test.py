@@ -324,6 +324,10 @@ def test_probe_from_work_generates_preview_while_other_tasks_fail_and_stop_waits
     assert "RuntimeError: probe bug" in entry["stack"]
 
 
+async def no_wait(_: float) -> None:
+    pass
+
+
 def test_extraction_takes_one_notice_after_another_until_stopped(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -357,7 +361,7 @@ def test_extraction_takes_one_notice_after_another_until_stopped(
     async def main() -> None:
         async with (
             asyncio.timeout(5),
-            Website("http://site", "token", httpx.MockTransport(handle)) as website,
+            Website("http://site", "token", httpx.MockTransport(handle), no_wait) as website,
         ):
             await extract_notices(website, extract, check, stopping)
 
