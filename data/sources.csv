@@ -4,7 +4,7 @@ school,college,url,months,note
 北京大学,人工智能研究院,https://www.ai.pku.edu.cn/xwgg1/tzgg.htm,6 7,
 北京大学,信息工程学院,https://www.ece.pku.edu.cn/zsjy/zs/zsgg1.htm,8 9,
 北京大学,智能学院,https://sai.pku.edu.cn/rcpy/yjszs.htm,5 6 8 9,
-北京大学,王选计算机研究所,https://www.icst.pku.edu.cn/xwgg/tzgg/index.htm,,
+北京大学,王选计算机研究所,https://www.icst.pku.edu.cn/xwgg/tzgg/index.htm,,证书链不完整，要用浏览器打开
 北京大学,电子学院,https://ele.pku.edu.cn/zs.htm,11,列表要按配置读
 北京大学,研究生院,https://admission.pku.edu.cn/xly/index.htm,6,
 北京大学,计算机学院,https://cs.pku.edu.cn/zsxx/yjszs.htm,5 6 8 9,
@@ -112,10 +112,10 @@ school,college,url,months,note
 华东师范大学,密码学院,https://sc.ecnu.edu.cn/50224/list.htm,7 9,
 华东师范大学,数据科学与工程学院,https://dase.ecnu.edu.cn/43591/list.htm,6 7,
 华东师范大学,智能交互学院,https://sii.ecnu.edu.cn/52124/list.htm,9,
-华东师范大学,研究生院,https://yjszs.ecnu.edu.cn/43258/list.htm,7 9 10,
+华东师范大学,研究生院,https://yjszs.ecnu.edu.cn/tzgg_43463/list.htm,7 9 10,
 华东师范大学,空间人工智能学院,https://geoai.ecnu.edu.cn/tzgg/list.htm,6 9,
-华东师范大学,计算机科学与技术学院,https://cs.ecnu.edu.cn/yjszs/list.htm,6 7 9,
-华东师范大学,软件工程学院,https://sei.ecnu.edu.cn/33171/list.htm,5 7 8 9 10,
+华东师范大学,计算机科学与技术学院,https://cs.ecnu.edu.cn/yjszs/list.htm,6 7 9,要执行脚本才显示内容
+华东师范大学,软件工程学院,https://sei.ecnu.edu.cn/33171/list.htm,5 7 8 9 10,要执行脚本才显示内容
 华南理工大学,未来技术学院,https://www2.scut.edu.cn/ft/30261/list.htm,3 9 10,
 华南理工大学,电子与信息学院,https://www2.scut.edu.cn/ee/yjszs/list.htm,6 9 10,
 华南理工大学,研究生院,https://yz.scut.edu.cn/sszs/list.htm,9 10,
@@ -203,7 +203,7 @@ school,college,url,months,note
 深圳大学,电子与信息工程学院,https://ceie.szu.edu.cn/yjspy/yjszs/zsjz.htm,9,
 深圳大学,研究生院,https://yz.szu.edu.cn/sszs/gg.htm,9 10,
 深圳大学,计算机与软件学院,https://csse.szu.edu.cn/pages/recruitment/master,9,要执行脚本才显示内容
-四川大学,人工智能学院,https://ai.scu.edu.cn/rcpy/yjsjy/tz.htm,7,
+四川大学,人工智能学院,https://ai.scu.edu.cn/xwgg/tzgg.htm,,列表要按配置读
 四川大学,电子信息学院（国家保密学院）,https://eie.scu.edu.cn/rcpy/yjsjy.htm,6 7 9,
 四川大学,研究生院,https://yz.scu.edu.cn/zsxx/newslist/ss/zc,8 9,
 四川大学,网络空间安全学院,http://ccs.scu.edu.cn/xyzx/tzgg.htm,6 7 9,
@@ -227,7 +227,7 @@ school,college,url,months,note
 武汉大学,计算机学院,https://cs.whu.edu.cn/xwdt/tzgg/yjspy.htm,,
 武汉大学,集成电路学院,https://ic.whu.edu.cn/rcpy/zsxx.htm,9 10,
 武汉理工大学,信息工程学院,http://wutinfo.whut.edu.cn/yjspy/zsxx/,3 4 6 7 8 9,
-武汉理工大学,研究生院,http://gd.whut.edu.cn/zs/tzgg/,9,
+武汉理工大学,研究生院,http://gd.whut.edu.cn/zsxx/tzgg/,9,
 西安电子科技大学,人工智能学院,https://sai.xidian.edu.cn/tzgg.htm,7 9,
 西安电子科技大学,电子工程学院,https://see.xidian.edu.cn/yjs/158.htm,7 9,
 西安电子科技大学,研究生院,https://gr.xidian.edu.cn/yjsy/yjszs.htm,7,
