@@ -314,8 +314,9 @@ def _title(
     row_text: str,
     ranges: dict[HtmlElement, tuple[int, int]],
     published: Publication | None,
+    use_attribute: bool,
 ) -> str:
-    if text := " ".join(anchor.get("title", "").split()):
+    if use_attribute and (text := " ".join(anchor.get("title", "").split())):
         return text
     start, end = ranges[anchor]
     cuts: list[tuple[int, int]] = []
@@ -385,38 +386,50 @@ def _without(text: str, start: int, end: int, cuts: list[tuple[int, int]]) -> st
 
 def _generic_items(root: HtmlElement, url: str) -> list[ListedItem]:
     best: list[ListedItem] = []
+    best_group = root
     best_score = (0, 0)
-    for parent in root.iter():
-        items: dict[str, ListedItem] = {}
-        dated = 0
-        separate_dates = 0
-        for row in parent:
-            text, ranges = _row_text(row)
-            published = _row_date(row, text, ranges)
-            links: dict[str, str] = {}
-            for anchor in row.iter("a"):
-                target = _url(url, anchor.get("href", ""))
-                title = _title(anchor, text, ranges, published)
-                if target and title:
-                    links.setdefault(target, title)
-            if len(links) != 1:
-                continue
-            target, title = next(iter(links.items()))
-            dated += published is not None
-            separate_dates += (
-                published is not None
-                and published.node is not None
-                and published.node.tag != "a"
-                and next(published.node.iterancestors("a"), None) is None
-            )
-            items.setdefault(
-                target,
-                ListedItem(
-                    url=target, title=title, published_on=published.value if published else None
-                ),
-            )
-        # A date outside the link identifies publication better than a date inside a title.
-        score = (dated, separate_dates)
-        if dated and score >= best_score:
-            best_score, best = score, list(items.values())
+    for group in root.iter():
+        items, score = _group_items(group, url, use_attribute=True)
+        if score[0] and score >= best_score:
+            best_score, best_group, best = score, group, items
+    # Some sites give every link the site's own name as its title.
+    if len({item.title for item in best}) == 1:
+        shown, _ = _group_items(best_group, url, use_attribute=False)
+        if len({item.title for item in shown}) > 1:
+            return shown
     return best
+
+
+def _group_items(
+    group: HtmlElement, url: str, use_attribute: bool
+) -> tuple[list[ListedItem], tuple[int, int]]:
+    items: dict[str, ListedItem] = {}
+    dated = 0
+    separate_dates = 0
+    for row in group:
+        text, ranges = _row_text(row)
+        published = _row_date(row, text, ranges)
+        links: dict[str, str] = {}
+        for anchor in row.iter("a"):
+            target = _url(url, anchor.get("href", ""))
+            title = _title(anchor, text, ranges, published, use_attribute)
+            if target and title:
+                links.setdefault(target, title)
+        if len(links) != 1:
+            continue
+        target, title = next(iter(links.items()))
+        dated += published is not None
+        separate_dates += (
+            published is not None
+            and published.node is not None
+            and published.node.tag != "a"
+            and next(published.node.iterancestors("a"), None) is None
+        )
+        items.setdefault(
+            target,
+            ListedItem(
+                url=target, title=title, published_on=published.value if published else None
+            ),
+        )
+    # A date outside the link identifies publication better than a date inside a title.
+    return list(items.values()), (dated, separate_dates)

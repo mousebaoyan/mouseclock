@@ -654,6 +654,21 @@ def test_a_title_is_what_the_notice_is_called_without_summary_date_or_row_number
     assert (item.title, item.published_on) == ("通知甲", date(2026, 9, 10))
 
 
+def test_a_title_every_notice_shares_gives_way_to_the_words_shown() -> None:
+    row = '<li><a href="/{0}" title="计算机学院"><p>通知{0}</p><span>2026-09-10</span></a></li>'
+    menu = '<li><a href="/a" title="新闻">新闻</a><a href="/b" title="简介">简介</a></li>'
+    body = f'<meta charset="utf-8"><ul>{row.format(1)}{row.format(2)}{menu}</ul>'
+    assert [item.title for item in parse_listing(body.encode(), BASE).items] == ["通知1", "通知2"]
+
+
+@pytest.mark.parametrize("shown", ["关于夏令营…", '<img src="/camp.png">'])
+def test_notices_of_one_name_keep_the_title_attribute_the_page_cuts_short(shown: str) -> None:
+    row = '<li><a href="/{0}" title="关于夏令营报名的通知">{1}</a><span>2026-09-10</span></li>'
+    body = f'<meta charset="utf-8"><ul>{row.format(1, shown)}{row.format(2, shown)}</ul>'
+    items = parse_listing(body.encode(), BASE).items
+    assert [item.title for item in items] == ["关于夏令营报名的通知"] * 2
+
+
 @pytest.mark.parametrize(
     ("link", "title"),
     [
