@@ -5,6 +5,7 @@ from typing import Self
 
 import httpx
 import pytest
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from crawler.contract import WorkSource
 from crawler.crawl.browser import Browser, PageSession
@@ -57,9 +58,9 @@ class FakePage:
         self.url = "about:blank"
         self.closed = False
         self.ready = asyncio.Event()
-        self.handlers: dict[str, Callable[[FakeResponse], None]] = {}
+        self.handlers: dict[str, Callable[[object], None]] = {}
 
-    def on(self, event: str, callback: Callable[[FakeResponse], None]) -> None:
+    def on(self, event: str, callback: Callable[[object], None]) -> None:
         self.handlers[event] = callback
 
     async def goto(self, url: str, *, wait_until: str, **_options: object) -> None:
@@ -69,9 +70,25 @@ class FakePage:
         driver.started.put_nowait(self)
         if driver.block_pages:
             await self.ready.wait()
-        for status, navigation, main_frame in driver.responses:
+        self.load(driver.responses)
+
+    def load(self, responses: list[tuple[int, bool, bool]]) -> None:
+        for status, navigation, main_frame in responses:
             frame = self.main_frame if main_frame else object()
             self.handlers["response"](FakeResponse(status, FakeRequest(frame, navigation)))
+        self.handlers["framenavigated"](self.main_frame)
+
+    async def wait_for_event(
+        self, event: str, predicate: Callable[[object], bool], **_options: object
+    ) -> None:
+        assert event == "framenavigated"
+        assert predicate(self.main_frame)
+        if not self.context.driver.reloaded:
+            raise PlaywrightTimeoutError("no navigation")
+        self.load(self.context.driver.reloaded)
+
+    async def wait_for_load_state(self, state: str, **_options: object) -> None:
+        assert state == "networkidle"
 
     async def content(self) -> str:
         return "<html>保研通知</html>"
@@ -148,6 +165,7 @@ class FakeBrowser:
         self.block_pages = False
         self.destination: str | None = None
         self.responses = [(200, True, True)]
+        self.reloaded: list[tuple[int, bool, bool]] = []
 
     async def launch(self, **_options: object) -> Self:
         self.running = True
@@ -328,9 +346,32 @@ def test_last_main_navigation_response_is_used_without_a_cross_site_permit(
     run(main)
 
 
-@pytest.mark.parametrize("status", [202, 412])
-def test_unresolved_challenges_fail(driver: FakeBrowser, status: int) -> None:
+def test_a_challenge_still_working_when_the_network_goes_idle_is_waited_for(
+    driver: FakeBrowser,
+) -> None:
+    driver.responses = [(412, True, True)]
+    driver.reloaded = [(200, True, True)]
+
+    async def main() -> None:
+        async with (
+            Fetcher() as fetcher,
+            Browser(fetcher) as browser,
+            browser.session(SOURCE) as session,
+        ):
+            assert (await session.get("https://a/list")).status == 200
+
+    run(main)
+
+
+@pytest.mark.parametrize(
+    ("status", "reloads", "failure"),
+    [(202, True, "unreachable"), (412, True, "unreachable"), (412, False, "timeout")],
+)
+def test_unresolved_challenges_fail(
+    driver: FakeBrowser, status: int, reloads: bool, failure: str
+) -> None:
     driver.responses = [(status, True, True)]
+    driver.reloaded = driver.responses if reloads else []
 
     async def main() -> None:
         async with (
@@ -340,7 +381,7 @@ def test_unresolved_challenges_fail(driver: FakeBrowser, status: int) -> None:
         ):
             with pytest.raises(FetchError) as caught:
                 await session.get("https://a/list")
-            assert caught.value.failure == "unreachable"
+            assert caught.value.failure == failure
             assert driver.contexts[0].pages[0].closed
 
     run(main)

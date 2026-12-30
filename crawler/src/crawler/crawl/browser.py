@@ -8,6 +8,7 @@ from urllib.parse import urljoin, urlsplit
 
 from playwright.async_api import (
     BrowserContext,
+    Frame,
     Page,
     Route,
     async_playwright,
@@ -34,6 +35,7 @@ from crawler.crawl.fetch import (
 )
 
 PAGE_TIMEOUT = 300.0
+CHALLENGE_TIMEOUT = 30.0
 PAGE_LIMIT = 2
 _REDIRECTS = {301, 302, 303, 307, 308}
 _BLOCKED = {"image", "font", "media"}
@@ -105,6 +107,7 @@ class BrowserSession:
             try:
                 async with await self._context.new_page() as page:
                     last_response: PlaywrightResponse | None = None
+                    shown: PlaywrightResponse | None = None
 
                     def record_response(response: PlaywrightResponse) -> None:
                         nonlocal last_response
@@ -112,14 +115,29 @@ class BrowserSession:
                         if request.is_navigation_request() and request.frame == page.main_frame:
                             last_response = response
 
+                    def record_shown(frame: Frame) -> None:
+                        nonlocal shown
+                        if frame == page.main_frame:
+                            shown = last_response
+
                     page.on("response", record_response)
+                    page.on("framenavigated", record_shown)
                     await page.goto(url, wait_until="networkidle", timeout=PAGE_TIMEOUT * 1000)
-                    if last_response is None or last_response.status in _CHALLENGES:
+                    if shown is not None and shown.status in _CHALLENGES:
+                        # Its script loads the page again once it has worked out a cookie. That
+                        # takes seconds on a busy machine, with the network idle meanwhile.
+                        await page.wait_for_event(
+                            "framenavigated",
+                            lambda frame: frame == page.main_frame,
+                            timeout=CHALLENGE_TIMEOUT * 1000,
+                        )
+                        await page.wait_for_load_state("networkidle", timeout=PAGE_TIMEOUT * 1000)
+                    if shown is None or shown.status in _CHALLENGES:
                         raise FetchError("unreachable", page.url)
                     body = await page.content()
                     response = Response(
                         page.url,
-                        last_response.status,
+                        shown.status,
                         "text/html; charset=utf-8",
                         body.encode("utf-8"),
                     )
